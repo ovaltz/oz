@@ -32,6 +32,62 @@ impl Render {
     }
 }
 
+/// Resolução da prévia no visor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Qualidade {
+    /// Metade tocando (fluido), cheia parado (nítido para conferir).
+    Automatica,
+    Cheia,
+    Metade,
+    Quarto,
+}
+
+impl Qualidade {
+    pub const TODAS: [Qualidade; 4] = [Qualidade::Automatica, Qualidade::Cheia, Qualidade::Metade, Qualidade::Quarto];
+    pub fn nome(self) -> &'static str {
+        match self {
+            Qualidade::Automatica => "Automática",
+            Qualidade::Cheia => "Cheia",
+            Qualidade::Metade => "Metade",
+            Qualidade::Quarto => "1/4",
+        }
+    }
+    pub fn dica(self) -> &'static str {
+        match self {
+            Qualidade::Automatica => "Metade da resolução tocando e cheia parado",
+            Qualidade::Cheia => "Sempre na resolução do vídeo (pede mais da máquina no play)",
+            Qualidade::Metade => "Metade da resolução, tocando e parado",
+            Qualidade::Quarto => "Um quarto da resolução: para projetos pesados ou máquinas fracas",
+        }
+    }
+    /// Fração da resolução da sequência.
+    pub fn escala(self, tocando: bool) -> f32 {
+        match self {
+            Qualidade::Automatica => {
+                if tocando {
+                    0.5
+                } else {
+                    1.0
+                }
+            }
+            Qualidade::Cheia => 1.0,
+            Qualidade::Metade => 0.5,
+            Qualidade::Quarto => 0.25,
+        }
+    }
+    fn chave(self) -> &'static str {
+        match self {
+            Qualidade::Automatica => "auto",
+            Qualidade::Cheia => "cheia",
+            Qualidade::Metade => "metade",
+            Qualidade::Quarto => "quarto",
+        }
+    }
+    fn da_chave(c: &str) -> Self {
+        Qualidade::TODAS.into_iter().find(|q| q.chave() == c).unwrap_or(Qualidade::Automatica)
+    }
+}
+
 /// Memória para quadros prontos: mínimo que mantém o play fluido em 1080p.
 pub const RAM_MIN_MB: u32 = 512;
 /// Padrão (o mesmo do FilmCraft).
@@ -43,11 +99,12 @@ pub struct Configuracoes {
     pub pasta_cache: Option<PathBuf>,
     pub ram_mb: u32,
     pub render: Render,
+    pub qualidade: Qualidade,
 }
 
 impl Default for Configuracoes {
     fn default() -> Self {
-        Self { pasta_cache: None, ram_mb: RAM_PADRAO_MB, render: Render::Gpu }
+        Self { pasta_cache: None, ram_mb: RAM_PADRAO_MB, render: Render::Gpu, qualidade: Qualidade::Automatica }
     }
 }
 
@@ -77,6 +134,7 @@ impl Configuracoes {
                 Some("cpu") => Render::Cpu,
                 _ => Render::Gpu,
             },
+            qualidade: Qualidade::da_chave(v.get("qualidadePrevia").and_then(Value::as_str).unwrap_or_default()),
         }
     }
 
@@ -85,6 +143,7 @@ impl Configuracoes {
             "pastaCache": self.pasta_cache.as_ref().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
             "ramMb": self.ram_mb,
             "render": self.render.chave(),
+            "qualidadePrevia": self.qualidade.chave(),
         })
     }
 
@@ -199,7 +258,7 @@ mod tests {
 
     #[test]
     fn ida_e_volta_pelo_json() {
-        let c = Configuracoes { pasta_cache: Some(PathBuf::from(r"D:\cache oz")), ram_mb: RAM_MIN_MB, render: Render::Cpu };
+        let c = Configuracoes { pasta_cache: Some(PathBuf::from(r"D:\cache oz")), ram_mb: RAM_MIN_MB, render: Render::Cpu, qualidade: Qualidade::Quarto };
         assert_eq!(Configuracoes::de_json(&c.para_json()), c);
         assert_eq!(Configuracoes::de_json(&json!({})), Configuracoes::default(), "arquivo vazio = padrão");
         assert_eq!(Configuracoes::de_json(&json!({"ramMb": 1, "render": "??"})).ram_mb, RAM_MIN_MB, "memória fora do limite volta para o mínimo");

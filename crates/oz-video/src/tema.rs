@@ -39,6 +39,8 @@ pub fn forte(tamanho: f32) -> FontId {
 }
 
 pub fn aplicar(ctx: &egui::Context) {
+    // Ctrl + = / Ctrl + − são do zoom da timeline, não da escala da interface
+    ctx.options_mut(|o| o.zoom_with_keyboard = false);
     let mut fontes = FontDefinitions::default();
     let mut add = |nome: &str, bytes: &'static [u8]| {
         fontes.font_data.insert(nome.into(), FontData::from_static(bytes).into());

@@ -831,3 +831,40 @@ fn f2_renomeia_o_clipe_e_a_camada_do_motion() {
     assert_eq!(h.state().motion.as_ref().unwrap().faixas[0].nome, "Tarja nova");
     assert!(h.state().motion.is_some(), "Enter não fecha o motion");
 }
+
+#[test]
+fn zoom_da_timeline_do_visor_e_qualidade_da_previa() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    // timeline: Ctrl + = aproxima, Ctrl + − afasta, Ctrl + 0 volta a caber tudo
+    let antes = h.state().regua.px_por_seg;
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Equals);
+    h.run_steps(2);
+    assert!(h.state().regua.px_por_seg > antes * 1.3);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Num0);
+    h.run_steps(3);
+    assert!((h.state().regua.px_por_seg - antes).abs() < 0.5, "ajustar volta ao vídeo inteiro");
+
+    // visor: Ctrl + roda (zoom do egui) em cima da imagem aumenta, e o ponto do ponteiro fica parado
+    let r = h.state().visor_tela.unwrap();
+    let pt = r.center() + egui::vec2(r.width() * 0.25, 0.0);
+    h.hover_at(pt);
+    h.run_steps(1);
+    h.event(egui::Event::Zoom(2.0));
+    h.run_steps(2);
+    let depois = h.state().visor_tela.unwrap();
+    assert!((depois.width() / r.width() - 2.0).abs() < 0.05, "dobrou: {} -> {}", r.width(), depois.width());
+    let fracao = |r: Rect| (pt.x - r.left()) / r.width();
+    assert!((fracao(depois) - fracao(r)).abs() < 0.01, "o ponto embaixo do ponteiro não andou");
+    h.get_by_label("Ajustar").click();
+    h.run_steps(2);
+
+    // qualidade: 1/4 pede quadros de um quarto do tamanho
+    h.state_mut().config.qualidade = configuracoes::Qualidade::Quarto;
+    h.state_mut().visor_chave = None;
+    h.run_steps(2);
+    esperar_visor(&mut h);
+    let seq_w = h.state().sessao.active_sequence().unwrap().settings.width as usize;
+    let w = h.state().visor.as_ref().unwrap().size()[0];
+    assert!(w.abs_diff(seq_w / 4) <= 2, "{w} contra {}", seq_w / 4);
+}

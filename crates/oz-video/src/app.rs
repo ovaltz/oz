@@ -39,7 +39,11 @@ use crate::roda;
 use crate::tema::{self, *};
 use crate::visor;
 
-const ALTURA_TRILHA: f32 = 34.0;
+/// Altura padrão de uma trilha da timeline (Alt + roda muda).
+const ALTURA_TRILHA: f32 = 46.0;
+/// Zoom do visor: limites (fração do tamanho real do vídeo).
+const ZOOM_VISOR_MIN: f32 = 0.05;
+const ZOOM_VISOR_MAX: f32 = 8.0;
 const ALTURA_REGUA: f32 = 30.0;
 const LARGURA_CABECA: f32 = 132.0;
 /// Pontos da onda de áudio por segundo.
@@ -126,6 +130,12 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Altura das trilhas da timeline e rolagem vertical (quando não cabem).
+    altura_trilha: f32,
+    rolagem_trilhas: f32,
+    /// Zoom do visor (`None` = ajustar à área) e deslocamento da imagem.
+    zoom_visor: Option<f32>,
+    pan_visor: egui::Vec2,
     /// F2 ou dois cliques na lista: o nome no painel de propriedades vira caixa de edição.
     renomear_agora: bool,
     /// Aba do painel da esquerda na timeline.
@@ -236,6 +246,10 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            altura_trilha: ALTURA_TRILHA,
+            rolagem_trilhas: 0.0,
+            zoom_visor: None,
+            pan_visor: egui::Vec2::ZERO,
             renomear_agora: false,
             aba_esquerda: AbaEsquerda::Camadas,
             raiz_packs: if cfg!(test) { std::env::temp_dir().join(format!("oz-video-packs-tela-{}", std::process::id())) } else { packs::pasta_packs() },
@@ -468,8 +482,8 @@ impl OzVideo {
                 self.aviso = Some("A placa de vídeo deu erro; o visor passou a usar o processador.".into());
             } else {
                 let revisao = self.sessao.revision.wrapping_add(self.revisao_motion << 32);
-                // tocando: meia resolução (fluido); parado: resolução cheia (nítido para conferir)
-                let escala = if self.tocando.is_some() { 0.5 } else { 1.0 };
+                // qualidade escolhida no visor (automática: metade tocando, cheia parado)
+                let escala = self.config.qualidade.escala(self.tocando.is_some());
                 match p.quadro(&self.quadros.servidor, &self.sessao, seq, self.cursor, escala, revisao, self.tocando.is_some()) {
                     Some(t) => {
                         self.visor_gpu = Some(t);
@@ -484,7 +498,7 @@ impl OzVideo {
             }
         }
         self.visor_gpu = None;
-        let chave = (self.cursor.0, so_motion, self.sessao.revision + self.revisao_motion);
+        let chave = (self.cursor.0, so_motion, self.sessao.revision + self.revisao_motion + ((self.config.qualidade.escala(self.tocando.is_some()) * 100.0) as u64) * (1 << 40));
         if self.visor_chave == Some(chave) && self.visor.is_some() {
             return;
         }
@@ -496,7 +510,7 @@ impl OzVideo {
             // montado nas threads do servidor de quadros: a tela mostra o pronto mais perto e
             // redesenha quando o pedido chegar
             let revisao = self.sessao.revision.wrapping_add(self.revisao_motion << 32);
-            let escala = if self.tocando.is_some() { 0.5 } else { 1.0 };
+            let escala = self.config.qualidade.escala(self.tocando.is_some());
             match self.quadros.imagem(&self.sessao, seq, self.cursor, escala, revisao, self.tocando.is_some()) {
                 Some((k, img)) => {
                     let exato = k.frame >= 0;
@@ -582,6 +596,18 @@ impl OzVideo {
         // digitando numa caixa (nome, texto): as teclas são da caixa
         if ctx.egui_wants_keyboard_input() {
             return;
+        }
+        // Ctrl + = / Ctrl + −: zoom da timeline (como no CapCut); Ctrl + 0 ajusta o vídeo inteiro
+        let (mais, menos, zero) = ctx.input(|i| {
+            let c = i.modifiers.command;
+            (c && (i.key_pressed(egui::Key::Equals) || i.key_pressed(egui::Key::Plus)), c && i.key_pressed(egui::Key::Minus), c && i.key_pressed(egui::Key::Num0))
+        });
+        if mais || menos {
+            let x = self.x_do_zoom();
+            self.regua.zoom_em(x, if mais { 1.4 } else { 1.0 / 1.4 });
+        }
+        if zero {
+            self.regua_ajustada = false;
         }
         // F2: renomeia o que está escolhido (clipe ou camada do motion)
         if ctx.input(|i| i.key_pressed(egui::Key::F2)) && (self.selecionado.is_some() || self.camada_sel.is_some()) {
@@ -939,15 +965,24 @@ impl OzVideo {
             }
         }
 
+        // zoom e qualidade, à direita da barra do visor
+        let mut d = ui.new_child(egui::UiBuilder::new().max_rect(barra.shrink2(vec2(16.0, 8.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
+        self.seletores_do_visor(&mut d);
+
         let mut imagem: Option<Rect> = None;
         let fonte_imagem = match self.visor_gpu {
             Some((id, (w, h))) => Some((id, [w as usize, h as usize])),
             None => self.visor.as_ref().map(|t| (t.id(), t.size())),
         };
+        // tamanho na tela pelo tamanho do vídeo (não da prévia: a qualidade não muda o zoom)
+        let tamanho_video = self.sessao.active_sequence().map(|q| vec2(q.settings.width as f32, q.settings.height as f32));
         if let Some((id, [w, h])) = fonte_imagem {
-            let escala = (palco.width() / w as f32).min(palco.height() / h as f32) * 0.92;
-            let r = Rect::from_center_size(palco.center(), vec2(w as f32, h as f32) * escala);
-            ui.painter().image(id, r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+            let base = tamanho_video.unwrap_or(vec2(w as f32, h as f32));
+            let ajuste = (palco.width() / base.x).min(palco.height() / base.y) * 0.92;
+            self.zoom_e_pan_do_visor(ui, palco, ajuste);
+            let escala = self.zoom_visor.unwrap_or(ajuste);
+            let r = Rect::from_center_size(palco.center() + self.pan_visor, base * escala);
+            ui.painter_at(palco).image(id, r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
             imagem = Some(r);
         }
         if let Some(r) = imagem {
@@ -983,6 +1018,11 @@ impl OzVideo {
             Some(m) => format!("TIMELINE DO MOTION · {} · RÉGUA NO TEMPO DO VÍDEO", m.nome.to_uppercase()),
         };
         ui.painter().text(cabecalho.left_center() + vec2(16.0, 0.0), Align2::LEFT_CENTER, titulo, tema::mono(10.5), ROTULO);
+        if self.motion.is_none() {
+            let zona = Rect::from_min_size(cabecalho.min + vec2(100.0, 6.0), vec2(300.0, 28.0));
+            let mut z = ui.new_child(egui::UiBuilder::new().max_rect(zona).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            self.barra_zoom_timeline(&mut z);
+        }
         if self.motion.is_none() {
             let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 700.0, cabecalho.top()), Pos2::new(cabecalho.right() - 16.0, cabecalho.bottom()));
             let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra).layout(egui::Layout::right_to_left(egui::Align::Center)));
@@ -1023,9 +1063,16 @@ impl OzVideo {
         }
         // zoom com Ctrl + roda; rolagem com a roda
         if resp.hovered() {
-            let (rolagem, ctrl, ponteiro) = ui.input(|i| (i.smooth_scroll_delta, i.modifiers.ctrl, i.pointer.hover_pos()));
-            if ctrl && rolagem.y != 0.0 {
-                self.regua.zoom_em(ponteiro.map_or(pista.center().x, |p| p.x), (rolagem.y / 200.0).exp());
+            let (rolagem, zoom, ponteiro, alt, shift) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.hover_pos(), i.modifiers.alt, i.modifiers.shift));
+            // com Shift o Windows manda a roda como horizontal: vale o maior dos dois
+            let roda = if rolagem.y.abs() >= rolagem.x.abs() { rolagem.y } else { rolagem.x };
+            // Ctrl + roda: o egui entrega como zoom (não como rolagem)
+            if zoom != 1.0 {
+                self.regua.zoom_em(ponteiro.map_or(pista.center().x, |p| p.x), zoom);
+            } else if alt && roda != 0.0 {
+                self.altura_trilha = (self.altura_trilha * (roda / 300.0).exp()).clamp(28.0, 110.0);
+            } else if shift && roda != 0.0 {
+                self.rolagem_trilhas -= roda;
             } else if rolagem.x != 0.0 || rolagem.y != 0.0 {
                 let d = if rolagem.x != 0.0 { rolagem.x } else { rolagem.y };
                 self.regua.inicio_seg -= f64::from(d / self.regua.px_por_seg);
@@ -1048,9 +1095,14 @@ impl OzVideo {
             None => {
                 // 1) onde cada trilha está na tela
                 let mut linhas: Vec<(String, Rect)> = Vec::new();
+                let altura = self.altura_trilha;
+                let visivel = corpo.bottom() - y;
+                let total = altura * self.trilhas.len() as f32 + 8.0;
+                self.rolagem_trilhas = self.rolagem_trilhas.clamp(0.0, (total - visivel).max(0.0));
+                y -= self.rolagem_trilhas;
                 for tr in &self.trilhas {
-                    linhas.push((tr.sigla.clone(), Rect::from_min_size(Pos2::new(pista.left(), y), vec2(pista.width(), ALTURA_TRILHA))));
-                    y += ALTURA_TRILHA;
+                    linhas.push((tr.sigla.clone(), Rect::from_min_size(Pos2::new(pista.left(), y), vec2(pista.width(), altura))));
+                    y += altura;
                 }
                 // 2) mouse
                 if resp.drag_started() {
@@ -1261,6 +1313,12 @@ impl OzVideo {
                 self.fechar_motion();
             }
 
+        // trilhas roladas para cima passam por baixo da régua: ela é desenhada de novo por cima
+        if self.motion.is_none() && self.rolagem_trilhas > 0.0 {
+            p.rect_filled(regua_r, 0.0, FUNDO);
+            self.desenhar_regua(&p, regua_r);
+            ui.painter().rect_filled(Rect::from_min_max(Pos2::new(corpo.left(), regua_r.top()), Pos2::new(pista.left(), regua_r.bottom())), 0.0, FUNDO);
+        }
         // guia do ímã
         if let Some(g) = self.arraste.as_ref().and_then(Arraste::guia) {
             p.vline(self.regua.x(g), regua_r.top()..=corpo.bottom(), Stroke::new(1.0, GUIA));
@@ -1318,12 +1376,19 @@ fn desenhar_clipe(p: &egui::Painter, r: Rect, cor: Color32, nome: &str, selecion
     let fundo = Color32::from_rgb(cor.r() / 3, cor.g() / 3, cor.b() / 3);
     let borda = if selecionado { Stroke::new(1.5, DESTAQUE) } else { Stroke::new(1.0, cor) };
     p.rect_filled(r, 5.0, fundo);
-    dentro(&p.with_clip_rect(r.shrink(1.0).intersect(p.clip_rect())), r);
+    // trilha alta: nome no alto e o resto (onda) embaixo; baixa: nome no meio, por cima
+    let alta = r.height() >= 32.0;
+    let miolo = if alta { Rect::from_min_max(r.min + vec2(0.0, 4.0), r.max) } else { r };
+    dentro(&p.with_clip_rect(r.shrink(1.0).intersect(p.clip_rect())), miolo);
     p.rect_stroke(r, 5.0, borda, StrokeKind::Inside);
     p.rect_filled(Rect::from_min_size(r.min, vec2(r.width(), 3.0)), CornerRadius { nw: 5, ne: 5, sw: 0, se: 0 }, cor);
     if r.width() > 30.0 {
         let max = ((r.width() - 12.0) / 6.5) as usize;
-        p.text(r.left_center() + vec2(8.0, 1.0), Align2::LEFT_CENTER, cortar(nome, max), egui::FontId::proportional(11.5), TEXTO);
+        let pos = if alta { r.left_top() + vec2(8.0, 12.0) } else { r.left_center() + vec2(8.0, 1.0) };
+        let galeria = p.layout_no_wrap(cortar(nome, max), egui::FontId::proportional(11.5), TEXTO);
+        // fundo do nome: legível em cima da onda
+        p.rect_filled(Rect::from_min_size(pos - vec2(4.0, galeria.size().y / 2.0 + 1.0), galeria.size() + vec2(8.0, 2.0)), 3.0, fundo.gamma_multiply(0.85));
+        p.galley(pos - vec2(0.0, galeria.size().y / 2.0), galeria, TEXTO);
     }
 }
 
@@ -1343,7 +1408,9 @@ fn onda_do_clipe(p: &egui::Painter, r: Rect, regua: &Regua, inicio: Tick, fonte_
         let b = ((t(x + 1.0) * por_seg).ceil().max(0.0) as usize).max(a + 1).min(picos.len());
         if a < b {
             let pico = picos[a..b].iter().cloned().fold(0.0, f32::max);
-            let h = (pico.sqrt() * altura).max(0.5);
+            // em decibéis: de −48 dB (nada) a 0 dB (cheio), para som baixo também aparecer
+            let db = 20.0 * pico.max(1e-6).log10();
+            let h = (((db + 48.0) / 48.0).clamp(0.0, 1.0) * altura).max(0.5);
             p.vline(x + 0.5, (meio - h)..=(meio + h), Stroke::new(1.0, cor));
         }
         x += 1.0;
@@ -4636,6 +4703,127 @@ fn nome_editavel(ui: &mut Ui, id: egui::Id, nome: &str, comecar: bool) -> Option
             }
             ui.data_mut(|d| d.insert_temp(id, texto));
             None
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Zoom da timeline e do visor, qualidade da prévia
+// ---------------------------------------------------------------------------------------------
+
+impl OzVideo {
+    /// Onde o zoom da timeline fica parado: no cursor, se ele está na tela; senão no meio.
+    fn x_do_zoom(&self) -> f32 {
+        let x = self.regua.x(self.cursor);
+        if x >= self.regua.x0 && x <= self.regua.x0 + self.largura_pista { x } else { self.regua.x0 + self.largura_pista / 2.0 }
+    }
+
+    /// −  [controle]  +  Ajustar
+    fn barra_zoom_timeline(&mut self, ui: &mut Ui) {
+        let (min, max) = (4.0_f32.ln(), 2000.0_f32.ln());
+        if ui.small_button("−").on_hover_text("Diminuir zoom (Ctrl + −)").clicked() {
+            let x = self.x_do_zoom();
+            self.regua.zoom_em(x, 1.0 / 1.4);
+        }
+        let mut z = self.regua.px_por_seg.ln();
+        ui.spacing_mut().slider_width = 130.0;
+        let v = ui.visuals_mut();
+        v.slider_trailing_fill = true;
+        v.selection.bg_fill = TEXTO_FRACO;
+        v.widgets.inactive.bg_fill = BORDA_FORTE;
+        v.widgets.inactive.corner_radius = egui::CornerRadius::same(3);
+        let r = ui.add(egui::Slider::new(&mut z, min..=max).show_value(false)).on_hover_text("Zoom da timeline (Ctrl + roda do mouse)");
+        if r.changed() {
+            let x = self.x_do_zoom();
+            self.regua.zoom_em(x, z.exp() / self.regua.px_por_seg);
+        }
+        if ui.small_button("+").on_hover_text("Aumentar zoom (Ctrl + =)").clicked() {
+            let x = self.x_do_zoom();
+            self.regua.zoom_em(x, 1.4);
+        }
+        if ui.small_button("Ajustar").on_hover_text("O vídeo inteiro na largura (Ctrl + 0)").clicked() {
+            self.regua_ajustada = false;
+        }
+    }
+
+    /// Ctrl + roda: zoom no ponteiro; botão do meio arrastando (ou roda sem Ctrl, com zoom):
+    /// move a imagem. Duplo clique com o botão do meio volta a ajustar.
+    fn zoom_e_pan_do_visor(&mut self, ui: &mut Ui, palco: Rect, ajuste: f32) {
+        let (ponteiro, rolagem, zoom, meio_arrastando, delta, meio_duplo) = ui.input(|i| {
+            (
+                i.pointer.hover_pos(),
+                i.smooth_scroll_delta,
+                i.zoom_delta(),
+                i.pointer.middle_down(),
+                i.pointer.delta(),
+                i.pointer.button_double_clicked(egui::PointerButton::Middle),
+            )
+        });
+        let Some(pt) = ponteiro.filter(|p| palco.contains(*p)) else { return };
+        // Ctrl + roda: o egui entrega como zoom (não como rolagem)
+        if zoom != 1.0 {
+            let atual = self.zoom_visor.unwrap_or(ajuste);
+            let novo = (atual * zoom).clamp(ZOOM_VISOR_MIN, ZOOM_VISOR_MAX);
+            // o ponto embaixo do ponteiro fica parado
+            let centro = palco.center() + self.pan_visor;
+            let d = pt - centro;
+            self.pan_visor += d - d * (novo / atual);
+            self.zoom_visor = Some(novo);
+        } else if self.zoom_visor.is_some() && (rolagem.x != 0.0 || rolagem.y != 0.0) {
+            self.pan_visor += rolagem;
+        }
+        if meio_arrastando {
+            if self.zoom_visor.is_none() {
+                self.zoom_visor = Some(ajuste);
+            }
+            self.pan_visor += delta;
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
+        if meio_duplo {
+            self.zoom_visor = None;
+            self.pan_visor = egui::Vec2::ZERO;
+        }
+    }
+
+    /// Seletores no canto direito do visor: zoom e qualidade da prévia.
+    fn seletores_do_visor(&mut self, ui: &mut Ui) {
+        let texto_zoom = match self.zoom_visor {
+            None => "Ajustar".to_string(),
+            Some(z) => format!("{:.0}%", z * 100.0),
+        };
+        egui::ComboBox::from_id_salt("zoom-visor").width(78.0).selected_text(texto_zoom).show_ui(ui, |ui| {
+            if ui.selectable_label(self.zoom_visor.is_none(), "Ajustar").clicked() {
+                self.zoom_visor = None;
+                self.pan_visor = egui::Vec2::ZERO;
+            }
+            for z in [0.25_f32, 0.5, 1.0, 2.0, 4.0] {
+                if ui.selectable_label(self.zoom_visor.is_some_and(|a| (a - z).abs() < 1e-3), format!("{:.0}%", z * 100.0)).clicked() {
+                    self.zoom_visor = Some(z);
+                    self.pan_visor = egui::Vec2::ZERO;
+                }
+            }
+        })
+        .response
+        .on_hover_text("Zoom do visor · Ctrl + roda no visor · botão do meio arrasta");
+        ui.label(egui::RichText::new("ZOOM").font(tema::mono(10.0)).color(ROTULO));
+        ui.add_space(10.0);
+        let mut escolhida = None;
+        egui::ComboBox::from_id_salt("qualidade-previa").width(96.0).selected_text(self.config.qualidade.nome()).show_ui(ui, |ui| {
+            for q in configuracoes::Qualidade::TODAS {
+                if ui.selectable_label(self.config.qualidade == q, q.nome()).on_hover_text(q.dica()).clicked() {
+                    escolhida = Some(q);
+                }
+            }
+        })
+        .response
+        .on_hover_text("Qualidade da prévia (não muda a exportação)");
+        ui.label(egui::RichText::new("PRÉVIA").font(tema::mono(10.0)).color(ROTULO));
+        if let Some(q) = escolhida.filter(|q| *q != self.config.qualidade) {
+            self.config.qualidade = q;
+            self.visor_chave = None;
+            if let Err(e) = self.config.salvar() {
+                self.aviso = Some(format!("Não consegui salvar as configurações: {e}"));
+            }
         }
     }
 }
