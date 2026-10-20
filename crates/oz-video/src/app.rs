@@ -21,6 +21,7 @@ use serde_json::json;
 
 use crate::edicao;
 use crate::exportar;
+use crate::projeto;
 use crate::modelo::{self, Clipe, Tipo, Trilha};
 use crate::regua::{self, Regua};
 use crate::tema::{self, *};
@@ -85,14 +86,27 @@ pub struct OzVideo {
     /// Camada do motion escolhida (painel de propriedades).
     camada_sel: Option<usize>,
     exportacao: Option<JanelaExport>,
+    tela: Tela,
+    /// Onde o projeto está salvo (`None` = ainda não foi salvo).
+    caminho: Option<std::path::PathBuf>,
+    nome_projeto: String,
+    escolha: EscolhaNovo,
+    pendente: Option<Pendente>,
+    /// Já respondeu "salvar antes de fechar?": pode fechar a janela.
+    pode_fechar: bool,
+    ctx_fechar: bool,
+    titulo_atual: String,
 }
 
 impl OzVideo {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         tema::aplicar(&cc.egui_ctx);
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
+        let args: Vec<String> = std::env::args().collect();
+        // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar"));
         let mut sessao = oz_motor::nova_sessao();
-        let aviso = abrir_exemplo(&mut sessao).err();
+        let aviso = if exemplo { abrir_exemplo(&mut sessao).err() } else { None };
         let mut app = Self {
             sessao,
             trilhas: Vec::new(),
@@ -121,11 +135,22 @@ impl OzVideo {
             camadas_tela: Vec::new(),
             camada_sel: None,
             exportacao: None,
+            tela: if exemplo { Tela::Editor } else { Tela::Entrada },
+            caminho: None,
+            nome_projeto: "Exemplo".into(),
+            escolha: EscolhaNovo::default(),
+            pendente: None,
+            pode_fechar: false,
+            ctx_fechar: false,
+            titulo_atual: String::new(),
         };
         app.recarregar();
+        // um .ozvideo passado ao abrir (duplo clique no arquivo) abre direto
+        if let Some(arquivo) = args.iter().skip(1).find(|a| a.to_ascii_lowercase().ends_with(&format!(".{}", projeto::EXTENSAO))) {
+            app.abrir_projeto(std::path::Path::new(arquivo));
+        }
         // `--abrir-motion` (e `--so-motion`) abre direto a timeline do primeiro motion e
         // `--exportar` abre a janela de exportar: usados para conferir a tela sem clicar
-        let args: Vec<String> = std::env::args().collect();
         if args.iter().any(|a| a == "--exportar") {
             app.abrir_exportar();
         }
@@ -306,8 +331,20 @@ impl OzVideo {
 impl eframe::App for OzVideo {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.cuidar_do_fechamento(&ctx);
+        self.atalhos_de_arquivo(&ctx);
+        let titulo = self.titulo();
+        if titulo != self.titulo_atual {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(titulo.clone()));
+            self.titulo_atual = titulo;
+        }
+        if self.tela == Tela::Entrada {
+            egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO)).show(ui, |ui| self.tela_entrada(ui));
+            self.janela_salvar_antes(&ctx);
+            return;
+        }
         self.arquivos_soltos(&ctx);
-        if self.exportacao.is_none() {
+        if self.exportacao.is_none() && self.pendente.is_none() {
             self.teclado(&ctx);
             self.atalhos_de_edicao(&ctx);
         }
@@ -334,6 +371,7 @@ impl eframe::App for OzVideo {
         egui::Panel::right("propriedades").exact_size(304.0).frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin::same(16))).show(ui, |ui| self.painel_direito(ui));
         egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO_VISOR)).show(ui, |ui| self.area_visor(ui));
         self.janela_exportar(&ctx);
+        self.janela_salvar_antes(&ctx);
     }
 }
 
@@ -354,7 +392,9 @@ impl OzVideo {
             ui.painter().add(egui::Shape::convex_polygon(vec![c + vec2(-3.0, -5.0), c + vec2(-3.0, 5.0), c + vec2(5.0, 0.0)], FUNDO, Stroke::NONE));
             ui.label(egui::RichText::new("oz vídeo").font(tema::forte(16.0)));
             ui.add_space(14.0);
-            let nome_seq = self.sessao.active_sequence().map(|_| "Sequência").unwrap_or("Sem sequência");
+            let marca = if projeto::tem_mudancas(&self.sessao) { " •" } else { "" };
+            let nome_seq = format!("{}{marca}", self.nome_projeto);
+            let nome_seq = nome_seq.as_str();
             match &self.motion {
                 None => {
                     ui.label(egui::RichText::new(nome_seq).color(TEXTO));
@@ -373,6 +413,15 @@ impl OzVideo {
                 let exportar = egui::Button::new(egui::RichText::new("Exportar").color(FUNDO).font(tema::forte(13.0))).fill(DESTAQUE);
                 if ui.add(exportar).on_hover_text("Ctrl+M").clicked() {
                     self.abrir_exportar();
+                }
+                if ui.button("Salvar").on_hover_text("Ctrl+S · Ctrl+Shift+S salva como").clicked() {
+                    self.salvar();
+                }
+                if ui.button("Importar").on_hover_text("Ctrl+I · ou arraste arquivos para a janela").clicked() {
+                    self.dialogo_importar();
+                }
+                if ui.button("Início").on_hover_text("Ctrl+N · novo projeto, abrir, recentes").clicked() {
+                    self.pedir(Pendente::IrParaEntrada);
                 }
                 if self.motion.is_some() && ui.button("Voltar à timeline").clicked() {
                     self.fechar_motion();
@@ -847,6 +896,7 @@ fn resumo_hardware(h: &str) -> String {
 /// animada da demo do EffectCraft por cima, aos 3 s.
 fn abrir_exemplo(s: &mut Session) -> Result<(), String> {
     s.execute("file.openDemoProject", json!({})).map_err(|e| e.to_string())?;
+    oz_motor::religar_motions(s);
     let p = effectcraft_engine::demo::demo_project();
     let comp = p.items.values().find(|i| i.name == "Lower Third" && p.comp(i.id).is_some()).map(|i| i.id).ok_or("demo sem tarja")?;
     let pasta = std::env::temp_dir().join("oz-video");
@@ -1363,5 +1413,345 @@ fn botao_losango(ui: &mut Ui, cheio: bool) -> egui::Response {
     } else {
         ui.painter().add(egui::Shape::closed_line(pontos, Stroke::new(1.2, cor)));
     }
+    resp
+}
+
+// ---------------------------------------------------------------------------------------------
+// Projeto: tela de entrada, novo, abrir, salvar, importar
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tela {
+    Entrada,
+    Editor,
+}
+
+/// O que a pessoa está escolhendo na tela de entrada para o projeto novo.
+struct EscolhaNovo {
+    nome: String,
+    formato: projeto::Formato,
+    fps: f64,
+}
+
+impl Default for EscolhaNovo {
+    fn default() -> Self {
+        Self { nome: "Meu vídeo".into(), formato: projeto::Formato::Horizontal, fps: 30.0 }
+    }
+}
+
+/// Ação que espera a resposta "salvar as mudanças?".
+#[derive(Clone, Debug, PartialEq)]
+enum Pendente {
+    Fechar,
+    IrParaEntrada,
+    Abrir(std::path::PathBuf),
+}
+
+impl OzVideo {
+    /// Troca o projeto aberto e zera o estado da tela.
+    fn trocar_sessao(&mut self, s: Session, caminho: Option<std::path::PathBuf>, nome: String) {
+        self.sessao = s;
+        self.caminho = caminho;
+        self.nome_projeto = nome;
+        self.motion = None;
+        self.camada_sel = None;
+        self.selecionado = None;
+        self.desfazer_motion.clear();
+        self.arraste = None;
+        self.tocando = None;
+        self.cursor = Tick::ZERO;
+        self.regua_ajustada = false;
+        self.aviso = None;
+        self.tela = Tela::Editor;
+        self.recarregar();
+    }
+
+    fn criar_projeto(&mut self) {
+        let e = &self.escolha;
+        match projeto::novo(&e.nome, e.formato, e.fps) {
+            Ok(s) => {
+                let nome = e.nome.clone();
+                self.trocar_sessao(s, None, nome);
+            }
+            Err(e) => self.aviso = Some(format!("Não consegui criar o projeto: {e}")),
+        }
+    }
+
+    fn abrir_projeto(&mut self, caminho: &std::path::Path) {
+        match projeto::abrir(caminho) {
+            Ok(s) => {
+                projeto::lembrar(caminho);
+                let nome = caminho.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                self.trocar_sessao(s, Some(caminho.to_path_buf()), nome);
+            }
+            Err(e) => self.aviso = Some(format!("Não consegui abrir {}: {e}", caminho.display())),
+        }
+    }
+
+    fn abrir_exemplo_na_tela(&mut self) {
+        let mut s = oz_motor::nova_sessao();
+        let aviso = abrir_exemplo(&mut s).err();
+        self.trocar_sessao(s, None, "Exemplo".into());
+        self.cursor = regua::tick(6.0);
+        self.aviso = aviso;
+    }
+
+    fn dialogo_abrir(&mut self) {
+        let escolhido = rfd::FileDialog::new().set_title("Abrir projeto").add_filter("Projeto OZ Vídeo", &[projeto::EXTENSAO]).pick_file();
+        if let Some(p) = escolhido {
+            self.pedir(Pendente::Abrir(p));
+        }
+    }
+
+    /// Ctrl+S. Sem arquivo ainda, pergunta onde salvar.
+    fn salvar(&mut self) -> bool {
+        match self.caminho.clone() {
+            Some(c) => self.salvar_em(&c),
+            None => self.salvar_como(),
+        }
+    }
+
+    fn salvar_como(&mut self) -> bool {
+        let escolhido = rfd::FileDialog::new()
+            .set_title("Salvar projeto")
+            .set_file_name(format!("{}.{}", self.nome_projeto, projeto::EXTENSAO))
+            .add_filter("Projeto OZ Vídeo", &[projeto::EXTENSAO])
+            .save_file();
+        match escolhido {
+            Some(c) => self.salvar_em(&c),
+            None => false,
+        }
+    }
+
+    fn salvar_em(&mut self, caminho: &std::path::Path) -> bool {
+        match projeto::salvar(&mut self.sessao, caminho) {
+            Ok(final_) => {
+                projeto::lembrar(&final_);
+                self.nome_projeto = final_.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                self.caminho = Some(final_);
+                self.aviso = None;
+                // os motions podem ter mudado de pasta: relê a timeline e o motion aberto
+                let aberto = self.motion.as_ref().map(|m| m.clip);
+                self.recarregar();
+                if let Some(id) = aberto {
+                    self.abrir_motion(id);
+                }
+                true
+            }
+            Err(e) => {
+                self.aviso = Some(format!("Não consegui salvar: {e}"));
+                false
+            }
+        }
+    }
+
+    fn dialogo_importar(&mut self) {
+        let arquivos = rfd::FileDialog::new()
+            .set_title("Importar mídia")
+            .add_filter("Vídeo, áudio, imagem e motion", &["mp4", "mov", "mkv", "webm", "avi", "mp3", "wav", "m4a", "aac", "flac", "png", "jpg", "jpeg", "webp", "ozmotion"])
+            .pick_files()
+            .unwrap_or_default();
+        for a in arquivos {
+            let r = self.sessao.execute("graphics.newFromFile", json!({"path": a.to_string_lossy(), "time": self.cursor.0}));
+            if let Err(e) = r {
+                self.aviso = Some(format!("Não consegui importar {}: {e}", a.display()));
+            }
+        }
+        self.recarregar();
+    }
+
+    /// Faz a ação, perguntando antes se há mudanças não salvas.
+    fn pedir(&mut self, acao: Pendente) {
+        if self.tela == Tela::Editor && projeto::tem_mudancas(&self.sessao) {
+            self.pendente = Some(acao);
+        } else {
+            self.fazer(acao);
+        }
+    }
+
+    fn fazer(&mut self, acao: Pendente) {
+        match acao {
+            Pendente::Fechar => {
+                self.pode_fechar = true;
+                self.ctx_fechar = true;
+            }
+            Pendente::IrParaEntrada => {
+                self.tela = Tela::Entrada;
+                self.motion = None;
+            }
+            Pendente::Abrir(p) => self.abrir_projeto(&p),
+        }
+    }
+
+    fn janela_salvar_antes(&mut self, ctx: &egui::Context) {
+        let Some(acao) = self.pendente.clone() else { return };
+        let mut resposta: Option<u8> = None;
+        let quadro = egui::Frame::new().fill(SUPERFICIE).stroke(Stroke::new(1.0, BORDA)).corner_radius(14).inner_margin(egui::Margin::same(22));
+        egui::Modal::new(egui::Id::new("salvar-antes")).frame(quadro).backdrop_color(Color32::from_black_alpha(170)).show(ctx, |ui| {
+            ui.set_width(420.0);
+            ui.label(egui::RichText::new("Salvar as mudanças?").font(tema::forte(17.0)));
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new(format!("O projeto \"{}\" tem mudanças que ainda não foram salvas.", self.nome_projeto)).color(TEXTO_FRACO));
+            ui.add_space(16.0);
+            ui.horizontal(|ui| {
+                if ui.add(egui::Button::new(egui::RichText::new("Salvar").color(FUNDO)).fill(DESTAQUE)).clicked() {
+                    resposta = Some(0);
+                }
+                if ui.button("Não salvar").clicked() {
+                    resposta = Some(1);
+                }
+                if ui.button("Cancelar").clicked() {
+                    resposta = Some(2);
+                }
+            });
+        });
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            resposta = Some(2);
+        }
+        match resposta {
+            Some(0) => {
+                self.pendente = None;
+                if self.salvar() {
+                    self.fazer(acao);
+                }
+            }
+            Some(1) => {
+                self.pendente = None;
+                self.fazer(acao);
+            }
+            Some(_) => self.pendente = None,
+            None => {}
+        }
+    }
+
+    /// Fechar a janela com mudanças não salvas pergunta antes.
+    fn cuidar_do_fechamento(&mut self, ctx: &egui::Context) {
+        if self.ctx_fechar {
+            self.ctx_fechar = false;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        if ctx.input(|i| i.viewport().close_requested()) && !self.pode_fechar && self.tela == Tela::Editor && projeto::tem_mudancas(&self.sessao) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.pendente = Some(Pendente::Fechar);
+        }
+    }
+
+    fn atalhos_de_arquivo(&mut self, ctx: &egui::Context) {
+        if ctx.egui_wants_keyboard_input() || self.pendente.is_some() || self.exportacao.is_some() {
+            return;
+        }
+        let (ctrl, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
+        if !ctrl {
+            return;
+        }
+        let tecla = |k: egui::Key| ctx.input(|i| i.key_pressed(k));
+        if tecla(egui::Key::O) {
+            self.dialogo_abrir();
+        } else if self.tela == Tela::Editor && tecla(egui::Key::S) {
+            if shift {
+                self.salvar_como();
+            } else {
+                self.salvar();
+            }
+        } else if self.tela == Tela::Editor && tecla(egui::Key::I) {
+            self.dialogo_importar();
+        } else if self.tela == Tela::Editor && tecla(egui::Key::N) {
+            self.pedir(Pendente::IrParaEntrada);
+        }
+    }
+
+    /// Título da janela: nome do projeto, com "•" quando há mudanças não salvas.
+    fn titulo(&self) -> String {
+        match self.tela {
+            Tela::Entrada => "oz vídeo".into(),
+            Tela::Editor => format!("{}{} — oz vídeo", self.nome_projeto, if projeto::tem_mudancas(&self.sessao) { " •" } else { "" }),
+        }
+    }
+
+    fn tela_entrada(&mut self, ui: &mut Ui) {
+        let area = ui.max_rect();
+        let largura = 760.0_f32.min(area.width() - 64.0);
+        let caixa = Rect::from_center_size(Pos2::new(area.center().x, area.top() + area.height() / 2.0), vec2(largura, 560.0_f32.min(area.height() - 40.0)));
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(caixa).layout(egui::Layout::top_down(egui::Align::Min)));
+        let ui = &mut ui;
+
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
+            ui.painter().rect_filled(r, 11.0, DESTAQUE);
+            let c = r.center();
+            ui.painter().add(egui::Shape::convex_polygon(vec![c + vec2(-4.0, -7.0), c + vec2(-4.0, 7.0), c + vec2(7.0, 0.0)], FUNDO, Stroke::NONE));
+            ui.label(egui::RichText::new("oz vídeo").font(tema::forte(30.0)));
+        });
+        ui.add_space(28.0);
+
+        rotulo(ui, "NOVO PROJETO");
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            for f in projeto::Formato::TODOS {
+                if cartao_formato(ui, f, self.escolha.formato == f).clicked() {
+                    self.escolha.formato = f;
+                }
+            }
+        });
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Nome").color(TEXTO_FRACO));
+            ui.add(egui::TextEdit::singleline(&mut self.escolha.nome).desired_width(260.0));
+            ui.add_space(12.0);
+            for fps in [30.0, 60.0] {
+                if aba(ui, &format!("{fps:.0} FPS"), self.escolha.fps == fps).clicked() {
+                    self.escolha.fps = fps;
+                }
+            }
+            ui.add_space(12.0);
+            if ui.add(egui::Button::new(egui::RichText::new("Criar projeto").color(FUNDO).font(tema::forte(13.0))).fill(DESTAQUE)).clicked() {
+                self.criar_projeto();
+            }
+        });
+        ui.add_space(28.0);
+
+        ui.horizontal(|ui| {
+            rotulo(ui, "RECENTES");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("Abrir exemplo").clicked() {
+                    self.abrir_exemplo_na_tela();
+                }
+                if ui.button("Abrir projeto…  Ctrl+O").clicked() {
+                    self.dialogo_abrir();
+                }
+            });
+        });
+        ui.add_space(8.0);
+        let recentes = projeto::recentes();
+        if recentes.is_empty() {
+            ui.label(egui::RichText::new("Nenhum projeto ainda. Crie um novo acima ou abra o exemplo.").color(TEXTO_FRACO));
+        }
+        for p in recentes.iter().take(6) {
+            let nome = p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let pasta = p.parent().map(|d| d.to_string_lossy().to_string()).unwrap_or_default();
+            if linha_lista(ui, DESTAQUE, &nome, &cortar(&pasta, 48), false).clicked() {
+                self.abrir_projeto(p);
+            }
+        }
+        if let Some(a) = &self.aviso {
+            ui.add_space(10.0);
+            ui.label(egui::RichText::new(a).small().color(Color32::from_rgb(0xE5, 0x8A, 0x6A)));
+        }
+    }
+}
+
+/// Cartão de formato na tela de entrada: o retângulo na proporção certa, nome e uso.
+fn cartao_formato(ui: &mut Ui, f: projeto::Formato, escolhido: bool) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(180.0, 150.0), Sense::click());
+    let p = ui.painter();
+    let (fundo, borda) = if escolhido { (SELECIONADO, Stroke::new(1.5, DESTAQUE)) } else if resp.hovered() { (SUPERFICIE, Stroke::new(1.0, BORDA_FORTE)) } else { (SUPERFICIE_2, Stroke::new(1.0, BORDA)) };
+    p.rect(r, 14.0, fundo, borda, StrokeKind::Inside);
+    let (w, h) = f.tamanho();
+    let escala = 64.0 / w.max(h) as f32;
+    let forma = Rect::from_center_size(Pos2::new(r.center().x, r.top() + 50.0), vec2(w as f32 * escala, h as f32 * escala));
+    p.rect_stroke(forma, 4.0, Stroke::new(1.5, if escolhido { DESTAQUE } else { TEXTO_FRACO }), StrokeKind::Inside);
+    p.text(Pos2::new(r.center().x, r.top() + 100.0), Align2::CENTER_CENTER, f.nome(), tema::forte(13.0), TEXTO);
+    p.text(Pos2::new(r.center().x, r.top() + 120.0), Align2::CENTER_CENTER, format!("{w}×{h} · {}", f.uso()), egui::FontId::proportional(10.5), TEXTO_FRACO);
     resp
 }

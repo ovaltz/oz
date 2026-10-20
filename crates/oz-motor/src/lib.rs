@@ -28,6 +28,12 @@ pub fn nova_sessao() -> Session {
     s
 }
 
+/// Abrir ou criar projeto no FilmCraft troca a lista de mídias inteira (e o abridor de motion
+/// some com ela). Chamar depois de `file.open`, `file.newProject` e parecidos.
+pub fn religar_motions(s: &Session) {
+    s.media.register_opener(oz_ponte::abridor);
+}
+
 /// O que precisa para calcular a onda do som da sequência ativa fora da tela (numa thread
 /// separada): uma cópia do projeto e o acesso às mídias.
 pub struct CalculoOnda {

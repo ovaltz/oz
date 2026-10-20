@@ -9,4 +9,4 @@ Regras completas em `AGENTS.md`, seção 4.
 
 | Nº | Título | Módulo | Status |
 | --- | --- | --- | --- |
-| — | Nenhum bug registrado ainda | — | — |
+| [0001](BUG-0001-motion-offline-ao-reabrir-projeto.md) | Motion fica "offline" ao reabrir o projeto | projeto | corrigido |

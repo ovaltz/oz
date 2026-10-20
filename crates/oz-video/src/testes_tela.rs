@@ -200,3 +200,40 @@ fn botao_exportar_exporta_e_mostra_pronto() {
     let _ = h.get_by_label("Mostrar na pasta");
     let _ = std::fs::remove_file(saida);
 }
+
+#[test]
+fn tela_de_entrada_cria_projeto_vertical() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    h.state_mut().tela = Tela::Entrada;
+    h.run_steps(2);
+    assert_eq!(h.state().escolha.formato, projeto::Formato::Horizontal, "começa no horizontal");
+    h.state_mut().escolha.formato = projeto::Formato::Vertical;
+    h.state_mut().escolha.nome = "Corte".into();
+    h.get_by_label("Criar projeto").click();
+    h.run_steps(3);
+    let app = h.state();
+    assert!(app.tela == Tela::Editor);
+    assert_eq!(app.nome_projeto, "Corte");
+    let seq = app.sessao.active_sequence().unwrap();
+    assert_eq!((seq.settings.width, seq.settings.height), (1080, 1920));
+    assert!(app.trilhas.iter().all(|t| t.clipes.is_empty()), "projeto vazio");
+}
+
+#[test]
+fn mudanca_nao_salva_pergunta_antes_de_sair() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    let (c, _) = clipe_v2(&h);
+    edicao::mover(&mut h.state_mut().sessao, c.id, Tick(c.inicio.0 + regua::tick(1.0).0), None).unwrap();
+    h.run_steps(1);
+    assert!(projeto::tem_mudancas(&h.state().sessao));
+    h.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    h.run_steps(2);
+    assert_eq!(h.state().pendente, Some(Pendente::IrParaEntrada), "pergunta antes");
+    assert!(h.state().tela == Tela::Editor);
+    h.get_by_label("Não salvar").click();
+    h.run_steps(2);
+    assert!(h.state().tela == Tela::Entrada, "foi para o início sem salvar");
+    assert!(h.state().pendente.is_none());
+}

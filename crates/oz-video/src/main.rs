@@ -4,6 +4,7 @@
 mod app;
 mod edicao;
 mod exportar;
+mod projeto;
 mod modelo;
 mod regua;
 mod tema;

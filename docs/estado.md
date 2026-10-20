@@ -35,7 +35,9 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
   - **no motion:** arrastar o losango move o keyframe (em todas as propriedades daquele instante), grava o `.ozmotion` e atualiza o visor; Ctrl+Z desfaz.
 - **Painel de propriedades do motion:** escolher o elemento (lista ou timeline) e editar Posição, Escala, Rotação e Opacidade no instante do cursor; botão ANIMAR (cronômetro), losango para criar/apagar keyframe, suavização (Linear, Ease in, Ease out, Ease in-out). Arrastar um número é um passo só no Ctrl+Z.
 - **Exportar:** botão no topo (ou Ctrl+M), janela com arquivo (Vídeos, "oz video N.mp4"), opção da placa de vídeo, barra de progresso em segundo plano, cancelar, "Mostrar na pasta".
-- 40 testes automáticos passando (`cargo test --workspace`), 8 deles simulando mouse e teclado na tela (egui_kittest).
+- **Projeto:** tela de entrada (novo projeto Horizontal 16:9 / Vertical 9:16 / Quadrado 1:1, 30 ou 60 FPS; abrir; recentes; exemplo). Arquivo `.ozvideo`; ao salvar, os motions vão para a pasta "<nome> motions" ao lado. Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+I (importar), Ctrl+N (início). Título da janela com "•" quando há mudanças; pergunta "Salvar as mudanças?" antes de sair, abrir outro ou fechar a janela.
+- 46 testes automáticos passando (`cargo test --workspace`), 10 deles simulando mouse e teclado na tela (egui_kittest).
+- Bugs: BUG-0001 (motion offline ao reabrir) encontrado por teste e corrigido.
 - Roteiro de teste manual: `docs/testes/roteiro-edicao-basica.md`.
 
 ## Em andamento
@@ -44,7 +46,7 @@ Nada pela metade.
 
 ## Limitações conhecidas (ainda não é editor)
 
-- Abre sempre com o projeto de exemplo (demo do FilmCraft + tarja da demo do EffectCraft). Não há "novo projeto", salvar nem abrir.
+- Mudanças feitas dentro do motion são gravadas na hora no `.ozmotion` (não entram no "•" de não salvo).
 - Propriedades editáveis só nas camadas do motion; clipes de vídeo comuns ainda não têm posição/escala/opacidade no painel.
 - Exportação só em MP4/H.264, no tamanho da sequência (sem escolher formato vertical ou outra resolução).
 - Não dá para criar motion novo nem adicionar texto: só editar o motion que já existe.
@@ -56,9 +58,8 @@ Nada pela metade.
 
 1. Com o dono na frente do PC: abrir o OZ Vídeo (`target/release/oz-video.exe`), testar dois cliques no motion, zoom e play, e dar opinião sobre a timeline de motion.
 2. Dono segue `docs/testes/roteiro-edicao-basica.md` (21 passos).
-3. Tela de entrada (novo projeto / abrir) e salvar o projeto.
-4. Criar motion novo e texto (o começo das legendas e dos presets).
-5. Propriedades dos clipes de vídeo comuns (posição, escala, opacidade).
+3. Criar motion novo e texto (o começo das legendas e dos presets).
+4. Propriedades dos clipes de vídeo comuns (posição, escala, opacidade).
 
 ## Dúvidas abertas para o dono
 

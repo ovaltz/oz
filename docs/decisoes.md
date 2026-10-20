@@ -3,6 +3,15 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Projeto: novo, abrir, salvar
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Arquivo do projeto `.ozvideo`** (por dentro é o projeto do FilmCraft). · Extensão própria; não expõe o nome do motor.
+- **Motions ficam na pasta "<nome do projeto> motions" ao lado do `.ozvideo`.** Ao salvar, os que estão fora são copiados para lá e a timeline passa a apontar para as cópias (`media.replaceFootage`). · Mover a pasta do projeto leva tudo junto.
+- **Formatos da tela de entrada:** Horizontal 16:9 (1920×1080), Vertical 9:16 (1080×1920), Quadrado 1:1 (1080×1080); 30 ou 60 FPS. · Os destinos do plano (YouTube; Shorts/Reels/TikTok; feed). O formato duplo (um projeto, vários formatos) vem depois.
+- **Diálogos de arquivo do Windows** pela biblioteca `rfd` (a mesma do FilmCraft).
+- **Recentes** guardados em `%APPDATA%\oz-videoecentes.json` (8 últimos).
+
 ## 2026-10-20 — Painel de propriedades e exportação
 
 ### Técnico (a IA decidiu; impacto registrado)

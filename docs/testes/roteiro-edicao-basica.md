@@ -30,5 +30,14 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 20. Exporte. Esperado: barra de progresso; ao final "Pronto em X s" e "Mostrar na pasta" abre o Explorer no arquivo.
 - [ ] 21. Abra o vídeo exportado. Esperado: igual ao visor, com o motion e as mudanças feitas nele.
 
+## Projeto
+- [ ] 22. Abra o app sem nada. Esperado: tela de entrada com os três formatos.
+- [ ] 23. Escolha Vertical 9:16, dê um nome e clique em **Criar projeto**. Esperado: editor vazio, visor em pé.
+- [ ] 24. **Importar** (ou arraste um vídeo seu para a janela). Esperado: o vídeo entra na timeline no cursor.
+- [ ] 25. **Ctrl+S**. Esperado: pergunta onde salvar; o título da janela perde o "•".
+- [ ] 26. Mexa num clipe e feche a janela. Esperado: pergunta "Salvar as mudanças?".
+- [ ] 27. Abra o app de novo. Esperado: o projeto aparece em Recentes e abre igual.
+- [ ] 28. Abra o exemplo, salve numa pasta e veja que ao lado do `.ozvideo` aparece a pasta "<nome> motions" com a tarja.
+
 ## Observações livres
 -
