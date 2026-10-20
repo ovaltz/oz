@@ -25,7 +25,7 @@ Os motores entram como dependências Git presas a um commit (ver `Cargo.toml` e 
 
 - A régua continua no **tempo do vídeo inteiro**. `MapaTempo` converte entre o tempo do vídeo e o do motion (`video_para_motion`, `motion_para_video`), levando em conta onde o clipe começa e quanto do início foi cortado.
 - Camadas do motion: `timeline_motion::faixas` devolve cada camada com início, fim e keyframes já no tempo do vídeo. Keyframes do EffectCraft ficam no tempo da camada; a conversão passa por `Layer::comp_time`.
-- Embaixo, o vídeo completo aparece como uma faixa única de miniaturas (uma por segundo, geradas aos poucos).
+- Embaixo, o vídeo completo aparece como uma faixa única de miniaturas (uma por segundo, geradas aos poucos) e, abaixo dela, a faixa de áudio: a onda do som já mixado da sequência (`oz_motor::CalculoOnda`, numa thread separada; o app recebe o resultado por um canal).
 - Fora do trecho do clipe, a área fica escurecida (o motion não aparece ali).
 - Visor: "Vídeo completo" (programa inteiro do FilmCraft) ou "Só motion" (a composição sobre xadrez).
 - Play manual; dentro do motion, toca só o trecho do clipe.

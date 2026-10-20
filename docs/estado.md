@@ -25,9 +25,9 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - **Primeira interface do OZ Vídeo** (`crates/oz-video`), com a identidade do protótipo:
   - timeline de edição com as trilhas reais do FilmCraft, motion em roxo, zoom (Ctrl + roda), rolagem, cursor;
   - visor com play manual (Espaço), quadro a quadro (setas);
-  - **timeline de motion** (dois cliques no clipe ou "Abrir motion"): camadas e keyframes alinhados ao tempo do vídeo, vídeo completo embaixo como faixa de miniaturas, área fora do clipe escurecida, "Vídeo completo / Só motion";
+  - **timeline de motion** (dois cliques no clipe ou "Abrir motion"): camadas e keyframes alinhados ao tempo do vídeo, vídeo completo embaixo como faixa de miniaturas e faixa de áudio com a onda do som, área fora do clipe escurecida, "Vídeo completo / Só motion";
   - arrastar vídeos ou `.ozmotion` para a janela importa no cursor.
-- 15 testes automáticos passando (`cargo test --workspace`).
+- 16 testes automáticos passando (`cargo test --workspace`).
 
 ## Em andamento
 
@@ -56,5 +56,3 @@ Nada pela metade.
 - Qual fonte larga a identidade OZ usa de fato (o protótipo usou Unbounded).
 - Como o arquivo do corte chega do OZ Clips (abrir direto no OZ Vídeo?).
 - Pasta local onde ficam os vídeos de teste.
-- Na timeline de motion: o vídeo completo embaixo deve mostrar só as miniaturas (como agora) ou também a forma de onda do áudio?
-- A tela inteira muda ao abrir o motion (como agora) ou o motion abre num painel por cima da timeline principal?

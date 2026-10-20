@@ -25,6 +25,8 @@ use crate::visor;
 const ALTURA_TRILHA: f32 = 34.0;
 const ALTURA_REGUA: f32 = 30.0;
 const LARGURA_CABECA: f32 = 132.0;
+/// Pontos da onda de áudio por segundo.
+const PONTOS_ONDA_POR_SEG: u32 = 50;
 /// Uma miniatura da faixa de referência a cada quantos segundos.
 const PASSO_MINIATURA: f64 = 1.0;
 
@@ -59,6 +61,9 @@ pub struct OzVideo {
     visor: Option<TextureHandle>,
     visor_chave: Option<(i64, bool, u64)>,
     miniaturas: HashMap<i64, TextureHandle>,
+    /// Onda do som da sequência (calculada numa thread; `None` enquanto calcula).
+    onda: Option<Vec<f32>>,
+    onda_chegando: Option<std::sync::mpsc::Receiver<Vec<f32>>>,
     aviso: Option<String>,
     hardware: String,
 }
@@ -85,6 +90,8 @@ impl OzVideo {
             visor: None,
             visor_chave: None,
             miniaturas: HashMap::new(),
+            onda: None,
+            onda_chegando: None,
             aviso,
             hardware,
         };
@@ -114,6 +121,15 @@ impl OzVideo {
         self.duracao = modelo::duracao(&self.trilhas);
         self.visor_chave = None;
         self.miniaturas.clear();
+        // a onda do som é recalculada fora da tela, para não travar
+        self.onda = None;
+        self.onda_chegando = oz_motor::CalculoOnda::da_sessao(&self.sessao, PONTOS_ONDA_POR_SEG).map(|calc| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(calc.calcular());
+            });
+            rx
+        });
     }
 
     fn clipe(&self, id: ClipId) -> Option<&Clipe> {
@@ -261,6 +277,16 @@ impl eframe::App for OzVideo {
         self.teclado(&ctx);
         self.avancar_play(&ctx);
         self.atualizar_visor(&ctx);
+        if let Some(rx) = &self.onda_chegando {
+            match rx.try_recv() {
+                Ok(onda) => {
+                    self.onda = Some(onda);
+                    self.onda_chegando = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(100)),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.onda_chegando = None,
+            }
+        }
         if self.motion.is_some() {
             self.gerar_miniaturas(&ctx);
         }
@@ -509,13 +535,25 @@ impl OzVideo {
                         p.image(tex.id(), r, Rect::from_min_max(Pos2::new(0.5 - fracao / 2.0, 0.0), Pos2::new(0.5 + fracao / 2.0, 1.0)), Color32::from_gray(200));
                     }
                 }
+                // faixa de áudio: a onda do som já mixado, para guiar o tempo pela fala e pela música
+                let audio = Rect::from_min_size(Pos2::new(pista.left(), linha.bottom() + 4.0), vec2(pista.width(), 36.0));
+                cab.text(Pos2::new(cabecas.left() + 16.0, audio.center().y), Align2::LEFT_CENTER, "ÁUDIO", tema::mono(11.0), TEXTO_FRACO);
+                p.rect_filled(Rect::from_x_y_ranges(self.regua.x(Tick::ZERO)..=fim_video, audio.y_range()), 4.0, SUPERFICIE);
+                match &self.onda {
+                    Some(onda) => desenhar_onda(&p, audio, &self.regua, onda, fim_video),
+                    None => {
+                        p.text(audio.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, "CALCULANDO O SOM…", tema::mono(10.0), ROTULO);
+                    }
+                }
+                let referencia = Rect::from_x_y_ranges(ini..=fim, linha.top()..=audio.bottom());
+
                 let sombra = Color32::from_black_alpha(150);
                 p.rect_filled(Rect::from_x_y_ranges(pista.left()..=ini, regua_r.bottom()..=y), 0.0, sombra);
                 p.rect_filled(Rect::from_x_y_ranges(fim..=pista.right(), regua_r.bottom()..=y), 0.0, sombra);
                 for x in [self.regua.x(m.mapa.inicio_clipe), self.regua.x(m.mapa.fim_clipe())] {
-                    p.vline(x, regua_r.top()..=linha.bottom(), Stroke::new(1.0, COR_MOTION));
+                    p.vline(x, regua_r.top()..=audio.bottom(), Stroke::new(1.0, COR_MOTION));
                 }
-                p.rect_stroke(Rect::from_x_y_ranges(ini..=fim, linha.y_range()), 4.0, Stroke::new(1.5, COR_MOTION), StrokeKind::Outside);
+                p.rect_stroke(referencia, 4.0, Stroke::new(1.5, COR_MOTION), StrokeKind::Outside);
             }
         }
 
@@ -596,6 +634,26 @@ fn desenhar_clipe(p: &egui::Painter, r: Rect, cor: Color32, nome: &str, selecion
     if r.width() > 30.0 {
         let max = ((r.width() - 12.0) / 6.5) as usize;
         p.text(r.left_center() + vec2(8.0, 1.0), Align2::LEFT_CENTER, cortar(nome, max), egui::FontId::proportional(11.5), TEXTO);
+    }
+}
+
+/// Onda espelhada (para cima e para baixo do centro): em cada coluna de pixel, o pico do trecho
+/// de tempo que ela cobre.
+fn desenhar_onda(p: &egui::Painter, r: Rect, regua: &Regua, onda: &[f32], fim_video: f32) {
+    let por_seg = f64::from(PONTOS_ONDA_POR_SEG);
+    let cor = Color32::from_rgb(0x7F, 0xA8, 0xC9);
+    let meio = r.center().y;
+    let altura = r.height() / 2.0 - 3.0;
+    let mut x = r.left().max(regua.x(Tick::ZERO));
+    while x < r.right().min(fim_video) {
+        let a = (regua::seg(regua.tempo(x)) * por_seg).floor().max(0.0) as usize;
+        let b = ((regua::seg(regua.tempo(x + 1.0)) * por_seg).ceil() as usize).max(a + 1).min(onda.len());
+        if a < b {
+            let pico = onda[a..b].iter().cloned().fold(0.0, f32::max);
+            let h = (pico.sqrt() * altura).max(0.5);
+            p.vline(x, (meio - h)..=(meio + h), Stroke::new(1.0, cor));
+        }
+        x += 1.0;
     }
 }
 

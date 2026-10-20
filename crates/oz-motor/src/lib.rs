@@ -28,6 +28,46 @@ pub fn nova_sessao() -> Session {
     s
 }
 
+/// O que precisa para calcular a onda do som da sequência ativa fora da tela (numa thread
+/// separada): uma cópia do projeto e o acesso às mídias.
+pub struct CalculoOnda {
+    projeto: std::sync::Arc<filmcraft_project::Project>,
+    seq: filmcraft_project::ItemId,
+    provedor: filmcraft_engine::media_pool::PoolProvider,
+    pontos_por_seg: u32,
+}
+
+impl CalculoOnda {
+    /// `None` quando não há sequência aberta.
+    pub fn da_sessao(s: &Session, pontos_por_seg: u32) -> Option<Self> {
+        let seq = s.state.active_sequence?;
+        s.project.sequence(seq)?;
+        Some(Self { projeto: s.project.clone(), seq, provedor: s.media.provider(s.project.clone(), s.services.clone()), pontos_por_seg: pontos_por_seg.max(1) })
+    }
+
+    /// O som já mixado da sequência inteira (todas as trilhas, volumes e efeitos), resumido em
+    /// um valor de 0 a 1 por ponto: o pico de cada pedacinho, para desenhar a onda.
+    pub fn calcular(self) -> Vec<f32> {
+        let Some(seq) = self.projeto.sequence(self.seq) else { return Vec::new() };
+        let sr = seq.settings.sample_rate.max(1) as i64;
+        let fim = seq.video_tracks.iter().chain(&seq.audio_tracks).flat_map(|t| &t.items).map(|c| c.start.0 + c.duration.0).max().unwrap_or(0);
+        let total_amostras = (fim as i128 * sr as i128 / filmcraft_time::TICKS_PER_SECOND as i128) as i64;
+        let balde = (sr / i64::from(self.pontos_por_seg)).max(1) as usize;
+        let mut pontos = Vec::new();
+        let mut inicio = 0i64;
+        while inicio < total_amostras {
+            let n = (sr as usize).min((total_amostras - inicio) as usize);
+            let buf = filmcraft_render::audio::mix_sequence(&self.projeto, seq, inicio, n, &self.provedor);
+            for i in (0..n).step_by(balde) {
+                let pico = buf.channels.iter().flat_map(|c| c.get(i..(i + balde).min(c.len())).unwrap_or(&[]).iter()).fold(0f32, |m, v| m.max(v.abs()));
+                pontos.push(pico.min(1.0));
+            }
+            inicio += n as i64;
+        }
+        pontos
+    }
+}
+
 /// O compositor da placa de vídeo do FilmCraft, ligado no gancho de exportação.
 struct MontagemPelaPlaca(filmcraft_gpu::ExportRenderer);
 
@@ -46,6 +86,21 @@ impl filmcraft_export::FrameRenderer for MontagemPelaPlaca {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn onda_do_som_da_demo_tem_um_ponto_por_pedaco_e_tem_som() {
+        let mut s = super::nova_sessao();
+        s.execute("file.openDemoProject", serde_json::json!({})).unwrap();
+        let calc = super::CalculoOnda::da_sessao(&s, 20).expect("sequência aberta");
+        // roda numa thread separada, como no app
+        let onda = std::thread::spawn(move || calc.calcular()).join().unwrap();
+        let seq = s.active_sequence().unwrap();
+        let fim = seq.video_tracks.iter().chain(&seq.audio_tracks).flat_map(|t| &t.items).map(|c| c.start.0 + c.duration.0).max().unwrap();
+        let esperado = (fim as f64 / filmcraft_time::TICKS_PER_SECOND as f64 * 20.0).ceil() as usize;
+        assert!(onda.len().abs_diff(esperado) <= 20, "{} pontos, esperado ~{esperado}", onda.len());
+        assert!(onda.iter().all(|v| (0.0..=1.0).contains(v)));
+        assert!(onda.iter().cloned().fold(0.0, f32::max) > 0.01, "a demo tem trilha sonora");
+    }
+
     #[test]
     fn sessao_nova_abre_motion() {
         let s = super::nova_sessao();

@@ -8,7 +8,11 @@ Decisão de produto é do dono; a IA registra.
 ### Produto (pedido do dono nesta sessão)
 - **Motion como precomp na timeline principal; dois cliques abrem a timeline do motion "numa subcamada".** Na timeline do motion, a régua fica no tempo do vídeo inteiro, o vídeo completo aparece embaixo como uma faixa única de referência, e as camadas do motion começam no ponto onde o clipe está. · O usuário se guia pelo tempo do vídeo enquanto anima.
 
+- **Abrir o motion troca a tela inteira** (não abre num painel por cima da timeline principal). · Decisão do dono.
+- **A timeline do motion mostra, embaixo, o vídeo completo e uma faixa de áudio** com a onda do som já mixado da sequência. · Guiar o tempo da animação também pela fala e pela música.
+
 ### Técnico (a IA decidiu; impacto registrado)
+- **Onda do áudio calculada numa thread separada** (`oz_motor::CalculoOnda`, 50 pontos por segundo, pico de cada trecho) para não travar a tela em vídeos longos.
 - **Junção pelo `MediaSource` do FilmCraft.** O motion vira uma fonte de mídia com transparência, aberta de um arquivo `.ozmotion` por um abridor registrado no `MediaPool`. · Não precisa mexer no código dos motores: o FilmCraft trata o motion como um clipe qualquer (corte, posição, exportação).
 - **Formato `.ozmotion` v1:** JSON com `ozMotion` (versão), `comp` (id da composição) e `projeto` (projeto do EffectCraft inteiro). · Simples, legível e já serve para reaproveitar o mesmo motion em vários clipes.
 - **Crates `oz-ponte` (junção, testável sem tela), `oz-motor` (liga placa de vídeo e encoders) e `oz-video` (o app).** Detalhes em `docs/arquitetura.md`.
