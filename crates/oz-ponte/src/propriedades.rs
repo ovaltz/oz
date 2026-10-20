@@ -66,6 +66,8 @@ pub enum Suavizacao {
     Entrada,
     Saida,
     EntradaESaida,
+    /// Segura o valor até o próximo keyframe (corte seco).
+    Hold,
 }
 
 /// Meio quadro a 60 fps: o cursor anda por quadros e o keyframe pode ter sido criado noutro.
@@ -193,6 +195,9 @@ pub fn suavizar(p: &mut EcProject, comp: EcItemId, i: usize, mapa: &MapaTempo, t
             Suavizacao::Entrada => easy_ease(k, true, false),
             Suavizacao::Saida => easy_ease(k, false, true),
             Suavizacao::EntradaESaida => easy_ease(k, true, true),
+            Suavizacao::Hold => {
+                k.out_interp = Interp::Hold;
+            }
         }
         n += 1;
     });
@@ -303,6 +308,9 @@ mod tests {
         let l = &p.comp(comp).unwrap().layers[i];
         let k = l.props.prop(Prop::Escala.caminho()).unwrap().keys.last().unwrap();
         assert_eq!((k.in_interp, k.out_interp), (Interp::Bezier, Interp::Bezier));
+        suavizar(&mut p, comp, i, &mapa, s(11.5), Suavizacao::Hold);
+        let k = p.comp(comp).unwrap().layers[i].props.prop(Prop::Escala.caminho()).unwrap().keys.last().unwrap().clone();
+        assert_eq!(k.out_interp, Interp::Hold);
         suavizar(&mut p, comp, i, &mapa, s(11.5), Suavizacao::Linear);
         let k = p.comp(comp).unwrap().layers[i].props.prop(Prop::Escala.caminho()).unwrap().keys.last().unwrap().clone();
         assert_eq!(k.in_interp, Interp::Linear);

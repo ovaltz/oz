@@ -10,6 +10,7 @@ mod projeto;
 mod propriedades_clipe;
 mod modelo;
 mod regua;
+mod roda;
 mod som;
 mod tema;
 mod transcricao;

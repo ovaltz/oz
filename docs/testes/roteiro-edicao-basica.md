@@ -78,6 +78,12 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 55. Clique em "Ir" num silêncio. Esperado: o cursor vai para lá. "Cortar": o silêncio some e a análise roda de novo.
 - [ ] 56. Se aparecer "Subir volume", clique. Esperado: a nota de Áudio sobe; exporte e confira que não estoura.
 
+## Roda de ferramentas
+- [ ] 57. Na timeline, segure **Q**, aponte para "Navalha" e solte. Esperado: ferramenta Navalha ativa.
+- [ ] 58. Dentro de um texto (T), segure Q e escolha "Escala". Esperado: o texto passa a entrar crescendo.
+- [ ] 59. Com o cursor em cima de um keyframe, segure Q. Esperado: aparecem as curvas (Linear, Ease…).
+- [ ] 60. Diga se Q é uma boa tecla e se mudaria alguma posição: ____
+
 ## Som
 - [ ] 44. Dê play (Espaço). Esperado: o som toca junto com a imagem.
 - [ ] 45. Durante o play, clique em outro ponto da régua. Esperado: imagem e som continuam dali.

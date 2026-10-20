@@ -47,7 +47,9 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - **Entradas prontas do texto:** Subir, Escala, Deslizar, Aparecer (refazem só o começo; a saída fica).
 - Corrigir o texto de um bloco de legenda mantém o destaque certo (BUG-0002). Painel da direita com rolagem (BUG-0003).
 - **Análise de qualidade (primeira versão):** botão "Análise" no topo. Destino (Shorts/Reels/TikTok ou vídeo longo; o padrão segue o formato do projeto). Notas por categoria: Áudio (LUFS integrado contra -14 e pico acima de -1 dBTP), Falas vazias (silêncios acima de 0,7 s / 1,5 s, pela transcrição ou pelo próprio áudio), Ritmo (demora até a primeira fala), Legendas (quanto da fala tem legenda). Cada problema tem "Ir" e, quando dá, "Corrigir": cortar o silêncio (fechando o buraco, com respiro de 0,15 s), subir/baixar volume (sem passar de -1 dBTP), gerar legendas. "Cortar os N silêncios" de uma vez. Mede de novo depois de cada correção.
-- 95 testes automáticos passando (`cargo test --workspace`), 15 deles simulando mouse e teclado na tela (egui_kittest), mais 1 manual na placa de som (`-- --ignored`).
+- **Roda de ferramentas:** segurar **Q** (provisório) abre a roda em volta do ponteiro; apontar e soltar escolhe. 8 posições fixas que mudam com o contexto: na timeline (Seleção, Navalha, Texto, Legendas, Cortar aqui, Apagar, Desfazer, Análise); no motion (entradas Subir/Escala/Deslizar/Aparecer, Keyframe aqui, Voltar, Desfazer, Vista); com keyframe no cursor, as curvas (Linear, Ease in, Ease out, Ease in-out, Hold). Esc cancela.
+- BUG-0004 (painel criava keyframe sozinho) encontrado pelo teste da roda e corrigido.
+- 101 testes automáticos passando (`cargo test --workspace`), 15 deles simulando mouse e teclado na tela (egui_kittest), mais 1 manual na placa de som (`-- --ignored`).
 - Bugs: BUG-0001 (motion offline ao reabrir) encontrado por teste e corrigido.
 - Roteiro de teste manual: `docs/testes/roteiro-edicao-basica.md`.
 
@@ -81,7 +83,8 @@ Nada pela metade.
 - Nome e conteúdo da terceira suíte (OZ Aim, OZ Music, OZ Link) e onde entra o OZ Boost.
 - Monetização depois do lançamento (OZ Suite Pro, packs pagos): ideias em `docs/decisoes.md`, nada decidido.
 - Configuração mínima de PC.
-- Atalho que abre a roda de ferramentas.
+- Atalho que abre a roda de ferramentas (hoje Q, provisório) e o que vai em cada posição.
+- Curvas Overshoot, Bounce e Elastic da roda (o plano pede; o EffectCraft não tem pronto: precisam de expressão ou de keyframes extras).
 - Qual fonte larga a identidade OZ usa de fato (o protótipo usou Unbounded).
 - Como o arquivo do corte chega do OZ Clips (abrir direto no OZ Vídeo?).
 - Pasta local onde ficam os vídeos de teste.

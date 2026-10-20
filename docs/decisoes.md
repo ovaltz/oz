@@ -3,6 +3,12 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Roda de ferramentas (primeira versão)
+
+### Técnico (a IA decidiu; impacto registrado — atalho e posições a confirmar com o dono)
+- **Tecla provisória Q**, segurar/apontar/soltar; clique também escolhe; Esc cancela. · Q fica perto da mão esquerda e não é usada por outro atalho do OZ Vídeo.
+- **8 posições fixas por contexto** (timeline / motion / keyframe no cursor). Curvas disponíveis: Linear, Ease in, Ease out, Ease in-out, Hold. Overshoot, Bounce e Elastic ficam para depois (não existem prontas no EffectCraft).
+
 ## 2026-10-20 — Análise de qualidade (primeira versão)
 
 ### Técnico (a IA decidiu; impacto registrado)

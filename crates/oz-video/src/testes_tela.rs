@@ -481,3 +481,59 @@ fn analise_mede_e_mostra_as_quatro_notas() {
     h.run_steps(1);
     let _ = h.get_by_label("Análise de qualidade");
 }
+
+/// Segura Q com o ponteiro em `centro`, aponta para a posição `i` da roda e solta.
+fn usar_roda(h: &mut Harness<'_, OzVideo>, centro: Pos2, i: usize) {
+    h.hover_at(centro);
+    h.run_steps(1);
+    h.key_down(Key::Q);
+    h.run_steps(2);
+    assert!(h.state().roda.is_some(), "segurar Q abre a roda");
+    let [x, y] = roda::ponto_da_posicao([centro.x, centro.y], i, 82.0);
+    h.hover_at(Pos2::new(x, y));
+    h.run_steps(2);
+    h.key_up(Key::Q);
+    h.run_steps(3);
+    assert!(h.state().roda.is_none(), "soltar fecha a roda");
+}
+
+#[test]
+fn roda_na_timeline_troca_para_a_navalha() {
+    let mut h = abrir();
+    assert!(h.state().ferramenta == Ferramenta::Selecao);
+    usar_roda(&mut h, Pos2::new(700.0, 400.0), 1); // cima-direita = Navalha
+    assert!(h.state().ferramenta == Ferramenta::Navalha);
+}
+
+#[test]
+fn roda_no_motion_aplica_a_entrada_escala() {
+    let mut h = abrir();
+    h.key_press(Key::T);
+    h.run_steps(4);
+    soltar_foco_teste(&mut h);
+    usar_roda(&mut h, Pos2::new(700.0, 400.0), 1); // cima-direita = Escala (entradas)
+    let app = h.state();
+    let m = app.motion.as_ref().unwrap();
+    let l = &m.fonte.projeto().comp(m.fonte.comp()).unwrap().layers[0];
+    assert_eq!(l.props.prop("transform/scale").unwrap().value_at(l.layer_time(l.in_point)), effectcraft_keyframe::Value::Vec3([0.0, 0.0, 100.0]));
+}
+
+/// Tira o foco da caixa de texto (como clicar fora).
+fn soltar_foco_teste(h: &mut Harness<'_, OzVideo>) {
+    let ctx = h.ctx.clone();
+    soltar_foco(&ctx);
+    h.run_steps(1);
+}
+
+/// BUG-0004: só mostrar o painel não pode criar keyframe.
+#[test]
+fn mostrar_o_painel_nao_cria_keyframe() {
+    let mut h = abrir();
+    h.key_press(Key::T);
+    h.run_steps(10);
+    let app = h.state();
+    let m = app.motion.as_ref().unwrap();
+    let e = propriedades::ler(m.fonte.projeto(), m.fonte.comp(), 0, Prop::Opacidade, &m.mapa, app.cursor).unwrap();
+    assert_eq!(e.quantos_keys, 4, "a opacidade do texto tem só os 4 keyframes de entrada e saída");
+    assert!(app.desfazer_motion.is_empty(), "nada foi editado");
+}

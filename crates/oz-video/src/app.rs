@@ -29,6 +29,7 @@ use crate::som;
 use crate::transcricao;
 use crate::modelo::{self, Clipe, Tipo, Trilha};
 use crate::regua::{self, Regua};
+use crate::roda;
 use crate::tema::{self, *};
 use crate::visor;
 
@@ -116,6 +117,9 @@ pub struct OzVideo {
     gesto_texto: bool,
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
+    roda: Option<Roda>,
+    /// A roda fica aberta sem segurar a tecla (só para conferir a tela).
+    roda_presa: bool,
     /// O som tocando junto com o play.
     som: Option<som::Reproducao>,
     /// Onde o play deixou o cursor no último quadro (para perceber quando a pessoa o mudou).
@@ -136,7 +140,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda"));
         let mut sessao = oz_motor::nova_sessao();
         let aviso = if exemplo { abrir_exemplo(&mut sessao).err() } else { None };
         let mut app = Self {
@@ -179,6 +183,8 @@ impl OzVideo {
             gesto_texto: false,
             legendas: None,
             analise: None,
+            roda: None,
+            roda_presa: false,
             som: None,
             cursor_do_play: Tick::ZERO,
             arraste_visor: None,
@@ -200,6 +206,11 @@ impl OzVideo {
                 app.cursor = meio;
                 app.selecionar(id);
             }
+        }
+        if args.iter().any(|a| a == "--roda") {
+            let (itens, contexto) = app.itens_da_roda();
+            app.roda = Some(Roda { centro: Pos2::new(720.0, 360.0), itens, contexto });
+            app.roda_presa = true;
         }
         if args.iter().any(|a| a == "--analise") {
             app.abrir_analise();
@@ -466,7 +477,11 @@ impl eframe::App for OzVideo {
             return;
         }
         self.arquivos_soltos(&ctx);
-        if self.exportacao.is_none() && self.pendente.is_none() && self.legendas.is_none() && self.analise.is_none() {
+        let janelas_fechadas = self.exportacao.is_none() && self.pendente.is_none() && self.legendas.is_none() && self.analise.is_none();
+        if janelas_fechadas {
+            self.cuidar_da_roda(&ctx);
+        }
+        if janelas_fechadas && self.roda.is_none() {
             self.teclado(&ctx);
             self.atalhos_de_edicao(&ctx);
         }
@@ -499,6 +514,7 @@ impl eframe::App for OzVideo {
         self.janela_exportar(&ctx);
         self.janela_legendas(&ctx);
         self.janela_analise(&ctx);
+        self.desenhar_roda(&ctx);
         self.janela_salvar_antes(&ctx);
     }
 }
@@ -1070,7 +1086,7 @@ fn abrir_exemplo(s: &mut Session) -> Result<(), String> {
 /// Distância, em pixels, da borda de um clipe que conta como "pegar a borda" (aparar).
 const PEGA_BORDA: f32 = 6.0;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ferramenta {
     Selecao,
     Navalha,
@@ -1974,7 +1990,7 @@ impl OzVideo {
         let mut mudou_estilo = false;
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Tamanho").color(TEXTO_FRACO));
-            let t = ui.add(egui::DragValue::new(&mut novo.tamanho).speed(0.5).range(4.0..=800.0).fixed_decimals(0).suffix(" px"));
+            let t = ui.add(egui::DragValue::new(&mut novo.tamanho).speed(0.5).range(4.0..=800.0).clamp_existing_to_range(false).fixed_decimals(0).suffix(" px"));
             if t.changed() {
                 mudou_estilo = true;
                 passo_novo |= comeco_de_gesto(&t);
@@ -2047,7 +2063,7 @@ fn linha_propriedade(ui: &mut Ui, prop: Prop, valor: Valor, animada: bool, key_n
                 Prop::Rotacao => ("°", 0.5, -36_000.0, 36_000.0),
                 _ => ("%", 0.5, 0.0, 100.0),
             };
-            let a = ui.add(egui::DragValue::new(v).speed(vel).range(min..=max).suffix(sufixo).fixed_decimals(1));
+            let a = ui.add(egui::DragValue::new(v).speed(vel).range(min..=max).clamp_existing_to_range(false).suffix(sufixo).fixed_decimals(1));
             (a.changed(), comeco_de_gesto(&a))
         }
     };
@@ -2689,7 +2705,7 @@ impl OzVideo {
         let mut e = atual.clone();
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Palavras por vez").color(TEXTO_FRACO));
-            if ui.add(egui::DragValue::new(&mut e.palavras_por_bloco).range(1..=8)).changed() {
+            if ui.add(egui::DragValue::new(&mut e.palavras_por_bloco).range(1..=8).clamp_existing_to_range(false)).changed() {
                 novo = Some(e.clone());
             }
         });
@@ -2942,4 +2958,184 @@ fn cartao_nota(ui: &mut Ui, nome: &str, nota: Option<u8>) {
     };
     p.text(Pos2::new(r.center().x, r.top() + 30.0), Align2::CENTER_CENTER, texto, tema::forte(26.0), cor);
     p.text(Pos2::new(r.center().x, r.bottom() - 16.0), Align2::CENTER_CENTER, nome.to_uppercase(), tema::mono(10.0), ROTULO);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Roda de ferramentas
+// ---------------------------------------------------------------------------------------------
+
+/// Tecla que abre a roda (provisória: decisão do dono em aberto). Segura, aponta, solta.
+const TECLA_RODA: egui::Key = egui::Key::Q;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum AcaoRoda {
+    Ferramenta(Ferramenta),
+    Texto,
+    Legendas,
+    CortarNoCursor,
+    ApagarSelecionado,
+    Desfazer,
+    Analise,
+    Curva(Suavizacao),
+    Entrada(oz_ponte::criar::Entrada),
+    VoltarTimeline,
+    AlternarVista,
+    KeyframeAqui,
+}
+
+struct Roda {
+    centro: Pos2,
+    itens: [Option<(&'static str, AcaoRoda)>; 8],
+    /// Rótulo pequeno no centro (o contexto).
+    contexto: &'static str,
+}
+
+impl OzVideo {
+    /// As 8 posições mudam com o contexto: timeline, motion, ou keyframe no cursor (curvas).
+    fn itens_da_roda(&self) -> ([Option<(&'static str, AcaoRoda)>; 8], &'static str) {
+        let Some(m) = &self.motion else {
+            return (
+                [
+                    Some(("Seleção", AcaoRoda::Ferramenta(Ferramenta::Selecao))),
+                    Some(("Navalha", AcaoRoda::Ferramenta(Ferramenta::Navalha))),
+                    Some(("Texto", AcaoRoda::Texto)),
+                    Some(("Legendas", AcaoRoda::Legendas)),
+                    Some(("Cortar aqui", AcaoRoda::CortarNoCursor)),
+                    Some(("Apagar", AcaoRoda::ApagarSelecionado)),
+                    Some(("Desfazer", AcaoRoda::Desfazer)),
+                    Some(("Análise", AcaoRoda::Analise)),
+                ],
+                "TIMELINE",
+            );
+        };
+        let key_no_cursor = self.camada_sel.is_some_and(|i| {
+            Prop::TODAS.iter().any(|p| propriedades::ler(m.fonte.projeto(), m.fonte.comp(), i, *p, &m.mapa, self.cursor).is_some_and(|e| e.key_no_cursor))
+        });
+        if key_no_cursor {
+            // curvas de animação, cada uma sempre no mesmo lugar
+            return (
+                [
+                    Some(("Linear", AcaoRoda::Curva(Suavizacao::Linear))),
+                    Some(("Ease in", AcaoRoda::Curva(Suavizacao::Entrada))),
+                    Some(("Ease out", AcaoRoda::Curva(Suavizacao::Saida))),
+                    Some(("Ease in-out", AcaoRoda::Curva(Suavizacao::EntradaESaida))),
+                    Some(("Hold", AcaoRoda::Curva(Suavizacao::Hold))),
+                    Some(("Voltar", AcaoRoda::VoltarTimeline)),
+                    Some(("Desfazer", AcaoRoda::Desfazer)),
+                    Some(("Vista", AcaoRoda::AlternarVista)),
+                ],
+                "CURVAS",
+            );
+        }
+        use oz_ponte::criar::Entrada;
+        (
+            [
+                Some(("Subir", AcaoRoda::Entrada(Entrada::Subir))),
+                Some(("Escala", AcaoRoda::Entrada(Entrada::Escala))),
+                Some(("Deslizar", AcaoRoda::Entrada(Entrada::Deslizar))),
+                Some(("Aparecer", AcaoRoda::Entrada(Entrada::Aparecer))),
+                Some(("Keyframe aqui", AcaoRoda::KeyframeAqui)),
+                Some(("Voltar", AcaoRoda::VoltarTimeline)),
+                Some(("Desfazer", AcaoRoda::Desfazer)),
+                Some(("Vista", AcaoRoda::AlternarVista)),
+            ],
+            "MOTION",
+        )
+    }
+
+    fn fazer_acao_da_roda(&mut self, a: AcaoRoda) {
+        let t = self.cursor;
+        match a {
+            AcaoRoda::Ferramenta(f) => self.ferramenta = f,
+            AcaoRoda::Texto => self.criar_texto(),
+            AcaoRoda::Legendas => self.abrir_legendas(),
+            AcaoRoda::CortarNoCursor => {
+                let r = edicao::cortar(&mut self.sessao, t, self.selecionado);
+                self.depois_de_editar(r);
+            }
+            AcaoRoda::ApagarSelecionado => {
+                if let Some(id) = self.selecionado {
+                    let r = edicao::apagar(&mut self.sessao, &[id], false);
+                    self.depois_de_editar(r);
+                }
+            }
+            AcaoRoda::Desfazer => self.desfazer(),
+            AcaoRoda::Analise => self.abrir_analise(),
+            AcaoRoda::Curva(s) => {
+                if let Some(i) = self.camada_sel {
+                    self.editar_motion(true, move |p, c, mp| propriedades::suavizar(p, c, i, mp, t, s) > 0);
+                }
+            }
+            AcaoRoda::Entrada(e) => {
+                if let Some(i) = self.camada_sel {
+                    self.editar_motion(true, move |p, c, _| oz_ponte::criar::aplicar_entrada(p, c, i, e));
+                }
+            }
+            AcaoRoda::VoltarTimeline => self.fechar_motion(),
+            AcaoRoda::AlternarVista => {
+                self.vista = if self.vista == Vista::SoMotion { Vista::VideoCompleto } else { Vista::SoMotion };
+            }
+            AcaoRoda::KeyframeAqui => {
+                // keyframe de posição no cursor (liga o cronômetro se preciso)
+                if let Some(i) = self.camada_sel {
+                    self.editar_motion(true, move |p, c, mp| {
+                        let animada = propriedades::ler(p, c, i, Prop::Posicao, mp, t).is_some_and(|e| e.animada);
+                        if animada { propriedades::alternar_key(p, c, i, Prop::Posicao, mp, t) } else { propriedades::animar(p, c, i, Prop::Posicao, mp, t, true) }
+                    });
+                }
+            }
+        }
+    }
+
+    /// Segurar a tecla abre; soltar escolhe o que está apontado; Esc cancela.
+    fn cuidar_da_roda(&mut self, ctx: &egui::Context) {
+        if ctx.egui_wants_keyboard_input() && self.roda.is_none() {
+            return;
+        }
+        let (apertou, segurando, ponteiro, esc, clicou) = ctx.input(|i| {
+            (i.key_pressed(TECLA_RODA) && !i.modifiers.any(), i.key_down(TECLA_RODA), i.pointer.hover_pos(), i.key_pressed(egui::Key::Escape), i.pointer.primary_clicked())
+        });
+        if self.roda.is_none() && apertou {
+            let (itens, contexto) = self.itens_da_roda();
+            let centro = ponteiro.unwrap_or_else(|| ctx.content_rect().center());
+            self.roda = Some(Roda { centro, itens, contexto });
+            return;
+        }
+        let Some(roda) = &self.roda else { return };
+        let apontado = ponteiro.and_then(|p| roda::posicao([roda.centro.x, roda.centro.y], [p.x, p.y])).and_then(|i| roda.itens[i].map(|(_, a)| a));
+        if esc {
+            self.roda = None;
+        } else if (!segurando && !self.roda_presa) || clicou {
+            self.roda = None;
+            if let Some(a) = apontado {
+                self.fazer_acao_da_roda(a);
+            }
+        } else {
+            ctx.request_repaint();
+        }
+    }
+
+    fn desenhar_roda(&self, ctx: &egui::Context) {
+        let Some(roda) = &self.roda else { return };
+        let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("roda")));
+        let c = roda.centro;
+        let ponteiro = ctx.input(|i| i.pointer.hover_pos());
+        let apontado = ponteiro.and_then(|q| roda::posicao([c.x, c.y], [q.x, q.y]));
+        p.circle_filled(c, 118.0, Color32::from_black_alpha(200));
+        p.circle_stroke(c, 118.0, Stroke::new(1.0, BORDA_FORTE));
+        p.circle_filled(c, roda::RAIO_MORTO, SUPERFICIE);
+        for (i, item) in roda.itens.iter().enumerate() {
+            let [x, y] = roda::ponto_da_posicao([c.x, c.y], i, 82.0);
+            let centro = Pos2::new(x, y);
+            let Some((nome, _)) = item else { continue };
+            let ativo = apontado == Some(i);
+            let fonte = egui::FontId::proportional(12.0);
+            let largura = ctx.fonts_mut(|f| f.layout_no_wrap(nome.to_string(), fonte.clone(), TEXTO).size().x) + 20.0;
+            let r = Rect::from_center_size(centro, vec2(largura, 26.0));
+            let (fundo, cor) = if ativo { (DESTAQUE, FUNDO) } else { (SUPERFICIE, TEXTO) };
+            p.rect(r, 13.0, fundo, Stroke::new(1.0, if ativo { DESTAQUE } else { BORDA }), StrokeKind::Inside);
+            p.text(centro, Align2::CENTER_CENTER, *nome, fonte, cor);
+        }
+        p.text(c, Align2::CENTER_CENTER, roda.contexto, tema::mono(8.5), ROTULO);
+    }
 }
