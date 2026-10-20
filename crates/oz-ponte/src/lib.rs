@@ -140,8 +140,25 @@ pub fn ler_arquivo(bytes: &[u8]) -> Result<(EcProject, EcItemId)> {
 
 /// Monta o conteúdo de um `.ozmotion`.
 pub fn escrever_arquivo(projeto: &EcProject, comp: EcItemId) -> String {
+    escrever_arquivo_com(projeto, comp, None)
+}
+
+/// `.ozmotion` com dados extras do OZ Vídeo (por exemplo, as palavras e o estilo de uma legenda,
+/// para refazer com outro preset). Campos extras são opcionais: quem não conhece, ignora.
+pub fn escrever_arquivo_com(projeto: &EcProject, comp: EcItemId, extras: Option<serde_json::Value>) -> String {
     let projeto: serde_json::Value = serde_json::from_str(&projeto.to_json_compact()).unwrap_or_default();
-    serde_json::json!({ "ozMotion": VERSAO_FORMATO, "comp": comp.0, "projeto": projeto }).to_string()
+    let mut v = serde_json::json!({ "ozMotion": VERSAO_FORMATO, "comp": comp.0, "projeto": projeto });
+    if let Some(e) = extras {
+        v["oz"] = e;
+    }
+    v.to_string()
+}
+
+/// Os dados extras de um `.ozmotion` (`None` se não houver).
+pub fn ler_extras(bytes: &[u8]) -> Option<serde_json::Value> {
+    let v: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let e = v.get("oz")?.clone();
+    (!e.is_null()).then_some(e)
 }
 
 /// Abridor para registrar no FilmCraft (`MediaPool::register_opener`): reconhece os arquivos

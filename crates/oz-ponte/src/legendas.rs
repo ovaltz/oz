@@ -11,7 +11,7 @@ use effectcraft_time::{FrameRate, TICKS_PER_SECOND, Tick as EcTick};
 use filmcraft_time::Tick;
 
 /// Uma palavra falada, no tempo do vídeo.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Palavra {
     pub texto: String,
     pub inicio: Tick,
@@ -19,7 +19,8 @@ pub struct Palavra {
 }
 
 /// O "nível rápido" do preset: só o que importa mudar.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Estilo {
     /// Fração do lado menor do vídeo.
     pub tamanho: f64,
@@ -31,6 +32,8 @@ pub struct Estilo {
     pub palavras_por_bloco: usize,
     /// Altura do texto: 0 = topo, 1 = base do vídeo.
     pub altura: f64,
+    /// Tamanho da palavra falada em relação às outras (1 = igual; 1,2 = 20% maior: "pop").
+    pub escala_destaque: f64,
 }
 
 impl Default for Estilo {
@@ -43,6 +46,7 @@ impl Default for Estilo {
             maiusculas: true,
             palavras_por_bloco: 3,
             altura: 0.72,
+            escala_destaque: 1.0,
         }
     }
 }
@@ -147,6 +151,7 @@ fn doc_do_bloco(b: &Bloco, ativa: usize, tamanho: f64, estilo: &Estilo) -> TextD
     let base = doc.base_style();
     let mut destaque = base.clone();
     destaque.fill = estilo.cor_destaque;
+    destaque.size = tamanho * estilo.escala_destaque.clamp(0.5, 3.0);
     let mut runs = Vec::new();
     for (i, w) in palavras.iter().enumerate() {
         let n = w.chars().count() + usize::from(i + 1 < palavras.len());
@@ -155,6 +160,49 @@ fn doc_do_bloco(b: &Bloco, ativa: usize, tamanho: f64, estilo: &Estilo) -> TextD
     doc.runs = runs;
     doc
 }
+
+/// Um preset de legenda: nome e estilo. Os de fábrica são grátis; packs trazem outros.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Preset {
+    pub id: &'static str,
+    pub nome: &'static str,
+    pub estilo: Estilo,
+}
+
+fn rgb(hex: u32) -> [f32; 4] {
+    [((hex >> 16) & 0xff) as f32 / 255.0, ((hex >> 8) & 0xff) as f32 / 255.0, (hex & 0xff) as f32 / 255.0, 1.0]
+}
+
+/// Presets de fábrica (pack "Essenciais", grátis no lançamento).
+pub fn presets() -> Vec<Preset> {
+    let base = Estilo::default();
+    vec![
+        Preset { id: "classico", nome: "Clássico", estilo: base.clone() },
+        Preset { id: "pop", nome: "Pop", estilo: Estilo { cor_destaque: rgb(0x3EE07A), escala_destaque: 1.2, palavras_por_bloco: 3, ..base.clone() } },
+        Preset { id: "neon", nome: "Neon", estilo: Estilo { cor_destaque: rgb(0x34E5FF), palavras_por_bloco: 2, tamanho: 0.085, ..base.clone() } },
+        Preset { id: "uma-palavra", nome: "Uma palavra", estilo: Estilo { palavras_por_bloco: 1, tamanho: 0.11, altura: 0.55, cor_destaque: rgb(0xFFFFFF), ..base.clone() } },
+        Preset {
+            id: "karaoke",
+            nome: "Karaokê",
+            estilo: Estilo { cor: [1.0, 1.0, 1.0, 0.45], cor_destaque: rgb(0xFFFFFF), palavras_por_bloco: 4, contorno: false, ..base.clone() },
+        },
+        Preset {
+            id: "minimalista",
+            nome: "Minimalista",
+            estilo: Estilo { maiusculas: false, contorno: false, cor: rgb(0xB8B8B8), cor_destaque: rgb(0xFFFFFF), tamanho: 0.06, altura: 0.84, palavras_por_bloco: 5, ..base },
+        },
+    ]
+}
+
+/// O que um motion de legendas guarda além do projeto, para poder refazer com outro estilo.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct DadosLegendas {
+    pub palavras: Vec<Palavra>,
+    pub estilo: Estilo,
+}
+
+/// Chave dos dados de legenda dentro do `.ozmotion`.
+pub const CHAVE_EXTRA: &str = "legendas";
 
 #[cfg(test)]
 mod tests {
@@ -222,6 +270,32 @@ mod tests {
         let img = effectcraft_render::render_frame(&proj, comp, EcTick(TICKS_PER_SECOND / 2), 0.5);
         let opacos = img.data.iter().filter(|px| px[3] > 0.9).count();
         assert!(opacos > 50, "o texto foi desenhado ({opacos} pixels)");
+    }
+
+    #[test]
+    fn pop_deixa_a_palavra_falada_maior() {
+        let pop = presets().into_iter().find(|p| p.id == "pop").unwrap().estilo;
+        let b = Bloco { palavras: falas(&[("um", 0.0, 0.5), ("dois", 0.5, 1.0)]) };
+        let d = doc_do_bloco(&b, 1, 100.0, &pop);
+        assert!((d.runs[1].style.size - 120.0).abs() < 0.01);
+        assert!((d.runs[0].style.size - 100.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn presets_tem_nomes_e_ids_unicos() {
+        let p = presets();
+        assert!(p.len() >= 5);
+        let mut ids: Vec<&str> = p.iter().map(|p| p.id).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), p.len());
+    }
+
+    #[test]
+    fn dados_de_legenda_vao_e_voltam_em_json() {
+        let d = DadosLegendas { palavras: falas(&[("oi", 1.0, 1.2)]), estilo: presets()[1].estilo.clone() };
+        let v = serde_json::to_value(&d).unwrap();
+        assert_eq!(serde_json::from_value::<DadosLegendas>(v).unwrap(), d);
     }
 
     #[test]

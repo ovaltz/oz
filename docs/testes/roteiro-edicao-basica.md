@@ -67,6 +67,12 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 48. Arraste o texto. Esperado: ele vai junto com o mouse; dando play, a animação de entrada acontece no lugar novo.
 - [ ] 49. Puxe um canto. Esperado: o texto aumenta/diminui. Ctrl+Z desfaz cada arraste.
 
+## Presets
+- [ ] 50. Na janela de Legendas, clique nos cartões de estilo. Esperado: o escolhido fica marcado; "Ajustar" abre os controles finos.
+- [ ] 51. Abra um motion de legenda e troque o preset no painel. Esperado: a legenda muda na hora no visor; Ctrl+Z volta.
+- [ ] 52. Num bloco de legenda, corrija uma palavra na caixa TEXTO. Esperado: a palavra falada continua destacada certa.
+- [ ] 53. Num texto (T), clique em Escala / Deslizar / Aparecer. Esperado: muda só a entrada.
+
 ## Som
 - [ ] 44. Dê play (Espaço). Esperado: o som toca junto com a imagem.
 - [ ] 45. Durante o play, clique em outro ponto da régua. Esperado: imagem e som continuam dali.

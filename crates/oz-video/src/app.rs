@@ -39,6 +39,13 @@ const PONTOS_ONDA_POR_SEG: u32 = 50;
 /// Uma miniatura da faixa de referência a cada quantos segundos.
 const PASSO_MINIATURA: f64 = 1.0;
 
+/// Uma versão do motion aberto (para o Ctrl+Z dentro do motion).
+struct VersaoMotion {
+    projeto: EcProject,
+    comp: EcItemId,
+    legendas: Option<oz_ponte::legendas::DadosLegendas>,
+}
+
 struct MotionAberto {
     clip: ClipId,
     /// O item de mídia do FilmCraft (para pedir que ele reabra o arquivo depois de editar).
@@ -48,6 +55,8 @@ struct MotionAberto {
     mapa: MapaTempo,
     fonte: FonteMotion,
     faixas: Vec<FaixaCamada>,
+    /// Quando o motion é uma legenda: as palavras e o estilo (para trocar o preset depois).
+    legendas: Option<oz_ponte::legendas::DadosLegendas>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -81,7 +90,7 @@ pub struct OzVideo {
     ferramenta: Ferramenta,
     arraste: Option<Arraste>,
     /// Versões anteriores do motion aberto (Ctrl+Z dentro do motion).
-    desfazer_motion: Vec<EcProject>,
+    desfazer_motion: Vec<VersaoMotion>,
     /// Muda a cada edição de motion, para o visor redesenhar.
     revisao_motion: u64,
     /// Onde as trilhas (ou as camadas do motion) foram desenhadas no último quadro.
@@ -125,7 +134,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--selecionar-pip"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip"));
         let mut sessao = oz_motor::nova_sessao();
         let aviso = if exemplo { abrir_exemplo(&mut sessao).err() } else { None };
         let mut app = Self {
@@ -193,7 +202,7 @@ impl OzVideo {
             app.abrir_legendas();
         }
         // legendas com falas fixas (sem modelo): para conferir o visual
-        if args.iter().any(|a| a == "--legendas-demo") {
+        if args.iter().any(|a| a == "--legendas-demo" || a == "--legendas-demo-motion") {
             let falas = [("Fala", 6.0, 6.3), ("galera,", 6.35, 6.8), ("bem-vindos", 6.9, 7.5), ("à", 7.55, 7.65), ("live", 7.7, 8.1), ("de", 8.15, 8.25), ("hoje!", 8.3, 8.8)];
             let s = |x: f64| filmcraft_time::Tick((x * filmcraft_time::TICKS_PER_SECOND as f64) as i64);
             let palavras: Vec<oz_ponte::legendas::Palavra> = falas.iter().map(|(t, a, b)| oz_ponte::legendas::Palavra { texto: (*t).into(), inicio: s(*a), fim: s(*b) }).collect();
@@ -201,10 +210,17 @@ impl OzVideo {
                 let (w, h, fps) = (seq.settings.width, seq.settings.height, (seq.settings.frame_rate.num, seq.settings.frame_rate.den));
                 if let Some((proj, comp, comeco)) = oz_ponte::legendas::motion_legendas(w, h, fps, &palavras, &Default::default()) {
                     let arq = std::env::temp_dir().join("oz-video").join("Legendas-demo.ozmotion");
-                    let _ = std::fs::write(&arq, oz_ponte::escrever_arquivo(&proj, comp));
-                    let _ = app.sessao.execute("graphics.newFromFile", json!({"path": arq.to_string_lossy(), "time": comeco.0}));
+                    let dados = oz_ponte::legendas::DadosLegendas { palavras: palavras.clone(), estilo: Default::default() };
+                    let _ = std::fs::write(&arq, oz_ponte::escrever_arquivo_com(&proj, comp, Some(json!({ oz_ponte::legendas::CHAVE_EXTRA: dados }))));
+                    let r = app.sessao.execute("graphics.newFromFile", json!({"path": arq.to_string_lossy(), "time": comeco.0}));
                     app.recarregar();
                     app.cursor = s(7.8);
+                    if args.iter().any(|a| a == "--legendas-demo-motion")
+                        && let Some(clip) = r.ok().and_then(|r| r["clip"].as_u64()).map(ClipId)
+                    {
+                        app.selecionar(clip);
+                        app.abrir_motion(clip);
+                    }
                 }
             }
         }
@@ -261,7 +277,13 @@ impl OzVideo {
     fn abrir_motion(&mut self, id: ClipId) {
         let Some(c) = self.clipe(id).cloned() else { return };
         let Some(arquivo) = &c.arquivo_motion else { return };
-        let resultado = std::fs::read(arquivo).map_err(|e| e.to_string()).and_then(|b| FonteMotion::from_bytes(&c.nome, &b).map_err(|e| e.to_string()));
+        let bytes = std::fs::read(arquivo).map_err(|e| e.to_string());
+        let legendas: Option<oz_ponte::legendas::DadosLegendas> = bytes
+            .as_ref()
+            .ok()
+            .and_then(|b| oz_ponte::ler_extras(b))
+            .and_then(|e| serde_json::from_value(e.get(oz_ponte::legendas::CHAVE_EXTRA)?.clone()).ok());
+        let resultado = bytes.and_then(|b| FonteMotion::from_bytes(&c.nome, &b).map_err(|e| e.to_string()));
         match resultado {
             Ok(fonte) => {
                 let mapa = MapaTempo { inicio_clipe: c.inicio, corte_inicio: c.corte_inicio, duracao: Tick(c.fim.0 - c.inicio.0) };
@@ -275,9 +297,11 @@ impl OzVideo {
                     self.cursor = c.inicio;
                 }
                 let nome = c.nome.strip_suffix(".ozmotion").unwrap_or(&c.nome).to_string();
-                self.motion = Some(MotionAberto { clip: id, item: c.item, arquivo: arquivo.clone(), nome, mapa, fonte, faixas });
+                self.motion = Some(MotionAberto { clip: id, item: c.item, arquivo: arquivo.clone(), nome, mapa, fonte, faixas, legendas });
                 self.desfazer_motion.clear();
-                self.camada_sel = self.motion.as_ref().filter(|m| !m.faixas.is_empty()).map(|_| 0);
+                // escolhe a camada que aparece no cursor (senão a primeira)
+                let cursor = self.cursor;
+                self.camada_sel = self.motion.as_ref().filter(|m| !m.faixas.is_empty()).map(|m| m.faixas.iter().position(|f| f.inicio <= cursor && cursor < f.fim).unwrap_or(0));
                 self.vista = Vista::VideoCompleto;
                 self.visor_chave = None;
             }
@@ -460,7 +484,11 @@ impl eframe::App for OzVideo {
         egui::Panel::top("topo").exact_size(52.0).frame(moldura(FUNDO)).show(ui, |ui| self.topo(ui));
         egui::Panel::bottom("timeline").exact_size(300.0).resizable(true).frame(egui::Frame::new().fill(FUNDO)).show(ui, |ui| self.timeline(ui));
         egui::Panel::left("camadas").exact_size(264.0).frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin::same(14))).show(ui, |ui| self.painel_esquerdo(ui));
-        egui::Panel::right("propriedades").exact_size(304.0).frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin::same(16))).show(ui, |ui| self.painel_direito(ui));
+        egui::Panel::right("propriedades").exact_size(304.0).frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
+            let r = ui.max_rect().expand(16.0);
+            ui.painter().vline(r.left(), r.y_range(), Stroke::new(1.0, DIVISOR));
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.painel_direito(ui));
+        });
         egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO_VISOR)).show(ui, |ui| self.area_visor(ui));
         self.janela_exportar(&ctx);
         self.janela_legendas(&ctx);
@@ -565,8 +593,6 @@ impl OzVideo {
     }
 
     fn painel_direito(&mut self, ui: &mut Ui) {
-        let r = ui.max_rect().expand(16.0);
-        ui.painter().vline(r.left(), r.y_range(), Stroke::new(1.0, DIVISOR));
         rotulo(ui, "PROPRIEDADES");
         if self.motion.is_some() {
             self.painel_propriedades_motion(ui);
@@ -1233,8 +1259,15 @@ impl OzVideo {
         if !mudar(&mut projeto, m.fonte.comp(), &m.mapa) {
             return;
         }
-        let anterior = m.fonte.projeto().clone();
-        if let Err(e) = self.gravar_motion(projeto) {
+        let nova = VersaoMotion { projeto, comp: m.fonte.comp(), legendas: m.legendas.clone() };
+        self.trocar_versao_motion(passo_novo, nova);
+    }
+
+    /// Grava uma versão nova do motion aberto e guarda a anterior para o Ctrl+Z.
+    fn trocar_versao_motion(&mut self, passo_novo: bool, nova: VersaoMotion) {
+        let Some(m) = &self.motion else { return };
+        let anterior = VersaoMotion { projeto: m.fonte.projeto().clone(), comp: m.fonte.comp(), legendas: m.legendas.clone() };
+        if let Err(e) = self.gravar_motion(nova) {
             self.aviso = Some(e);
             return;
         }
@@ -1243,12 +1276,17 @@ impl OzVideo {
         }
     }
 
-    fn gravar_motion(&mut self, projeto: EcProject) -> Result<(), String> {
+    fn gravar_motion(&mut self, v: VersaoMotion) -> Result<(), String> {
         let m = self.motion.as_mut().ok_or("nenhum motion aberto")?;
-        std::fs::write(&m.arquivo, oz_ponte::escrever_arquivo(&projeto, m.fonte.comp())).map_err(|e| format!("Não consegui gravar o motion: {e}"))?;
-        let comp = m.fonte.comp();
-        m.fonte = FonteMotion::new(&m.nome, std::sync::Arc::new(projeto), comp).map_err(|e| e.to_string())?;
+        let extras = v.legendas.as_ref().map(|d| json!({ oz_ponte::legendas::CHAVE_EXTRA: d }));
+        std::fs::write(&m.arquivo, oz_ponte::escrever_arquivo_com(&v.projeto, v.comp, extras)).map_err(|e| format!("Não consegui gravar o motion: {e}"))?;
+        let comp = v.comp;
+        m.fonte = FonteMotion::new(&m.nome, std::sync::Arc::new(v.projeto), comp).map_err(|e| e.to_string())?;
+        m.legendas = v.legendas;
         m.faixas = faixas(m.fonte.projeto(), comp, &m.mapa);
+        if m.faixas.len() <= self.camada_sel.unwrap_or(0) {
+            self.camada_sel = (!m.faixas.is_empty()).then_some(0);
+        }
         self.sessao.media.remove(m.item);
         self.revisao_motion += 1;
         self.miniaturas.clear();
@@ -1354,6 +1392,7 @@ impl OzVideo {
         }
         ui.label(egui::RichText::new(format!("NO CURSOR · {}", regua::timecode(self.cursor, self.fps))).font(tema::mono(10.5)).color(ROTULO));
         ui.add_space(10.0);
+        self.painel_estilo_legenda(ui);
         self.painel_texto(ui, i);
         let Some(m) = &self.motion else { return };
 
@@ -1941,6 +1980,16 @@ impl OzVideo {
         if caixa.changed() || mudou_estilo {
             self.editar_motion(passo_novo, move |p, c, _| oz_ponte::criar::escrever_texto(p, c, i, &novo));
         }
+        ui.add_space(10.0);
+        rotulo(ui, "ENTRADA");
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            for e in oz_ponte::criar::Entrada::TODAS {
+                if ui.button(e.nome()).on_hover_text("Refaz o começo da animação; a saída continua igual").clicked() {
+                    self.editar_motion(true, move |p, c, _| oz_ponte::criar::aplicar_entrada(p, c, i, e));
+                }
+            }
+        });
         ui.add_space(14.0);
     }
 }
@@ -2086,7 +2135,9 @@ impl OzVideo {
         let pasta = self.pasta_de_motions_novos();
         std::fs::create_dir_all(&pasta).map_err(|e| e.to_string())?;
         let arquivo = projeto::livre(&pasta.join("Legendas.ozmotion"));
-        std::fs::write(&arquivo, oz_ponte::escrever_arquivo(&proj, comp)).map_err(|e| e.to_string())?;
+        let dados = oz_ponte::legendas::DadosLegendas { palavras: palavras.clone(), estilo: estilo.clone() };
+        let extras = json!({ oz_ponte::legendas::CHAVE_EXTRA: dados });
+        std::fs::write(&arquivo, oz_ponte::escrever_arquivo_com(&proj, comp, Some(extras))).map_err(|e| e.to_string())?;
         let r = self.sessao.execute("graphics.newFromFile", json!({"path": arquivo.to_string_lossy(), "time": comeco.0})).map_err(|e| e.to_string())?;
         self.recarregar();
         if let Some(c) = r["clip"].as_u64().map(ClipId) {
@@ -2137,7 +2188,11 @@ impl OzVideo {
                     ui.add_space(12.0);
                     rotulo(ui, "ESTILO");
                     ui.add_space(4.0);
+                    if let Some(novo) = galeria_presets(ui, &self.escolha_legendas.estilo, 3) {
+                        self.escolha_legendas.estilo = novo;
+                    }
                     let e = &mut self.escolha_legendas.estilo;
+                    egui::CollapsingHeader::new(egui::RichText::new("Ajustar").color(TEXTO_FRACO)).id_salt("ajustar-legendas").show(ui, |ui| {
                     egui::Grid::new("estilo-legendas").num_columns(2).spacing(vec2(14.0, 8.0)).show(ui, |ui| {
                         ui.label(egui::RichText::new("Palavras por vez").color(TEXTO_FRACO));
                         ui.add(egui::Slider::new(&mut e.palavras_por_bloco, 1..=6));
@@ -2169,6 +2224,13 @@ impl OzVideo {
                             ui.checkbox(&mut e.contorno, "Contorno");
                         });
                         ui.end_row();
+                        ui.label(egui::RichText::new("Palavra falada").color(TEXTO_FRACO));
+                        let mut pct = e.escala_destaque * 100.0;
+                        if ui.add(egui::Slider::new(&mut pct, 100.0..=150.0).suffix("% do tamanho")).changed() {
+                            e.escala_destaque = pct / 100.0;
+                        }
+                        ui.end_row();
+                    });
                     });
                     ui.add_space(16.0);
                     let modelo = modelos.iter().find(|m| m.id == self.escolha_legendas.modelo).cloned();
@@ -2545,4 +2607,96 @@ fn soltar_foco(ctx: &egui::Context) {
             m.surrender_focus(id);
         }
     });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Presets de legenda
+// ---------------------------------------------------------------------------------------------
+
+/// Galeria de presets de legenda. Devolve o estilo escolhido quando a pessoa clica num cartão.
+fn galeria_presets(ui: &mut Ui, atual: &oz_ponte::legendas::Estilo, colunas: usize) -> Option<oz_ponte::legendas::Estilo> {
+    let mut escolhido = None;
+    let largura = (ui.available_width() - 8.0 * (colunas as f32 - 1.0)) / colunas as f32;
+    let presets = oz_ponte::legendas::presets();
+    for linha in presets.chunks(colunas) {
+        ui.horizontal(|ui| {
+            for p in linha {
+                if cartao_preset(ui, p, largura, &p.estilo == atual).clicked() {
+                    escolhido = Some(p.estilo.clone());
+                }
+            }
+        });
+        ui.add_space(4.0);
+    }
+    escolhido
+}
+
+/// Um cartão: amostra "FALA GALERA" com a segunda palavra como a falada, e o nome do preset.
+fn cartao_preset(ui: &mut Ui, p: &oz_ponte::legendas::Preset, largura: f32, escolhido: bool) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(largura, 64.0), Sense::click());
+    let pintor = ui.painter();
+    let (fundo, borda) = if escolhido { (SELECIONADO, Stroke::new(1.5, DESTAQUE)) } else if resp.hovered() { (SUPERFICIE, Stroke::new(1.0, BORDA_FORTE)) } else { (FUNDO, Stroke::new(1.0, BORDA)) };
+    pintor.rect(r, 10.0, fundo, borda, StrokeKind::Inside);
+    let e = &p.estilo;
+    let cor = |c: [f32; 4]| Color32::from_rgba_unmultiplied((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8, (c[3] * 255.0) as u8);
+    let caixa = |t: &str| if e.maiusculas { t.to_uppercase() } else { t.to_string() };
+    let tam = 14.0;
+    let mut job = egui::text::LayoutJob::default();
+    let mut add = |t: &str, c: Color32, s: f32| job.append(t, 0.0, egui::TextFormat { font_id: tema::forte(s), color: c, ..Default::default() });
+    add(&caixa("fala "), cor(e.cor), tam);
+    add(&caixa("galera"), cor(e.cor_destaque), tam * e.escala_destaque as f32);
+    let galeria = ui.fonts_mut(|f| f.layout_job(job));
+    let pos = Pos2::new(r.center().x - galeria.size().x / 2.0, r.top() + 12.0);
+    if e.contorno {
+        // um contorno simples: a mesma amostra em preto, deslocada em volta
+        for d in [vec2(-1.0, 0.0), vec2(1.0, 0.0), vec2(0.0, -1.0), vec2(0.0, 1.0)] {
+            pintor.galley_with_override_text_color(pos + d, galeria.clone(), Color32::BLACK);
+        }
+    }
+    pintor.galley(pos, galeria, TEXTO);
+    pintor.text(Pos2::new(r.center().x, r.bottom() - 13.0), Align2::CENTER_CENTER, p.nome, tema::mono(10.0), if escolhido { TEXTO } else { ROTULO });
+    resp
+}
+
+impl OzVideo {
+    /// Troca o estilo da legenda aberta: refaz as camadas a partir das palavras guardadas.
+    fn trocar_estilo_legenda(&mut self, estilo: oz_ponte::legendas::Estilo) {
+        let Some(m) = &self.motion else { return };
+        let Some(dados) = &m.legendas else { return };
+        let Some(comp) = m.fonte.projeto().comp(m.fonte.comp()) else { return };
+        let (w, h, fps) = (comp.width, comp.height, (comp.frame_rate.num, comp.frame_rate.den));
+        let palavras = dados.palavras.clone();
+        let Some((projeto, comp, _)) = oz_ponte::legendas::motion_legendas(w, h, fps, &palavras, &estilo) else { return };
+        self.trocar_versao_motion(true, VersaoMotion { projeto, comp, legendas: Some(oz_ponte::legendas::DadosLegendas { palavras, estilo }) });
+    }
+
+    /// Seção ESTILO DA LEGENDA no painel do motion (só em motions de legenda).
+    fn painel_estilo_legenda(&mut self, ui: &mut Ui) {
+        let Some(atual) = self.motion.as_ref().and_then(|m| m.legendas.as_ref()).map(|d| d.estilo.clone()) else { return };
+        rotulo(ui, "ESTILO DA LEGENDA");
+        ui.add_space(4.0);
+        let mut novo = galeria_presets(ui, &atual, 2);
+        let mut e = atual.clone();
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Palavras por vez").color(TEXTO_FRACO));
+            if ui.add(egui::DragValue::new(&mut e.palavras_por_bloco).range(1..=8)).changed() {
+                novo = Some(e.clone());
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Cores").color(TEXTO_FRACO));
+            let a = ui.color_edit_button_rgba_unmultiplied(&mut e.cor);
+            let b = ui.color_edit_button_rgba_unmultiplied(&mut e.cor_destaque);
+            if (a.changed() && !a.dragged()) || (b.changed() && !b.dragged()) || a.drag_stopped() || b.drag_stopped() {
+                novo = Some(e.clone());
+            }
+        });
+        ui.label(egui::RichText::new("Trocar o estilo refaz as legendas (ajustes feitos camada por camada se perdem; Ctrl+Z volta).").small().color(TEXTO_FRACO));
+        if let Some(n) = novo
+            && n != atual
+        {
+            self.trocar_estilo_legenda(n);
+        }
+        ui.add_space(14.0);
+    }
 }

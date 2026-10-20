@@ -19,6 +19,7 @@ effectcraft-keyframe = { workspace = true }
 effectcraft-color = { workspace = true }
 effectcraft-geom = { workspace = true }
 serde_json = { workspace = true }
+serde = { workspace = true }
 
 [dev-dependencies]
 filmcraft-engine = { workspace = true }

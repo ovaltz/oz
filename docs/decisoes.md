@@ -3,6 +3,13 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Presets de legenda e entradas de texto
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Pack "Essenciais" de legendas (grátis, de fábrica):** Clássico, Pop, Neon, Uma palavra, Karaokê, Minimalista. · Cobre os estilos mais pedidos em cortes; todos são só combinações do "nível rápido".
+- **O `.ozmotion` de legenda guarda as palavras e o estilo** (campo opcional `oz.legendas`); trocar o preset refaz as camadas. Ajustes feitos camada por camada se perdem nessa troca (a tela avisa; Ctrl+Z volta). · Deixa o estilo "nunca travado" sem precisar transcrever de novo.
+- **Entradas prontas:** Subir, Escala, Deslizar, Aparecer (nomes do protótipo; "Revelar" e "Glitch" ficam para quando houver máscara/efeito).
+
 ## 2026-10-20 — Alças dentro do motion
 
 ### Técnico (a IA decidiu; impacto registrado)

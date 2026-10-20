@@ -34,4 +34,5 @@ rfd = "0.17"
 cpal = "0.16"
 
 [dev-dependencies]
+effectcraft-keyframe = { workspace = true }
 egui_kittest = { version = "0.36", features = ["eframe"] }

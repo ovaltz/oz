@@ -402,3 +402,54 @@ fn arrastar_o_texto_no_visor_move_a_camada_nas_duas_vistas() {
         assert_eq!(posicao_da_camada(&h), antes, "Ctrl+Z volta o arraste inteiro");
     }
 }
+
+#[test]
+fn trocar_o_preset_da_legenda_refaz_as_camadas_e_ctrl_z_volta() {
+    let mut h = abrir();
+    h.state_mut().transcritor_teste = Some(crate::transcricao::tests::transcritor_fixo(&[("um", 1.0, 1.2), ("dois", 1.25, 1.5), ("três", 1.55, 1.8), ("quatro", 1.85, 2.1)]));
+    h.state_mut().abrir_legendas();
+    h.run_steps(2);
+    let novo = h.state_mut().comecar_transcricao();
+    h.state_mut().legendas = Some(novo);
+    let inicio = std::time::Instant::now();
+    while h.state().legendas.is_some() {
+        assert!(inicio.elapsed().as_secs() < 60);
+        h.run_steps(1);
+    }
+    let clip = h.state().selecionado.expect("a legenda nova fica selecionada");
+    h.state_mut().abrir_motion(clip);
+    h.run_steps(2);
+    let blocos_antes = h.state().motion.as_ref().unwrap().faixas.len();
+    assert!(h.state().motion.as_ref().unwrap().legendas.is_some(), "o motion sabe que é legenda");
+
+    let uma = oz_ponte::legendas::presets().into_iter().find(|p| p.id == "uma-palavra").unwrap().estilo;
+    h.state_mut().trocar_estilo_legenda(uma.clone());
+    h.run_steps(2);
+    let m = h.state().motion.as_ref().unwrap();
+    assert!(m.faixas.len() > blocos_antes, "uma palavra por vez = mais camadas ({} -> {})", blocos_antes, m.faixas.len());
+    assert_eq!(m.legendas.as_ref().unwrap().estilo, uma);
+    // o arquivo guardou o estilo novo
+    let bytes = std::fs::read(&m.arquivo).unwrap();
+    let extras = oz_ponte::ler_extras(&bytes).unwrap();
+    assert_eq!(extras["legendas"]["estilo"]["palavras_por_bloco"], 1);
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    assert_eq!(h.state().motion.as_ref().unwrap().faixas.len(), blocos_antes, "Ctrl+Z volta o estilo anterior");
+}
+
+#[test]
+fn botao_de_entrada_escala_muda_a_animacao_do_texto() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    h.key_press(Key::T);
+    h.run_steps(4);
+    // o botão de entrada vem antes do nome da propriedade "Escala" no painel
+    h.get_all_by_label("Escala").next().unwrap().click();
+    h.run_steps(2);
+    let app = h.state();
+    let m = app.motion.as_ref().unwrap();
+    let l = &m.fonte.projeto().comp(m.fonte.comp()).unwrap().layers[0];
+    let escala_no_comeco = l.props.prop("transform/scale").unwrap().value_at(l.layer_time(l.in_point));
+    assert_eq!(escala_no_comeco, effectcraft_keyframe::Value::Vec3([0.0, 0.0, 100.0]), "começa do zero");
+}

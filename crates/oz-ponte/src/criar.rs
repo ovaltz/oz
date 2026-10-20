@@ -52,6 +52,85 @@ fn animar(l: &mut Layer, caminho: &str, chaves: Vec<(Tick, Value)>) {
         .collect();
 }
 
+/// Entradas prontas (as do protótipo): como o elemento chega na tela.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entrada {
+    Subir,
+    Escala,
+    Deslizar,
+    Aparecer,
+}
+
+impl Entrada {
+    pub const TODAS: [Entrada; 4] = [Entrada::Subir, Entrada::Escala, Entrada::Deslizar, Entrada::Aparecer];
+    pub fn nome(self) -> &'static str {
+        match self {
+            Entrada::Subir => "Subir",
+            Entrada::Escala => "Escala",
+            Entrada::Deslizar => "Deslizar",
+            Entrada::Aparecer => "Aparecer",
+        }
+    }
+}
+
+/// Duração das entradas.
+const ENTRA: f64 = 0.35;
+
+/// Troca a entrada da camada `i`: refaz os keyframes do começo (posição, escala, opacidade) e
+/// mantém tudo o que vem depois (a saída, por exemplo). O começo é o início da camada.
+pub fn aplicar_entrada(p: &mut EcProject, comp: EcItemId, i: usize, entrada: Entrada) -> bool {
+    let Some(c) = p.comp_mut(comp) else { return false };
+    let largura = f64::from(c.width);
+    let Some(l) = c.layers.get_mut(i) else { return false };
+    let t0 = l.layer_time(l.in_point);
+    let t1 = Tick(t0.0 + seg(ENTRA).0);
+    // onde o elemento fica depois de entrar
+    let pos = l.props.prop("transform/position").map(|pr| pr.value_at(t1)).unwrap_or(Value::Vec3([0.0; 3]));
+    let [x, y] = match pos {
+        Value::Vec3([x, y, _]) | Value::Vec2([x, y]) => [x, y],
+        _ => [0.0, 0.0],
+    };
+    let tamanho = match l.props.prop("text/sourceText").map(|pr| pr.value_at(t1)) {
+        Some(Value::Text(d)) => d.size,
+        _ => 80.0,
+    };
+    let mut refazer = |caminho: &str, comeco: Option<Value>, fim: Value| {
+        let Some(pr) = l.props.prop_mut(caminho) else { return };
+        // tira os keyframes da entrada antiga
+        pr.keys.retain(|k| k.time > t1);
+        match comeco {
+            Some(v0) => {
+                let mut a = Keyframe::new(t0, v0);
+                let mut b = Keyframe::new(t1, fim);
+                easy_ease(&mut a, true, true);
+                easy_ease(&mut b, true, true);
+                pr.keys.insert(0, b);
+                pr.keys.insert(0, a);
+            }
+            None => {
+                if pr.keys.is_empty() {
+                    pr.value = fim;
+                } else {
+                    let mut b = Keyframe::new(t1, fim);
+                    easy_ease(&mut b, true, true);
+                    pr.keys.insert(0, b);
+                }
+            }
+        }
+    };
+    let parado = Value::Vec3([x, y, 0.0]);
+    let (pos0, esc0) = match entrada {
+        Entrada::Subir => (Some(Value::Vec3([x, y + tamanho * 0.6, 0.0])), None),
+        Entrada::Deslizar => (Some(Value::Vec3([x - largura * 0.12, y, 0.0])), None),
+        Entrada::Escala => (None, Some(Value::Vec3([0.0, 0.0, 100.0]))),
+        Entrada::Aparecer => (None, None),
+    };
+    refazer("transform/position", pos0, parado);
+    refazer("transform/scale", esc0, Value::Vec3([100.0, 100.0, 100.0]));
+    refazer("transform/opacity", Some(Value::Scalar(0.0)), Value::Scalar(100.0));
+    true
+}
+
 /// O que o painel mostra de uma camada de texto.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Texto {
@@ -83,9 +162,17 @@ pub fn escrever_texto(p: &mut EcProject, comp: EcItemId, i: usize, novo: &Texto)
     let Some(pr) = l.props.prop_mut(CAMINHO_TEXTO) else { return false };
     let aplicar = |v: &mut Value| {
         if let Value::Text(doc) = v {
+            let fator = novo.tamanho.max(1.0) / doc.size.max(1.0);
+            if doc.text != novo.texto {
+                reajustar_trechos(doc, &novo.texto);
+            }
             doc.text = novo.texto.clone();
             doc.size = novo.tamanho.max(1.0);
             doc.fill = novo.cor;
+            // os trechos de estilo (palavra destacada da legenda) acompanham o tamanho
+            for r in &mut doc.runs {
+                r.style.size *= fator;
+            }
         }
     };
     aplicar(&mut pr.value);
@@ -94,6 +181,31 @@ pub fn escrever_texto(p: &mut EcProject, comp: EcItemId, i: usize, novo: &Texto)
     }
     l.name = nome_da_camada(&novo.texto);
     true
+}
+
+/// Texto com trechos de estilo (legenda palavra por palavra) que mudou: refaz um trecho por
+/// palavra, mantendo destacada a palavra na mesma posição (a que tinha cor ou tamanho diferente
+/// do texto base). Sem isso, os trechos ficariam com o tamanho do texto antigo.
+fn reajustar_trechos(doc: &mut TextDoc, novo: &str) {
+    if doc.runs.is_empty() {
+        return;
+    }
+    let base = doc.base_style();
+    let ativa = doc.runs.iter().position(|r| r.style.fill != doc.fill || (r.style.size - doc.size).abs() > 1e-6);
+    let destaque = ativa.map(|i| doc.runs[i].style.clone());
+    let palavras: Vec<&str> = novo.split(' ').collect();
+    doc.runs = palavras
+        .iter()
+        .enumerate()
+        .map(|(i, w)| {
+            let len = w.chars().count() + usize::from(i + 1 < palavras.len());
+            let style = match (&destaque, ativa) {
+                (Some(d), Some(a)) if a.min(palavras.len() - 1) == i => d.clone(),
+                _ => base.clone(),
+            };
+            effectcraft_keyframe::StyleRun { len, style }
+        })
+        .collect();
 }
 
 /// Nome curto da camada a partir do texto (a primeira linha).
@@ -134,6 +246,56 @@ mod tests {
         assert!(escrever_texto(&mut p, comp, 0, &novo));
         assert_eq!(ler_texto(&p, comp, 0).unwrap(), novo);
         assert_eq!(p.comp(comp).unwrap().layers[0].name, "Depois");
+    }
+
+    fn valor(p: &EcProject, comp: EcItemId, caminho: &str, t: f64) -> Value {
+        p.comp(comp).unwrap().layers[0].props.prop(caminho).unwrap().value_at(seg(t))
+    }
+
+    #[test]
+    fn entradas_mudam_o_comeco_e_mantem_a_saida() {
+        for e in Entrada::TODAS {
+            let (mut p, comp) = motion_texto(1920, 1080, (30, 1), 3.0, "Oi");
+            let final_antes = valor(&p, comp, "transform/opacity", 2.95);
+            assert!(aplicar_entrada(&mut p, comp, 0, e), "{e:?}");
+            // no começo está invisível, depois da entrada aparece inteiro e no lugar
+            assert_eq!(valor(&p, comp, "transform/opacity", 0.0), Value::Scalar(0.0), "{e:?}");
+            let Value::Scalar(op) = valor(&p, comp, "transform/opacity", 1.0) else { panic!() };
+            assert!((op - 100.0).abs() < 1e-6, "{e:?}: {op}");
+            assert_eq!(valor(&p, comp, "transform/scale", 1.0), Value::Vec3([100.0, 100.0, 100.0]), "{e:?}");
+            // a saída continua igual
+            assert_eq!(valor(&p, comp, "transform/opacity", 2.95), final_antes, "{e:?}");
+        }
+    }
+
+    #[test]
+    fn escala_comeca_do_zero_e_deslizar_vem_da_esquerda() {
+        let (mut p, comp) = motion_texto(1920, 1080, (30, 1), 3.0, "Oi");
+        aplicar_entrada(&mut p, comp, 0, Entrada::Escala);
+        assert_eq!(valor(&p, comp, "transform/scale", 0.0), Value::Vec3([0.0, 0.0, 100.0]));
+        let (mut p, comp) = motion_texto(1920, 1080, (30, 1), 3.0, "Oi");
+        aplicar_entrada(&mut p, comp, 0, Entrada::Deslizar);
+        let (Value::Vec3([x0, ..]), Value::Vec3([x1, ..])) = (valor(&p, comp, "transform/position", 0.0), valor(&p, comp, "transform/position", 1.0)) else { panic!() };
+        assert!(x0 < x1 - 100.0, "vem da esquerda: {x0} -> {x1}");
+    }
+
+    #[test]
+    fn corrigir_o_texto_da_legenda_mantem_o_destaque() {
+        use crate::legendas::{Palavra, motion_legendas};
+        let s = |x: f64| filmcraft_time::Tick((x * TICKS_PER_SECOND as f64) as i64);
+        let palavras = vec![Palavra { texto: "ola".into(), inicio: s(0.0), fim: s(0.4) }, Palavra { texto: "mundo".into(), inicio: s(0.4), fim: s(0.9) }];
+        let estilo = crate::legendas::Estilo::default();
+        let (mut p, comp, _) = motion_legendas(1080, 1080, (30, 1), &palavras, &estilo).unwrap();
+        let mut t = ler_texto(&p, comp, 0).unwrap();
+        t.texto = "OLÁ MUNDÃO".into();
+        assert!(escrever_texto(&mut p, comp, 0, &t));
+        let src = p.comp(comp).unwrap().layers[0].props.prop("text/sourceText").unwrap().clone();
+        for (k, ativa) in src.keys.iter().zip([0usize, 1]) {
+            let Value::Text(d) = &k.value else { panic!() };
+            assert_eq!(d.runs.iter().map(|r| r.len).sum::<usize>(), d.text.chars().count(), "trechos cobrem o texto novo");
+            assert_eq!(d.runs[ativa].style.fill, estilo.cor_destaque, "a palavra destacada continua a mesma");
+            assert_eq!(d.runs[1 - ativa].style.fill, estilo.cor);
+        }
     }
 
     #[test]

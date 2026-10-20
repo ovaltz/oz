@@ -43,7 +43,10 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - **Som no play:** a sequência é mixada (a mesma mixagem da exportação, com volumes, mudo e solo) numa thread, ~0,3 s à frente, e tocada na saída padrão do Windows; converte a frequência se a placa usar outra. Clicar em outro ponto durante o play recomeça dali. Testado na placa de verdade: abrir, parar e reabrir 3 vezes seguidas sem travar.
 - **Alças dentro do motion:** com o motion aberto, clicar num texto/legenda/forma na imagem escolhe a camada; arrastar move a camada inteira com a animação junto; puxar o canto muda a escala. Funciona em "Vídeo completo" e em "Só motion".
 - Clicar no visor ou na timeline tira o foco das caixas de texto (os atalhos voltam a valer).
-- 79 testes automáticos passando (`cargo test --workspace`), 15 deles simulando mouse e teclado na tela (egui_kittest), mais 1 manual na placa de som (`-- --ignored`).
+- **Presets de legenda** (pack "Essenciais", grátis): Clássico, Pop (palavra falada maior), Neon, Uma palavra, Karaokê, Minimalista. Galeria com amostra na janela de legendas e no painel do motion de legenda: trocar o preset refaz a legenda na hora (Ctrl+Z volta). O `.ozmotion` de legenda guarda as palavras e o estilo.
+- **Entradas prontas do texto:** Subir, Escala, Deslizar, Aparecer (refazem só o começo; a saída fica).
+- Corrigir o texto de um bloco de legenda mantém o destaque certo (BUG-0002). Painel da direita com rolagem (BUG-0003).
+- 87 testes automáticos passando (`cargo test --workspace`), 15 deles simulando mouse e teclado na tela (egui_kittest), mais 1 manual na placa de som (`-- --ignored`).
 - Bugs: BUG-0001 (motion offline ao reabrir) encontrado por teste e corrigido.
 - Roteiro de teste manual: `docs/testes/roteiro-edicao-basica.md`.
 
@@ -69,7 +72,7 @@ Nada pela metade.
 2. Dono segue `docs/testes/roteiro-edicao-basica.md` (21 passos).
 3. **Dono autorizar o download do modelo de transcrição** para o teste de ponta a ponta com um vídeo real com fala (só os testes com falas fixas rodaram até agora).
 4. Mais presets de legenda (o "nível rápido" depois de criada, sem gerar de novo) e animação de entrada por palavra.
-5. Presets de legenda e de texto (estilos prontos para escolher) e mudar o estilo da legenda depois de criada.
+5. Formato de pack (presets em arquivos, para os packs futuros) e mais presets de texto (títulos, vinhetas).
 
 ## Dúvidas abertas para o dono
 

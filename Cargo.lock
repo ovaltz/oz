@@ -3982,6 +3982,7 @@ dependencies = [
  "filmcraft-frame 0.9.0",
  "filmcraft-media 0.9.0",
  "filmcraft-time 0.9.0",
+ "serde",
  "serde_json",
 ]
 
@@ -3991,6 +3992,7 @@ version = "0.1.0"
 dependencies = [
  "cpal",
  "effectcraft-engine",
+ "effectcraft-keyframe",
  "effectcraft-project",
  "effectcraft-time",
  "eframe",
