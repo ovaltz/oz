@@ -116,12 +116,40 @@ impl Gerador<'_> {
                 }
             }
         }
-        if l.effects().is_some_and(|e| !e.children.is_empty()) {
-            self.avisos.push(format!("{} : efeitos não exportados (aplicar no After ou usar o render)", l.name));
+        if let Some(fx) = l.effects() {
+            let mut outros = 0;
+            for g in fx.groups() {
+                if g.match_id == "ec.perspective.dropshadow" {
+                    self.sombra(&lv, g);
+                } else {
+                    outros += 1;
+                }
+            }
+            if outros > 0 {
+                self.avisos.push(format!("{} : efeitos não exportados (aplicar no After ou usar o render)", l.name));
+            }
         }
         if l.masks().is_some_and(|m| !m.children.is_empty()) {
             self.avisos.push(format!("{} : máscaras não exportadas", l.name));
         }
+    }
+
+    /// Drop Shadow: os parâmetros têm a mesma ordem no After (Shadow Color, Opacity, Direction,
+    /// Distance, Softness, Shadow Only). A opacidade do Drop Shadow do After vai de 0 a 255 por
+    /// dentro (mostra em %): o script confere o máximo do controle antes de escrever.
+    fn sombra(&mut self, lv: &str, g: &effectcraft_project::PropGroup) {
+        let n = |id: &str| match g.get(id).map(|p| &p.value) {
+            Some(Value::Scalar(v)) => *v,
+            _ => 0.0,
+        };
+        let cor = match g.get("color").map(|p| &p.value) {
+            Some(Value::Color(c)) => [c[0] as f32, c[1] as f32, c[2] as f32, 1.0],
+            _ => [0.0, 0.0, 0.0, 1.0],
+        };
+        self.l(format!("var fx = {lv}.property(\"ADBE Effect Parade\").addProperty(\"ADBE Drop Shadow\");"));
+        self.l(format!("fx.property(1).setValue({});", rgb(cor)));
+        self.l(format!("var op = fx.property(2); op.setValue(op.maxValue > 100 ? {} * 2.55 : {});", num(n("opacity")), num(n("opacity"))));
+        self.l(format!("fx.property(3).setValue({}); fx.property(4).setValue({}); fx.property(5).setValue({});", num(n("direction")), num(n("distance")), num(n("softness"))));
     }
 
     /// Valor no formato do After para a propriedade.
@@ -311,6 +339,27 @@ mod tests {
         let Value::Text(d) = &l.props.prop("text/sourceText").unwrap().value else { panic!() };
         assert_eq!(d.text, "Olá \"mundo\"");
         assert!((d.size - 97.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn contorno_fonte_e_sombra_vao_e_voltam() {
+        let (mut p, comp) = crate::criar::motion_texto(1920, 1080, (30, 1), 3.0, "Sombra");
+        let mut t = crate::criar::ler_texto(&p, comp, 0).unwrap();
+        t.fonte = "JetBrains Mono".into();
+        t.estilo = "Regular".into();
+        t.contorno = 10.0;
+        crate::criar::escrever_texto(&mut p, comp, 0, &t);
+        let s = crate::criar::Sombra { opacidade: 75.0, distancia: 9.0, suavidade: 14.0, ..Default::default() };
+        crate::criar::escrever_sombra(&mut p, comp, 0, Some(s));
+        let pacote = gerar(&p, comp);
+        assert!(pacote.avisos.is_empty(), "a sombra tem equivalente: {:?}", pacote.avisos);
+        let volta = rodar(&pacote.jsx);
+        let id = volta.items.values().find(|i| i.name == "Texto" && volta.comp(i.id).is_some()).unwrap().id;
+        let voltou = crate::criar::ler_sombra(&volta, id, 0).expect("sombra voltou");
+        assert!((voltou.opacidade - 75.0).abs() < 0.01 && (voltou.distancia - 9.0).abs() < 0.01 && (voltou.suavidade - 14.0).abs() < 0.01, "{voltou:?}");
+        let tv = crate::criar::ler_texto(&volta, id, 0).unwrap();
+        // o After guarda a fonte pelo nome PostScript
+        assert_eq!((tv.fonte.as_str(), tv.contorno), ("JetBrainsMono-Regular", 10.0));
     }
 
     #[test]

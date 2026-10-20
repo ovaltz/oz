@@ -122,6 +122,10 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Fontes instaladas (família, estilos), lidas em segundo plano ao abrir o app.
+    fontes: ListaFontes,
+    /// Busca na lista de fontes do painel de texto.
+    busca_fonte: String,
     /// Configurações da pessoa (cache, memória, GPU/CPU).
     config: configuracoes::Configuracoes,
     /// Janela de Configurações aberta (cópia sendo editada).
@@ -215,6 +219,8 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            fontes: carregar_fontes(),
+            busca_fonte: String::new(),
             config,
             janela_config: None,
             render_state: cc.wgpu_render_state.clone(),
@@ -321,6 +327,19 @@ impl OzVideo {
         if args.iter().any(|a| a == "--novo-texto") {
             app.cursor = regua::tick(12.0);
             app.criar_texto();
+            // `--texto-com-estilo`: já com fonte, contorno e sombra (para conferir a tela)
+            if args.iter().any(|a| a == "--texto-com-estilo")
+                && let Some(i) = app.camada_sel
+            {
+                app.focar_texto = false;
+                app.editar_motion(true, move |p, c, _| {
+                    let Some(mut t) = oz_ponte::criar::ler_texto(p, c, i) else { return false };
+                    t.texto = "OZ VÍDEO".into();
+                    t.contorno = 8.0;
+                    t.cor = [1.0, 0.85, 0.2, 1.0];
+                    oz_ponte::criar::escrever_texto(p, c, i, &t) && oz_ponte::criar::escrever_sombra(p, c, i, Some(Default::default()))
+                });
+            }
         }
         if args.iter().any(|a| a == "--exportar") {
             app.abrir_exportar();
@@ -2425,8 +2444,123 @@ impl OzVideo {
                 passo_novo |= !c.dragged();
             }
         });
+        ui.add_space(6.0);
+        // fonte e estilo
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Fonte").color(TEXTO_FRACO));
+            let lista = self.fontes.get();
+            egui::ComboBox::from_id_salt("fonte-texto").width(130.0).selected_text(cortar(&novo.fonte, 18)).show_ui(ui, |ui| {
+                ui.add(egui::TextEdit::singleline(&mut self.busca_fonte).hint_text("Buscar fonte…").desired_width(180.0));
+                let Some(lista) = lista else {
+                    ui.label(egui::RichText::new("Lendo as fontes do Windows…").small().color(TEXTO_FRACO));
+                    return;
+                };
+                let busca = self.busca_fonte.to_lowercase();
+                egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
+                    for (familia, estilos) in lista.iter().filter(|(f, _)| busca.is_empty() || f.to_lowercase().contains(&busca)) {
+                        if ui.selectable_label(familia.eq_ignore_ascii_case(&novo.fonte), familia).clicked() {
+                            novo.fonte = familia.clone();
+                            // mantém o estilo se a família tiver; senão Bold, Regular ou o primeiro
+                            if !estilos.iter().any(|e| e.eq_ignore_ascii_case(&novo.estilo)) {
+                                novo.estilo = ["Bold", "Regular"].iter().find(|e| estilos.iter().any(|x| x.eq_ignore_ascii_case(e))).map(|e| e.to_string()).or_else(|| estilos.first().cloned()).unwrap_or_else(|| "Regular".into());
+                            }
+                            mudou_estilo = true;
+                            passo_novo = true;
+                        }
+                    }
+                });
+            });
+            let estilos: Vec<String> = lista_estilos(self.fontes.get(), &novo.fonte);
+            egui::ComboBox::from_id_salt("estilo-texto").width(72.0).selected_text(cortar(&novo.estilo, 10)).show_ui(ui, |ui| {
+                for e in estilos {
+                    if ui.selectable_label(e.eq_ignore_ascii_case(&novo.estilo), &e).clicked() {
+                        novo.estilo = e;
+                        mudou_estilo = true;
+                        passo_novo = true;
+                    }
+                }
+            });
+        });
+        ui.add_space(6.0);
+        // alinhamento (ícones)
+        ui.horizontal(|ui| {
+            for (a, nome) in oz_ponte::criar::Alinhamento::TODOS.into_iter().zip(["Alinhar à esquerda", "Centralizar", "Alinhar à direita"]) {
+                if botao_alinhar(ui, a, novo.alinhamento == a).on_hover_text(nome).clicked() && novo.alinhamento != a {
+                    novo.alinhamento = a;
+                    mudou_estilo = true;
+                    passo_novo = true;
+                }
+            }
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let mut ligado = novo.contorno > 0.0;
+            if ui.checkbox(&mut ligado, "Contorno").changed() {
+                novo.contorno = if ligado { (novo.tamanho * 0.06).round().max(2.0) } else { 0.0 };
+                mudou_estilo = true;
+                passo_novo = true;
+            }
+            if ligado {
+                let r = ui.add(egui::DragValue::new(&mut novo.contorno).speed(0.2).range(0.5..=200.0).clamp_existing_to_range(false).fixed_decimals(1).suffix(" px"));
+                if r.changed() {
+                    mudou_estilo = true;
+                    passo_novo |= comeco_de_gesto(&r);
+                }
+                let c = ui.color_edit_button_rgba_unmultiplied(&mut novo.cor_contorno);
+                if c.changed() {
+                    mudou_estilo = true;
+                    passo_novo |= !c.dragged();
+                }
+            }
+        });
         if caixa.changed() || mudou_estilo {
             self.editar_motion(passo_novo, move |p, c, _| oz_ponte::criar::escrever_texto(p, c, i, &novo));
+        }
+        // sombra (efeito Drop Shadow da camada)
+        let sombra = self.motion.as_ref().and_then(|m| oz_ponte::criar::ler_sombra(m.fonte.projeto(), m.fonte.comp(), i));
+        ui.add_space(4.0);
+        let mut ligada = sombra.is_some();
+        let mut nova = sombra.unwrap_or_default();
+        let mut mudou_sombra = false;
+        let mut passo_sombra = false;
+        ui.horizontal(|ui| {
+            if ui.checkbox(&mut ligada, "Sombra").changed() {
+                mudou_sombra = true;
+                passo_sombra = true;
+            }
+            if ligada {
+                let c = ui.color_edit_button_rgba_unmultiplied(&mut nova.cor);
+                if c.changed() {
+                    mudou_sombra = true;
+                    passo_sombra |= !c.dragged();
+                }
+            }
+        });
+        if ligada && sombra.is_some() {
+            // duas colunas: Opacidade | Distância / Suavidade | Direção
+            egui::Grid::new("sombra-texto").num_columns(4).spacing([8.0, 4.0]).show(ui, |ui| {
+                let campos = [
+                    ("Opacidade", &mut nova.opacidade, 0.0..=100.0, " %"),
+                    ("Distância", &mut nova.distancia, 0.0..=500.0, " px"),
+                    ("Suavidade", &mut nova.suavidade, 0.0..=250.0, " px"),
+                    ("Direção", &mut nova.direcao, -360.0..=360.0, "°"),
+                ];
+                for (k, (nome, valor, faixa, sufixo)) in campos.into_iter().enumerate() {
+                    ui.label(egui::RichText::new(nome).small().color(TEXTO_FRACO));
+                    let r = ui.add(egui::DragValue::new(valor).speed(0.5).range(faixa).clamp_existing_to_range(false).fixed_decimals(0).suffix(sufixo));
+                    if r.changed() {
+                        mudou_sombra = true;
+                        passo_sombra |= comeco_de_gesto(&r);
+                    }
+                    if k % 2 == 1 {
+                        ui.end_row();
+                    }
+                }
+            });
+        }
+        if mudou_sombra {
+            let valor = ligada.then_some(nova);
+            self.editar_motion(passo_sombra, move |p, c, _| oz_ponte::criar::escrever_sombra(p, c, i, valor));
         }
         ui.add_space(10.0);
         rotulo(ui, "ENTRADA");
@@ -4027,3 +4161,57 @@ impl OzVideo {
         self.quadros.mudar_orcamento(self.config.bytes_cache_quadros());
     }
 }
+
+/// Lê as fontes instaladas numa thread (a primeira leitura percorre a pasta de fontes do Windows).
+fn carregar_fontes() -> ListaFontes {
+    let lista = std::sync::Arc::new(std::sync::OnceLock::new());
+    let destino = lista.clone();
+    std::thread::spawn(move || {
+        let v: Vec<(String, Vec<String>)> = effectcraft_engine::text_families().into_iter().map(|f| {
+            let estilos = effectcraft_engine::font_styles(&f);
+            (f, estilos)
+        }).collect();
+        let _ = destino.set(v);
+    });
+    lista
+}
+
+/// Estilos da família (os de sempre enquanto a lista não chegou).
+fn lista_estilos(lista: Option<&Vec<(String, Vec<String>)>>, familia: &str) -> Vec<String> {
+    lista
+        .and_then(|l| l.iter().find(|(f, _)| f.eq_ignore_ascii_case(familia)))
+        .map(|(_, e)| e.clone())
+        .filter(|e| !e.is_empty())
+        .unwrap_or_else(|| ["Regular", "Medium", "SemiBold", "Bold", "Italic"].iter().map(|e| e.to_string()).collect())
+}
+
+/// Botão de alinhamento de texto: três linhas desenhadas (sem fonte de ícones).
+fn botao_alinhar(ui: &mut Ui, a: oz_ponte::criar::Alinhamento, ativo: bool) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(26.0, 24.0), Sense::click());
+    let fundo = if ativo { DESTAQUE } else if resp.hovered() { BORDA_FORTE } else { BORDA };
+    ui.painter().rect_filled(r, 6.0, fundo);
+    let cor = if ativo { FUNDO } else { TEXTO };
+    let r = r.shrink2(vec2(6.0, 7.0));
+    for (k, largura) in [1.0_f32, 0.6, 0.85].into_iter().enumerate() {
+        let y = r.top() + k as f32 * r.height() / 2.0;
+        let w = r.width() * largura;
+        let x0 = match a {
+            oz_ponte::criar::Alinhamento::Esquerda => r.left(),
+            oz_ponte::criar::Alinhamento::Centro => r.center().x - w / 2.0,
+            oz_ponte::criar::Alinhamento::Direita => r.right() - w,
+        };
+        ui.painter().hline(x0..=x0 + w, y, Stroke::new(1.5, cor));
+    }
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, match a {
+        oz_ponte::criar::Alinhamento::Esquerda => "Esquerda",
+        oz_ponte::criar::Alinhamento::Centro => "Centro",
+        oz_ponte::criar::Alinhamento::Direita => "Direita",
+    }));
+    resp
+}
+
+/// Fontes instaladas (família, estilos), preenchidas por uma thread.
+type ListaFontes = std::sync::Arc<std::sync::OnceLock<Vec<(String, Vec<String>)>>>;

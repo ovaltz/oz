@@ -147,6 +147,47 @@ pub struct Texto {
     pub tamanho: f64,
     /// RGBA de 0 a 1.
     pub cor: [f32; 4],
+    /// Família da fonte (as embutidas ou qualquer uma instalada no Windows).
+    pub fonte: String,
+    /// Estilo da família ("Regular", "Bold"...).
+    pub estilo: String,
+    pub alinhamento: Alinhamento,
+    /// Largura do contorno em px (0 = sem contorno). Fica por trás do preenchimento, como nas
+    /// legendas: a letra não afina.
+    pub contorno: f64,
+    pub cor_contorno: [f32; 4],
+}
+
+impl Texto {
+    /// Só o texto, no estilo padrão (Inter Bold branco, centralizado).
+    pub fn simples(texto: &str, tamanho: f64, cor: [f32; 4]) -> Self {
+        Self { texto: texto.into(), tamanho, cor, fonte: "Inter".into(), estilo: "Bold".into(), alinhamento: Alinhamento::Centro, contorno: 0.0, cor_contorno: [0.0, 0.0, 0.0, 1.0] }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Alinhamento {
+    Esquerda,
+    Centro,
+    Direita,
+}
+
+impl Alinhamento {
+    pub const TODOS: [Alinhamento; 3] = [Alinhamento::Esquerda, Alinhamento::Centro, Alinhamento::Direita];
+    fn de(j: Justify) -> Self {
+        match j {
+            Justify::Center | Justify::JustifyLastCenter => Alinhamento::Centro,
+            Justify::Right | Justify::JustifyLastRight => Alinhamento::Direita,
+            _ => Alinhamento::Esquerda,
+        }
+    }
+    fn para(self) -> Justify {
+        match self {
+            Alinhamento::Esquerda => Justify::Left,
+            Alinhamento::Centro => Justify::Center,
+            Alinhamento::Direita => Justify::Right,
+        }
+    }
 }
 
 fn camada(p: &EcProject, comp: EcItemId, i: usize) -> Option<&Layer> {
@@ -162,10 +203,20 @@ pub fn ler_texto(p: &EcProject, comp: EcItemId, i: usize) -> Option<Texto> {
     let pr = l.props.prop(CAMINHO_TEXTO)?;
     let v = pr.keys.first().map_or(&pr.value, |k| &k.value);
     let Value::Text(doc) = v else { return None };
-    Some(Texto { texto: doc.text.clone(), tamanho: doc.size, cor: doc.fill })
+    Some(Texto {
+        texto: doc.text.clone(),
+        tamanho: doc.size,
+        cor: doc.fill,
+        fonte: doc.font.clone(),
+        estilo: doc.style.clone(),
+        alinhamento: Alinhamento::de(doc.justify),
+        contorno: if doc.apply_stroke { doc.stroke_width } else { 0.0 },
+        cor_contorno: doc.stroke,
+    })
 }
 
-/// Muda texto, tamanho e cor. Se o texto tiver keyframes (troca de texto no tempo), muda em todos.
+/// Muda texto, tamanho, cor, fonte, alinhamento e contorno. Se o texto tiver keyframes (troca de
+/// texto no tempo), muda em todos.
 pub fn escrever_texto(p: &mut EcProject, comp: EcItemId, i: usize, novo: &Texto) -> bool {
     let Some(l) = p.comp_mut(comp).and_then(|c| c.layers.get_mut(i)) else { return false };
     let Some(pr) = l.props.prop_mut(CAMINHO_TEXTO) else { return false };
@@ -178,9 +229,22 @@ pub fn escrever_texto(p: &mut EcProject, comp: EcItemId, i: usize, novo: &Texto)
             doc.text = novo.texto.clone();
             doc.size = novo.tamanho.max(1.0);
             doc.fill = novo.cor;
-            // os trechos de estilo (palavra destacada da legenda) acompanham o tamanho
+            doc.font = novo.fonte.clone();
+            doc.style = novo.estilo.clone();
+            doc.justify = novo.alinhamento.para();
+            doc.apply_stroke = novo.contorno > 0.0;
+            doc.stroke_width = novo.contorno.max(0.0);
+            doc.stroke = novo.cor_contorno;
+            doc.stroke_over_fill = false;
+            // os trechos de estilo (palavra destacada da legenda) acompanham tamanho, fonte e
+            // contorno; a cor do destaque continua a dele
             for r in &mut doc.runs {
                 r.style.size *= fator;
+                r.style.font = doc.font.clone();
+                r.style.style = doc.style.clone();
+                r.style.apply_stroke = doc.apply_stroke;
+                r.style.stroke_width = doc.stroke_width;
+                r.style.stroke = doc.stroke;
             }
         }
     };
@@ -217,6 +281,83 @@ fn reajustar_trechos(doc: &mut TextDoc, novo: &str) {
         .collect();
 }
 
+const SOMBRA: &str = "ec.perspective.dropshadow";
+
+/// Sombra projetada de uma camada (o efeito Drop Shadow, o mesmo do After).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sombra {
+    pub cor: [f32; 4],
+    /// 0 a 100.
+    pub opacidade: f64,
+    /// Graus (135 = para baixo e para a direita, como no After).
+    pub direcao: f64,
+    pub distancia: f64,
+    pub suavidade: f64,
+}
+
+impl Default for Sombra {
+    fn default() -> Self {
+        Self { cor: [0.0, 0.0, 0.0, 1.0], opacidade: 60.0, direcao: 135.0, distancia: 6.0, suavidade: 12.0 }
+    }
+}
+
+fn numero(g: &effectcraft_project::PropGroup, id: &str) -> f64 {
+    match g.get(id).map(|p| &p.value) {
+        Some(Value::Scalar(v)) => *v,
+        _ => 0.0,
+    }
+}
+
+/// A sombra da camada `i`, se tiver.
+pub fn ler_sombra(p: &EcProject, comp: EcItemId, i: usize) -> Option<Sombra> {
+    let g = camada(p, comp, i)?.effects()?.groups().find(|g| g.match_id == SOMBRA)?;
+    let cor = match g.get("color").map(|p| &p.value) {
+        Some(Value::Color(c)) => [c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32],
+        _ => [0.0, 0.0, 0.0, 1.0],
+    };
+    Some(Sombra { cor, opacidade: numero(g, "opacity"), direcao: numero(g, "direction"), distancia: numero(g, "distance"), suavidade: numero(g, "softness") })
+}
+
+/// Liga, muda ou tira (`None`) a sombra da camada `i`.
+pub fn escrever_sombra(p: &mut EcProject, comp: EcItemId, i: usize, sombra: Option<Sombra>) -> bool {
+    let Some(spec) = effectcraft_effects::lookup(SOMBRA) else { return false };
+    let (w, h) = match p.comp(comp) {
+        Some(c) => (c.width as f64, c.height as f64),
+        None => return false,
+    };
+    let mut proximo = p.next_id;
+    let Some(l) = p.comp_mut(comp).and_then(|c| c.layers.get_mut(i)) else { return false };
+    let Some(fx) = l.props.sub_mut("effects") else { return false };
+    let existente = fx.children.iter().position(|c| c.as_group().is_some_and(|g| g.match_id == SOMBRA));
+    let Some(s) = sombra else {
+        if let Some(k) = existente {
+            fx.children.remove(k);
+        }
+        return true;
+    };
+    let k = match existente {
+        Some(k) => k,
+        None => {
+            fx.children.push(effectcraft_effects::instantiate(spec, &mut build::Ids(&mut proximo), spec.name, [w, h]).into());
+            fx.children.len() - 1
+        }
+    };
+    let Some(g) = fx.children.get_mut(k).and_then(|c| c.as_group_mut()) else { return false };
+    let mut por = |id: &str, v: Value| {
+        if let Some(pr) = g.get_mut(id) {
+            pr.value = v;
+            pr.keys.clear();
+        }
+    };
+    por("color", Value::Color([s.cor[0] as f64, s.cor[1] as f64, s.cor[2] as f64, s.cor[3] as f64]));
+    por("opacity", Value::Scalar(s.opacidade.clamp(0.0, 100.0)));
+    por("direction", Value::Scalar(s.direcao));
+    por("distance", Value::Scalar(s.distancia.max(0.0)));
+    por("softness", Value::Scalar(s.suavidade.max(0.0)));
+    p.next_id = p.next_id.max(proximo);
+    true
+}
+
 /// Nome curto da camada a partir do texto (a primeira linha).
 fn nome_da_camada(texto: &str) -> String {
     let linha = texto.lines().next().unwrap_or("").trim();
@@ -251,7 +392,7 @@ mod tests {
     #[test]
     fn editar_texto_muda_conteudo_tamanho_cor_e_nome() {
         let (mut p, comp) = motion_texto(1920, 1080, (30, 1), 3.0, "Antes");
-        let novo = Texto { texto: "Depois\nsegunda linha".into(), tamanho: 64.0, cor: [1.0, 0.8, 0.0, 1.0] };
+        let novo = Texto::simples("Depois\nsegunda linha", 64.0, [1.0, 0.8, 0.0, 1.0]);
         assert!(escrever_texto(&mut p, comp, 0, &novo));
         assert_eq!(ler_texto(&p, comp, 0).unwrap(), novo);
         assert_eq!(p.comp(comp).unwrap().layers[0].name, "Depois");
@@ -314,5 +455,51 @@ mod tests {
         let c = p.comp(comp).unwrap();
         let barra = c.layers.iter().position(|l| !matches!(l.source, LayerSource::Text)).unwrap();
         assert!(ler_texto(&p, comp, barra).is_none());
+    }
+
+    #[test]
+    fn fonte_alinhamento_contorno_e_sombra_vao_e_voltam() {
+        let (mut p, comp) = motion_texto(1920, 1080, (30, 1), 3.0, "Oi");
+        let mut t = ler_texto(&p, comp, 0).unwrap();
+        assert_eq!((t.fonte.as_str(), t.estilo.as_str(), t.alinhamento, t.contorno), ("Inter", "Bold", Alinhamento::Centro, 0.0));
+        t.fonte = "JetBrains Mono".into();
+        t.estilo = "Regular".into();
+        t.alinhamento = Alinhamento::Esquerda;
+        t.contorno = 8.0;
+        t.cor_contorno = [0.0, 0.0, 0.0, 1.0];
+        assert!(escrever_texto(&mut p, comp, 0, &t));
+        assert_eq!(ler_texto(&p, comp, 0).unwrap(), t);
+
+        assert_eq!(ler_sombra(&p, comp, 0), None);
+        let s = Sombra { distancia: 10.0, ..Default::default() };
+        assert!(escrever_sombra(&mut p, comp, 0, Some(s)));
+        assert_eq!(ler_sombra(&p, comp, 0), Some(s));
+        // mudar não cria outra sombra
+        assert!(escrever_sombra(&mut p, comp, 0, Some(Sombra { opacidade: 90.0, ..s })));
+        let fx = p.comp(comp).unwrap().layers[0].effects().unwrap();
+        assert_eq!(fx.groups().filter(|g| g.match_id == SOMBRA).count(), 1);
+        assert!(escrever_sombra(&mut p, comp, 0, None));
+        assert_eq!(ler_sombra(&p, comp, 0), None);
+    }
+
+    #[test]
+    fn contorno_e_sombra_aparecem_no_quadro() {
+        // texto escuro sobre transparente: com contorno branco aparecem pixels claros, e a sombra
+        // deixa pixels semitransparentes em volta
+        let (mut p, comp) = motion_texto(320, 180, (30, 1), 3.0, "OZ");
+        let mut t = ler_texto(&p, comp, 0).unwrap();
+        t.cor = [0.0, 0.0, 0.0, 1.0];
+        t.contorno = 6.0;
+        t.cor_contorno = [1.0, 1.0, 1.0, 1.0];
+        escrever_texto(&mut p, comp, 0, &t);
+        escrever_sombra(&mut p, comp, 0, Some(Sombra { distancia: 12.0, suavidade: 4.0, ..Default::default() }));
+        let arq = crate::escrever_arquivo(&p, comp);
+        let fonte = crate::FonteMotion::from_bytes("teste", arq.as_bytes()).unwrap();
+        let q = fonte.quadro(filmcraft_time::Tick(seg(1.5).0), 1.0);
+        let filmcraft_frame::PixelData::RgbaF32(px) = &q.data else { panic!() };
+        let claro = px.chunks(4).filter(|c| c[3] > 0.9 && c[0] > 0.5).count();
+        let meia = px.chunks(4).filter(|c| c[3] > 0.05 && c[3] < 0.7 && c[0] < 0.05).count();
+        assert!(claro > 50, "contorno branco: {claro}");
+        assert!(meia > 50, "sombra: {meia}");
     }
 }

@@ -159,7 +159,9 @@ fn estado_rotacao(h: &Harness<'_, OzVideo>) -> propriedades::Estado {
 #[test]
 fn painel_liga_a_animacao_e_cria_keyframe() {
     use egui_kittest::kittest::Queryable;
-    let mut h = abrir();
+    let mut h = Harness::builder().with_size(egui::vec2(1920.0, 1080.0)).build_eframe(|cc| OzVideo::new(cc));
+    h.run_steps(4);
+    esperar_visor(&mut h);
     abrir_motion(&mut h);
     assert_eq!(h.state().camada_sel, Some(0), "abre com o primeiro elemento escolhido");
     let antes = estado_rotacao(&h);
@@ -724,4 +726,41 @@ fn configuracoes_trocam_para_processador_memoria_e_pasta() {
     h.run_steps(2);
     let Some(JanelaExport::Configurando(c)) = &h.state().exportacao else { panic!() };
     assert!(!c.placa);
+}
+
+fn texto_aberto(h: &Harness<'_, OzVideo>) -> (oz_ponte::criar::Texto, Option<oz_ponte::criar::Sombra>) {
+    let app = h.state();
+    let m = app.motion.as_ref().unwrap();
+    let i = app.camada_sel.unwrap();
+    (oz_ponte::criar::ler_texto(m.fonte.projeto(), m.fonte.comp(), i).unwrap(), oz_ponte::criar::ler_sombra(m.fonte.projeto(), m.fonte.comp(), i))
+}
+
+#[test]
+fn painel_de_texto_liga_contorno_sombra_e_alinha() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    h.key_press(Key::T);
+    h.run_steps(4);
+    h.state_mut().focar_texto = false;
+    h.run_steps(1);
+    let (t, s) = texto_aberto(&h);
+    assert_eq!((t.contorno, s, t.alinhamento), (0.0, None, oz_ponte::criar::Alinhamento::Centro));
+    h.get_by_label("Contorno").click();
+    h.run_steps(2);
+    h.get_by_label("Sombra").click();
+    h.run_steps(2);
+    h.get_by_label("Esquerda").click();
+    h.run_steps(2);
+    let (t, s) = texto_aberto(&h);
+    assert!(t.contorno > 0.0, "contorno ligado");
+    assert!(s.is_some(), "sombra ligada");
+    assert_eq!(t.alinhamento, oz_ponte::criar::Alinhamento::Esquerda);
+    let _ = h.get_by_label("Suavidade");
+    // cada clique é um passo do Ctrl+Z
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    assert_eq!(texto_aberto(&h).0.alinhamento, oz_ponte::criar::Alinhamento::Centro);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    assert!(texto_aberto(&h).1.is_none(), "Ctrl+Z tira a sombra");
 }
