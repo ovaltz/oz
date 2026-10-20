@@ -64,6 +64,18 @@ pub fn caixas(s: &Session, trilhas: &[Trilha], t: Tick) -> Vec<Caixa> {
     out
 }
 
+/// A transformação de um clipe no instante `t`: leva pixels da imagem de origem (para um motion,
+/// pixels da composição) para pixels da sequência. Devolve também o tamanho da origem.
+pub fn matriz_do_clipe(s: &Session, clip: ClipId, t: Tick) -> Option<(filmcraft_geom::Affine, (u32, u32))> {
+    let seq = s.active_sequence()?;
+    let (_, item) = seq.find_item(clip)?;
+    let src = s.source(item.item)?;
+    let v = src.info().video.as_ref()?;
+    let mt = item.source_time_at(t);
+    let m = filmcraft_engine::render::motion_matrix(seq, item, (v.width, v.height), filmcraft_engine::render::source_par(&s.project, item.item), mt);
+    Some((m, (v.width, v.height)))
+}
+
 /// O clipe de cima que está sob o ponto.
 pub fn clipe_em(caixas: &[Caixa], p: [f64; 2]) -> Option<ClipId> {
     caixas.iter().find(|c| c.contem(p)).map(|c| c.clip)

@@ -179,3 +179,54 @@ mod tests {
         }
     }
 }
+
+/// A caixa de cada camada visível no instante `t` (tempo do motion), em pixels da composição:
+/// (índice da camada, 4 cantos). A primeira da lista é a de cima.
+pub fn caixas_camadas(projeto: &EcProject, comp: EcItemId, t: effectcraft_time::Tick) -> Vec<(usize, [[f64; 2]; 4])> {
+    let Some(c) = projeto.comp(comp) else { return Vec::new() };
+    let ctx = effectcraft_render::EvalCtx::new(projeto, comp, c, t);
+    c.layers
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.is_active_at(t) && l.switches.video)
+        .filter_map(|(i, l)| {
+            let [x0, y0, x1, y1] = effectcraft_render::content_bounds(&ctx, l)?;
+            if x1 <= x0 || y1 <= y0 {
+                return None;
+            }
+            let (m, _) = ctx.layer_to_comp(l);
+            let canto = |x: f64, y: f64| {
+                let p = m.apply(effectcraft_geom::vec2(x, y));
+                [p.x, p.y]
+            };
+            Some((i, [canto(x0, y0), canto(x1, y0), canto(x1, y1), canto(x0, y1)]))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests_caixas {
+    use super::*;
+
+    #[test]
+    fn caixa_do_texto_fica_onde_o_texto_esta() {
+        let (p, comp) = crate::criar::motion_texto(1920, 1080, (30, 1), 3.0, "Teste");
+        let t = effectcraft_time::Tick(effectcraft_time::TICKS_PER_SECOND); // depois da entrada
+        let cx = caixas_camadas(&p, comp, t);
+        assert_eq!(cx.len(), 1);
+        let (_, k) = cx[0];
+        let centro = [(k[0][0] + k[2][0]) / 2.0, (k[0][1] + k[2][1]) / 2.0];
+        assert!((centro[0] - 960.0).abs() < 60.0, "centralizado na horizontal: {centro:?}");
+        assert!((centro[1] - 540.0).abs() < 120.0, "perto do meio na vertical: {centro:?}");
+        assert!(k[1][0] - k[0][0] > 100.0, "largura de texto de verdade");
+    }
+
+    #[test]
+    fn camada_fora_do_tempo_nao_tem_caixa() {
+        let p = effectcraft_engine::demo::demo_project();
+        let comp = p.items.values().find(|i| i.name == "Lower Third" && p.comp(i.id).is_some()).unwrap().id;
+        let c = p.comp(comp).unwrap();
+        let depois = effectcraft_time::Tick(c.duration.0 + effectcraft_time::TICKS_PER_SECOND);
+        assert!(caixas_camadas(&p, comp, depois).is_empty());
+    }
+}

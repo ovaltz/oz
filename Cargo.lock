@@ -3972,6 +3972,7 @@ version = "0.1.0"
 dependencies = [
  "effectcraft-color",
  "effectcraft-engine",
+ "effectcraft-geom",
  "effectcraft-keyframe",
  "effectcraft-project",
  "effectcraft-render",
@@ -3991,6 +3992,7 @@ dependencies = [
  "cpal",
  "effectcraft-engine",
  "effectcraft-project",
+ "effectcraft-time",
  "eframe",
  "egui",
  "egui_kittest",

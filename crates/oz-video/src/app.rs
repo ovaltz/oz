@@ -111,6 +111,7 @@ pub struct OzVideo {
     cursor_do_play: Tick,
     /// Arraste de uma alça no visor.
     arraste_visor: Option<ArrasteVisor>,
+    arraste_camada: Option<ArrasteCamada>,
     /// Onde a imagem do visor foi desenhada no último quadro (testes).
     visor_tela: Option<Rect>,
     escolha_legendas: EscolhaLegendas,
@@ -169,6 +170,7 @@ impl OzVideo {
             som: None,
             cursor_do_play: Tick::ZERO,
             arraste_visor: None,
+            arraste_camada: None,
             visor_tela: None,
             escolha_legendas: EscolhaLegendas::default(),
             transcritor_teste: None,
@@ -622,10 +624,13 @@ impl OzVideo {
             ui.painter().image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
             imagem = Some(r);
         }
-        if let Some(r) = imagem
-            && self.motion.is_none()
-        {
-            self.alcas_no_visor(ui, r);
+        if let Some(r) = imagem {
+            if self.motion.is_none() {
+                self.alcas_no_visor(ui, r);
+            } else {
+                self.visor_tela = Some(r);
+                self.alcas_no_motion(ui, r);
+            }
         }
 
         let mut t = ui.new_child(egui::UiBuilder::new().max_rect(transporte).layout(egui::Layout::left_to_right(egui::Align::Center)));
@@ -683,6 +688,10 @@ impl OzVideo {
         }
 
         let resp = ui.interact(pista, ui.id().with("pista"), Sense::click_and_drag());
+        // clicar ou arrastar aqui tira o foco de caixas de texto (o Ctrl+Z volta a ser da edição)
+        if resp.drag_started() || resp.clicked() {
+            soltar_foco(ui.ctx());
+        }
         // zoom com Ctrl + roda; rolagem com a roda
         if resp.hovered() {
             let (rolagem, ctrl, ponteiro) = ui.input(|i| (i.smooth_scroll_delta, i.modifiers.ctrl, i.pointer.hover_pos()));
@@ -2278,6 +2287,10 @@ impl OzVideo {
         let canto_sob = |p: Pos2, c: &alcas::Caixa| c.cantos.iter().any(|k| para_tela(*k).distance(p) <= PEGA_ALCA);
 
         let resp = ui.interact(r.expand(PEGA_ALCA), ui.id().with("visor-alcas"), Sense::click_and_drag());
+        // clicar ou arrastar aqui tira o foco de caixas de texto (o Ctrl+Z volta a ser da edição)
+        if resp.drag_started() || resp.clicked() {
+            soltar_foco(ui.ctx());
+        }
         let t = self.cursor;
         if let Some(p) = resp.hover_pos() {
             let icone = match (&self.arraste_visor, &selecionada) {
@@ -2368,4 +2381,168 @@ impl OzVideo {
             p.line_segment([m - vec2(0.0, 5.0), m + vec2(0.0, 5.0)], Stroke::new(1.0, DESTAQUE));
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Alças no visor dentro do motion (camadas: textos, legendas, formas)
+// ---------------------------------------------------------------------------------------------
+
+enum ArrasteCamada {
+    /// `aplicado`: quanto já foi deslocado neste arraste (cada quadro aplica só a diferença).
+    Mover { camada: usize, aplicado: [f64; 2], de: [f64; 2], primeiro: bool },
+    Escala { camada: usize, centro: [f64; 2], de: [f64; 2], escala0: f64, primeiro: bool },
+}
+
+impl OzVideo {
+    /// Pixels da composição do motion → tela, e o caminho de volta, para a vista atual.
+    fn mapa_tela_motion(&self, r: Rect) -> Option<(filmcraft_geom::Affine, f64, f64)> {
+        let m = self.motion.as_ref()?;
+        let comp = m.fonte.projeto().comp(m.fonte.comp())?;
+        let (cw, ch) = (f64::from(comp.width), f64::from(comp.height));
+        // comp → "espaço da imagem do visor" (pixels da sequência ou da composição)
+        let (para_img, iw, ih) = if self.vista == Vista::SoMotion {
+            (filmcraft_geom::Affine::IDENTITY, cw, ch)
+        } else {
+            let (mat, _) = alcas::matriz_do_clipe(&self.sessao, m.clip, self.cursor)?;
+            let seq = self.sessao.active_sequence()?;
+            (mat, f64::from(seq.settings.width), f64::from(seq.settings.height))
+        };
+        // imagem → tela
+        let escala = filmcraft_geom::Affine { a: f64::from(r.width()) / iw, b: 0.0, c: 0.0, d: f64::from(r.height()) / ih, e: f64::from(r.left()), f: f64::from(r.top()) };
+        Some((escala.then_apply(&para_img), cw, ch))
+    }
+
+    fn alcas_no_motion(&mut self, ui: &mut Ui, r: Rect) {
+        let Some((mapa, _, _)) = self.mapa_tela_motion(r) else { return };
+        let Some(inversa) = mapa.inverse() else { return };
+        let para_tela = |p: [f64; 2]| {
+            let v = mapa.apply(filmcraft_geom::Vec2::new(p[0], p[1]));
+            Pos2::new(v.x as f32, v.y as f32)
+        };
+        let da_tela = |p: Pos2| {
+            let v = inversa.apply(filmcraft_geom::Vec2::new(f64::from(p.x), f64::from(p.y)));
+            [v.x, v.y]
+        };
+        let Some(m) = &self.motion else { return };
+        if !m.mapa.visivel_em(self.cursor) {
+            return;
+        }
+        let t_motion = effectcraft_time::Tick(m.mapa.video_para_motion(self.cursor).0);
+        let caixas: Vec<(usize, alcas::Caixa)> = oz_ponte::timeline_motion::caixas_camadas(m.fonte.projeto(), m.fonte.comp(), t_motion)
+            .into_iter()
+            .map(|(i, cantos)| (i, alcas::Caixa { clip: m.clip, cantos }))
+            .collect();
+        let sob = |p: [f64; 2]| caixas.iter().find(|(_, c)| c.contem(p)).map(|(i, _)| *i);
+        let selecionada = self.camada_sel.and_then(|i| caixas.iter().find(|(j, _)| *j == i)).map(|(_, c)| c.clone());
+        let canto_sob = |p: Pos2, c: &alcas::Caixa| c.cantos.iter().any(|k| para_tela(*k).distance(p) <= PEGA_ALCA);
+
+        let resp = ui.interact(r.expand(PEGA_ALCA), ui.id().with("visor-motion"), Sense::click_and_drag());
+        // clicar ou arrastar aqui tira o foco de caixas de texto (o Ctrl+Z volta a ser da edição)
+        if resp.drag_started() || resp.clicked() {
+            soltar_foco(ui.ctx());
+        }
+        if let Some(p) = resp.hover_pos() {
+            let icone = match (&self.arraste_camada, &selecionada) {
+                (Some(ArrasteCamada::Escala { .. }), _) => Some(egui::CursorIcon::ResizeNwSe),
+                (Some(ArrasteCamada::Mover { .. }), _) => Some(egui::CursorIcon::Grabbing),
+                (_, Some(c)) if canto_sob(p, c) => Some(egui::CursorIcon::ResizeNwSe),
+                _ => sob(da_tela(p)).map(|_| egui::CursorIcon::Move),
+            };
+            if let Some(i) = icone {
+                ui.ctx().set_cursor_icon(i);
+            }
+        }
+        if resp.clicked()
+            && let Some(p) = resp.interact_pointer_pos()
+            && let Some(i) = sob(da_tela(p))
+        {
+            self.camada_sel = Some(i);
+        }
+        let t = self.cursor;
+        if resp.drag_started()
+            && let Some(o) = ui.input(|i| i.pointer.press_origin())
+        {
+            let de = da_tela(o);
+            let ler = |s: &Self, i: usize, prop: Prop| {
+                let m = s.motion.as_ref()?;
+                propriedades::ler(m.fonte.projeto(), m.fonte.comp(), i, prop, &m.mapa, t).map(|e| e.valor)
+            };
+            self.arraste_camada = match &selecionada {
+                Some(c) if canto_sob(o, c) => {
+                    let i = self.camada_sel.unwrap_or(0);
+                    let escala0 = match ler(self, i, Prop::Escala) {
+                        Some(Valor::Um(v)) => v,
+                        _ => 100.0,
+                    };
+                    Some(ArrasteCamada::Escala { camada: i, centro: c.centro(), de, escala0, primeiro: true })
+                }
+                _ => sob(de).map(|i| {
+                    self.camada_sel = Some(i);
+                    ArrasteCamada::Mover { camada: i, aplicado: [0.0, 0.0], de, primeiro: true }
+                }),
+            };
+        }
+        if resp.dragged()
+            && let Some(p) = resp.interact_pointer_pos()
+        {
+            let agora = da_tela(p);
+            let mut deslocar: Option<(usize, f64, f64, bool)> = None;
+            let mudanca = match &mut self.arraste_camada {
+                Some(ArrasteCamada::Mover { camada, aplicado, de, primeiro }) => {
+                    // arrastar na imagem leva a animação inteira junto (não cria keyframe)
+                    let total = [(agora[0] - de[0]).round(), (agora[1] - de[1]).round()];
+                    let (dx, dy) = (total[0] - aplicado[0], total[1] - aplicado[1]);
+                    *aplicado = total;
+                    if dx != 0.0 || dy != 0.0 {
+                        deslocar = Some((*camada, dx, dy, std::mem::replace(primeiro, false)));
+                    }
+                    None
+                }
+                Some(ArrasteCamada::Escala { camada, centro, de, escala0, primeiro }) => {
+                    let v = (*escala0 * alcas::fator_escala(*centro, *de, agora)).max(1.0);
+                    Some((*camada, Prop::Escala, Valor::Um((v * 10.0).round() / 10.0), std::mem::replace(primeiro, false)))
+                }
+                None => None,
+            };
+            if let Some((i, prop, valor, comeco)) = mudanca {
+                self.editar_motion(comeco, move |p, c, mp| propriedades::escrever(p, c, i, prop, mp, t, valor));
+            }
+            if let Some((i, dx, dy, comeco)) = deslocar {
+                self.editar_motion(comeco, move |p, c, _| propriedades::deslocar(p, c, i, dx, dy));
+            }
+        }
+        if resp.drag_stopped() {
+            self.arraste_camada = None;
+        }
+
+        // desenho
+        let pintor = ui.painter_at(r.expand(PEGA_ALCA));
+        if let Some(h) = resp.hover_pos().and_then(|h| caixas.iter().find(|(_, c)| c.contem(da_tela(h))))
+            && Some(h.0) != self.camada_sel
+        {
+            pintor.add(egui::Shape::closed_line(h.1.cantos.iter().map(|k| para_tela(*k)).collect(), Stroke::new(1.0, Color32::from_white_alpha(120))));
+        }
+        // a caixa da selecionada é recalculada depois da edição deste quadro
+        let atual = self.motion.as_ref().and_then(|m| {
+            let i = self.camada_sel?;
+            oz_ponte::timeline_motion::caixas_camadas(m.fonte.projeto(), m.fonte.comp(), t_motion).into_iter().find(|(j, _)| *j == i)
+        });
+        if let Some((_, cantos)) = atual {
+            let pts: Vec<Pos2> = cantos.iter().map(|k| para_tela(*k)).collect();
+            pintor.add(egui::Shape::closed_line(pts.clone(), Stroke::new(1.5, COR_MOTION)));
+            for k in pts {
+                pintor.rect(Rect::from_center_size(k, vec2(8.0, 8.0)), 1.5, DESTAQUE, Stroke::new(1.0, COR_MOTION), StrokeKind::Outside);
+            }
+        }
+    }
+}
+
+/// Tira o foco do teclado de qualquer campo (caixa de texto, número), para os atalhos de edição
+/// (Ctrl+Z, Delete…) voltarem a valer.
+fn soltar_foco(ctx: &egui::Context) {
+    ctx.memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id);
+        }
+    });
 }

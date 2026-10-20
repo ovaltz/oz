@@ -3,6 +3,13 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Alças dentro do motion
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Arrastar uma camada na imagem desloca a posição inteira (valor e todos os keyframes)**; mudar o número no painel continua criando/atualizando o keyframe do cursor (regra do After). · Quem arrasta um texto espera levar o texto com a animação junto (como no Illustrator e no CapCut); com a regra do After, a entrada animada continuaria nascendo no lugar antigo.
+- Caixa de cada camada pela `content_bounds` + `layer_to_comp` do EffectCraft, combinada com a matriz do clipe na timeline (vista "Vídeo completo") ou direto (vista "Só motion").
+- Clicar no visor/timeline solta o foco de qualquer campo, para Ctrl+Z, Delete etc. voltarem a ser da edição.
+
 ## 2026-10-20 — Som no play
 
 ### Técnico (a IA decidiu; impacto registrado)

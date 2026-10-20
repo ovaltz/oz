@@ -362,3 +362,43 @@ fn puxar_o_canto_no_visor_muda_a_escala() {
     let Valor::Um(depois) = propriedades_clipe::ler(&h.state().sessao, id, Prop::Escala, t).unwrap().valor else { panic!() };
     assert!(depois > antes * 1.3, "aumentou: {antes} -> {depois}");
 }
+
+/// Centro (na tela) da caixa da camada escolhida do motion aberto.
+fn centro_da_camada_na_tela(h: &Harness<'_, OzVideo>) -> Pos2 {
+    let app = h.state();
+    let m = app.motion.as_ref().unwrap();
+    let r = app.visor_tela.expect("visor desenhado");
+    let (mapa, _, _) = app.mapa_tela_motion(r).unwrap();
+    let t = effectcraft_time::Tick(m.mapa.video_para_motion(app.cursor).0);
+    let (_, cantos) = oz_ponte::timeline_motion::caixas_camadas(m.fonte.projeto(), m.fonte.comp(), t).into_iter().find(|(i, _)| Some(*i) == app.camada_sel).expect("caixa da camada");
+    let c = alcas::Caixa { clip: m.clip, cantos }.centro();
+    let v = mapa.apply(filmcraft_geom::Vec2::new(c[0], c[1]));
+    Pos2::new(v.x as f32, v.y as f32)
+}
+
+fn posicao_da_camada(h: &Harness<'_, OzVideo>) -> Valor {
+    let app = h.state();
+    let m = app.motion.as_ref().unwrap();
+    propriedades::ler(m.fonte.projeto(), m.fonte.comp(), app.camada_sel.unwrap(), Prop::Posicao, &m.mapa, app.cursor).unwrap().valor
+}
+
+#[test]
+fn arrastar_o_texto_no_visor_move_a_camada_nas_duas_vistas() {
+    let mut h = abrir();
+    h.key_press(Key::T);
+    h.run_steps(4);
+    // tira o foco da caixa de texto para o arraste não ir para ela
+    h.state_mut().focar_texto = false;
+    for vista in [Vista::VideoCompleto, Vista::SoMotion] {
+        h.state_mut().vista = vista;
+        h.run_steps(3);
+        let antes = posicao_da_camada(&h);
+        let c = centro_da_camada_na_tela(&h);
+        arrastar(&mut h, c, c + egui::vec2(80.0, -40.0));
+        let (Valor::XY(x0, y0), Valor::XY(x1, y1)) = (antes, posicao_da_camada(&h)) else { panic!() };
+        assert!(x1 > x0 + 30.0 && y1 < y0 - 10.0, "andou para a direita e para cima ({x0},{y0}) -> ({x1},{y1})");
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        h.run_steps(2);
+        assert_eq!(posicao_da_camada(&h), antes, "Ctrl+Z volta o arraste inteiro");
+    }
+}

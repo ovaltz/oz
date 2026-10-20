@@ -62,6 +62,11 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 42. Arraste o vídeo pela imagem. Esperado: ele anda junto com o mouse; os números de Posição no painel acompanham.
 - [ ] 43. Puxe um canto. Esperado: aumenta ou diminui a partir do centro. Ctrl+Z desfaz o arraste inteiro.
 
+## Alças dentro do motion
+- [ ] 47. Crie um texto (T). Clique no texto na imagem. Esperado: caixa roxa com 4 cantos.
+- [ ] 48. Arraste o texto. Esperado: ele vai junto com o mouse; dando play, a animação de entrada acontece no lugar novo.
+- [ ] 49. Puxe um canto. Esperado: o texto aumenta/diminui. Ctrl+Z desfaz cada arraste.
+
 ## Som
 - [ ] 44. Dê play (Espaço). Esperado: o som toca junto com a imagem.
 - [ ] 45. Durante o play, clique em outro ponto da régua. Esperado: imagem e som continuam dali.

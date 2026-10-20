@@ -128,6 +128,25 @@ pub fn escrever(p: &mut EcProject, comp: EcItemId, i: usize, prop: Prop, mapa: &
     true
 }
 
+/// Desloca a posição da camada inteira (o valor e todos os keyframes) por `dx`, `dy`: arrastar o
+/// elemento na imagem leva a animação junto, em vez de criar um keyframe no cursor.
+pub fn deslocar(p: &mut EcProject, comp: EcItemId, i: usize, dx: f64, dy: f64) -> bool {
+    let Some(l) = camada_mut(p, comp, i) else { return false };
+    let Some(pr) = l.props.prop_mut(Prop::Posicao.caminho()) else { return false };
+    let mover = |v: &mut Value| match v {
+        Value::Vec3([x, y, _]) | Value::Vec2([x, y]) => {
+            *x += dx;
+            *y += dy;
+        }
+        _ => {}
+    };
+    mover(&mut pr.value);
+    for k in &mut pr.keys {
+        mover(&mut k.value);
+    }
+    true
+}
+
 /// Liga ou desliga o cronômetro: ligar cria o primeiro keyframe no cursor; desligar mantém o
 /// valor do cursor como valor fixo e apaga os keyframes.
 pub fn animar(p: &mut EcProject, comp: EcItemId, i: usize, prop: Prop, mapa: &MapaTempo, t: Tick, ligar: bool) -> bool {
@@ -249,6 +268,18 @@ mod tests {
         let i = camada_parada(&p, comp, Prop::Posicao);
         escrever(&mut p, comp, i, Prop::Posicao, &mapa, s(11.0), Valor::XY(100.0, 200.0));
         assert_eq!(ler(&p, comp, i, Prop::Posicao, &mapa, s(11.0)).unwrap().valor, Valor::XY(100.0, 200.0));
+    }
+
+    #[test]
+    fn deslocar_leva_a_animacao_inteira() {
+        let (mut p, comp, mapa) = tarja();
+        let i = camada_parada(&p, comp, Prop::Posicao);
+        animar(&mut p, comp, i, Prop::Posicao, &mapa, s(10.2), true);
+        escrever(&mut p, comp, i, Prop::Posicao, &mapa, s(10.2), Valor::XY(100.0, 100.0));
+        escrever(&mut p, comp, i, Prop::Posicao, &mapa, s(11.2), Valor::XY(300.0, 100.0));
+        assert!(deslocar(&mut p, comp, i, 50.0, -20.0));
+        assert_eq!(ler(&p, comp, i, Prop::Posicao, &mapa, s(10.2)).unwrap().valor, Valor::XY(150.0, 80.0));
+        assert_eq!(ler(&p, comp, i, Prop::Posicao, &mapa, s(11.2)).unwrap().valor, Valor::XY(350.0, 80.0));
     }
 
     #[test]

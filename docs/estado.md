@@ -41,7 +41,9 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - **Legendas automáticas (Fase 2, primeira versão):** botão "Legendas" na timeline. Escolhe precisão (Rápido 152 MB / Equilibrado 291 MB / Preciso 967 MB), idioma (Português, Inglês, Espanhol, detectar) e estilo rápido (palavras por vez, cor do texto, cor da palavra falada, tamanho, altura, MAIÚSCULAS, contorno). Baixa o modelo uma vez (só ao clicar, mostrando o tamanho), transcreve no PC numa thread com progresso e cancelar, e cria um motion "Legendas" na timeline: um bloco de palavras por camada, a palavra falada muda de cor no tempo exato. Tudo editável no motion.
 - **Alças no visor (feeling do Illustrator):** clicar na imagem seleciona o clipe que está por cima naquele ponto; arrastar move; puxar um canto muda a escala (proporcional, a partir do centro); passar o mouse mostra o contorno; o ponteiro muda conforme a ação. Cada arraste é um passo só no Ctrl+Z.
 - **Som no play:** a sequência é mixada (a mesma mixagem da exportação, com volumes, mudo e solo) numa thread, ~0,3 s à frente, e tocada na saída padrão do Windows; converte a frequência se a placa usar outra. Clicar em outro ponto durante o play recomeça dali. Testado na placa de verdade: abrir, parar e reabrir 3 vezes seguidas sem travar.
-- 75 testes automáticos passando (`cargo test --workspace`), 15 deles simulando mouse e teclado na tela (egui_kittest), mais 1 manual na placa de som (`-- --ignored`).
+- **Alças dentro do motion:** com o motion aberto, clicar num texto/legenda/forma na imagem escolhe a camada; arrastar move a camada inteira com a animação junto; puxar o canto muda a escala. Funciona em "Vídeo completo" e em "Só motion".
+- Clicar no visor ou na timeline tira o foco das caixas de texto (os atalhos voltam a valer).
+- 79 testes automáticos passando (`cargo test --workspace`), 15 deles simulando mouse e teclado na tela (egui_kittest), mais 1 manual na placa de som (`-- --ignored`).
 - Bugs: BUG-0001 (motion offline ao reabrir) encontrado por teste e corrigido.
 - Roteiro de teste manual: `docs/testes/roteiro-edicao-basica.md`.
 
@@ -53,7 +55,7 @@ Nada pela metade.
 
 - Mudanças feitas dentro do motion são gravadas na hora no `.ozmotion` (não entram no "•" de não salvo).
 - Legendas: a transcrição de verdade (Whisper) ainda não rodou neste PC: falta baixar um modelo. Mudar o estilo depois de criada exige gerar de novo.
-- Alças no visor só para clipes na timeline principal; dentro do motion (camadas, textos, legendas) ainda não. Sem rotação pelas alças.
+- Sem rotação pelas alças.
 - O vídeo no play é desenhado no processador; em projetos pesados pode não chegar ao tempo real (o som continua no tempo certo, a imagem pode pular quadros).
 - Exportação só em MP4/H.264, no tamanho da sequência (sem escolher formato vertical ou outra resolução).
 - Texto usa a fonte padrão do EffectCraft (Inter Bold); ainda não dá para escolher fonte nem adicionar contorno/sombra pelo painel.
@@ -67,7 +69,7 @@ Nada pela metade.
 2. Dono segue `docs/testes/roteiro-edicao-basica.md` (21 passos).
 3. **Dono autorizar o download do modelo de transcrição** para o teste de ponta a ponta com um vídeo real com fala (só os testes com falas fixas rodaram até agora).
 4. Mais presets de legenda (o "nível rápido" depois de criada, sem gerar de novo) e animação de entrada por palavra.
-5. Alças no visor também dentro do motion (mover textos e legendas direto na imagem).
+5. Presets de legenda e de texto (estilos prontos para escolher) e mudar o estilo da legenda depois de criada.
 
 ## Dúvidas abertas para o dono
 
