@@ -120,7 +120,7 @@ fn guardar_motions(s: &mut Session, pasta: &Path) -> Result<(), String> {
 }
 
 /// Se o arquivo já existe, "nome 2.ext", "nome 3.ext"…
-fn livre(p: &Path) -> PathBuf {
+pub fn livre(p: &Path) -> PathBuf {
     if !p.exists() {
         return p.to_path_buf();
     }

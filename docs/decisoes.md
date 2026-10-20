@@ -3,6 +3,13 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Texto do zero
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Texto novo = um motion próprio** (um `.ozmotion` com uma camada de texto), não um título do FilmCraft. · Tudo que é motion passa pelo mesmo caminho (timeline de motion, propriedades, keyframes), e o texto já nasce editável no nível motion, como pede o plano.
+- **Texto nasce com entrada e saída** (aparece e sobe em 0,35 s; some nos últimos 0,3 s), 3 s de duração, centralizado, tamanho = 9% do lado menor do vídeo. · Um ponto de partida que já fica bonito em 16:9 e 9:16; os presets vão substituir isso.
+- **Motions criados antes de salvar o projeto** ficam numa pasta provisória e vão para "<nome> motions" ao salvar.
+
 ## 2026-10-20 — Projeto: novo, abrir, salvar
 
 ### Técnico (a IA decidiu; impacto registrado)

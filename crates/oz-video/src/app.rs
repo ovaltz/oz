@@ -96,6 +96,10 @@ pub struct OzVideo {
     pode_fechar: bool,
     ctx_fechar: bool,
     titulo_atual: String,
+    /// Pôr o cursor na caixa de texto no próximo quadro (texto recém-criado).
+    focar_texto: bool,
+    /// Digitando na caixa de texto (para o Ctrl+Z desfazer a digitação inteira de uma vez).
+    gesto_texto: bool,
 }
 
 impl OzVideo {
@@ -104,7 +108,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto"));
         let mut sessao = oz_motor::nova_sessao();
         let aviso = if exemplo { abrir_exemplo(&mut sessao).err() } else { None };
         let mut app = Self {
@@ -143,6 +147,8 @@ impl OzVideo {
             pode_fechar: false,
             ctx_fechar: false,
             titulo_atual: String::new(),
+            focar_texto: false,
+            gesto_texto: false,
         };
         app.recarregar();
         // um .ozvideo passado ao abrir (duplo clique no arquivo) abre direto
@@ -151,6 +157,10 @@ impl OzVideo {
         }
         // `--abrir-motion` (e `--so-motion`) abre direto a timeline do primeiro motion e
         // `--exportar` abre a janela de exportar: usados para conferir a tela sem clicar
+        if args.iter().any(|a| a == "--novo-texto") {
+            app.cursor = regua::tick(12.0);
+            app.criar_texto();
+        }
         if args.iter().any(|a| a == "--exportar") {
             app.abrir_exportar();
         }
@@ -555,6 +565,10 @@ impl OzVideo {
                 if aba(&mut b, nome, self.ferramenta == f).clicked() {
                     self.ferramenta = f;
                 }
+            }
+            b.add_space(10.0);
+            if b.button("+ Texto  T").on_hover_text("Cria um texto animado no cursor").clicked() {
+                self.criar_texto();
             }
         } else {
             let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 420.0, cabecalho.top()), Pos2::new(cabecalho.right() - 16.0, cabecalho.bottom()));
@@ -1190,6 +1204,10 @@ impl OzVideo {
         if !ctrl && tecla(egui::Key::C) {
             self.ferramenta = Ferramenta::Navalha;
         }
+        if !ctrl && tecla(egui::Key::T) {
+            self.criar_texto();
+            return;
+        }
         if (tecla(egui::Key::Delete) || tecla(egui::Key::Backspace))
             && let Some(id) = self.selecionado {
                 let r = edicao::apagar(&mut self.sessao, &[id], shift);
@@ -1232,6 +1250,8 @@ impl OzVideo {
         }
         ui.label(egui::RichText::new(format!("NO CURSOR · {}", regua::timecode(self.cursor, self.fps))).font(tema::mono(10.5)).color(ROTULO));
         ui.add_space(10.0);
+        self.painel_texto(ui, i);
+        let Some(m) = &self.motion else { return };
 
         let (projeto, comp, mapa, t) = (m.fonte.projeto(), m.fonte.comp(), m.mapa, self.cursor);
         let estados: Vec<(Prop, propriedades::Estado)> = Prop::TODAS.iter().filter_map(|p| propriedades::ler(projeto, comp, i, *p, &mapa, t).map(|e| (*p, e))).collect();
@@ -1754,4 +1774,98 @@ fn cartao_formato(ui: &mut Ui, f: projeto::Formato, escolhido: bool) -> egui::Re
     p.text(Pos2::new(r.center().x, r.top() + 100.0), Align2::CENTER_CENTER, f.nome(), tema::forte(13.0), TEXTO);
     p.text(Pos2::new(r.center().x, r.top() + 120.0), Align2::CENTER_CENTER, format!("{w}×{h} · {}", f.uso()), egui::FontId::proportional(10.5), TEXTO_FRACO);
     resp
+}
+
+// ---------------------------------------------------------------------------------------------
+// Criar texto
+// ---------------------------------------------------------------------------------------------
+
+impl OzVideo {
+    /// Pasta onde motions novos são criados: a do projeto salvo, ou uma provisória (ao salvar,
+    /// eles são levados para a pasta do projeto).
+    fn pasta_de_motions_novos(&self) -> std::path::PathBuf {
+        match &self.caminho {
+            Some(c) => projeto::pasta_motions(c),
+            None => std::env::temp_dir().join("oz-video").join(format!("motions-{}", std::process::id())),
+        }
+    }
+
+    /// Botão "Texto" (T): cria um motion de texto no cursor e abre ele para editar.
+    fn criar_texto(&mut self) {
+        let Some(seq) = self.sessao.active_sequence() else { return };
+        let (w, h) = (seq.settings.width, seq.settings.height);
+        let fps = (seq.settings.frame_rate.num, seq.settings.frame_rate.den);
+        let (proj, comp) = oz_ponte::criar::motion_texto(w, h, fps, 3.0, "Seu texto");
+        let pasta = self.pasta_de_motions_novos();
+        let resultado = std::fs::create_dir_all(&pasta)
+            .map_err(|e| e.to_string())
+            .and_then(|_| {
+                let arquivo = projeto::livre(&pasta.join("Texto.ozmotion"));
+                std::fs::write(&arquivo, oz_ponte::escrever_arquivo(&proj, comp)).map_err(|e| e.to_string())?;
+                self.sessao.execute("graphics.newFromFile", json!({"path": arquivo.to_string_lossy(), "time": self.cursor.0})).map_err(|e| e.to_string())
+            });
+        match resultado {
+            Ok(r) => {
+                self.recarregar();
+                if let Some(clip) = r["clip"].as_u64().map(ClipId) {
+                    self.selecionar(clip);
+                    // o cursor um pouco depois da entrada, onde o texto já aparece inteiro
+                    self.cursor = Tick(self.cursor.0 + regua::tick(0.5).0);
+                    self.abrir_motion(clip);
+                    self.focar_texto = true;
+                }
+            }
+            Err(e) => self.aviso = Some(format!("Não consegui criar o texto: {e}")),
+        }
+    }
+
+    /// Seção TEXTO do painel, quando a camada escolhida é de texto.
+    fn painel_texto(&mut self, ui: &mut Ui, i: usize) {
+        let Some(m) = &self.motion else { return };
+        let Some(atual) = oz_ponte::criar::ler_texto(m.fonte.projeto(), m.fonte.comp(), i) else { return };
+        rotulo(ui, "TEXTO");
+        ui.add_space(4.0);
+        let mut novo = atual.clone();
+        let caixa = ui.add(egui::TextEdit::multiline(&mut novo.texto).desired_rows(2).desired_width(f32::INFINITY));
+        if self.focar_texto {
+            caixa.request_focus();
+            // já seleciona tudo, para a pessoa sair digitando por cima de "Seu texto"
+            if let Some(mut estado) = egui::TextEdit::load_state(ui.ctx(), caixa.id) {
+                let tudo = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(novo.texto.chars().count()));
+                estado.cursor.set_char_range(Some(tudo));
+                estado.store(ui.ctx(), caixa.id);
+            }
+            self.focar_texto = false;
+        }
+        if caixa.gained_focus() {
+            self.gesto_texto = false;
+        }
+        let mut passo_novo = false;
+        if caixa.changed() {
+            // a digitação inteira (até sair da caixa) é um passo só no Ctrl+Z
+            passo_novo = !self.gesto_texto;
+            self.gesto_texto = true;
+        }
+        ui.add_space(6.0);
+        let mut mudou_estilo = false;
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Tamanho").color(TEXTO_FRACO));
+            let t = ui.add(egui::DragValue::new(&mut novo.tamanho).speed(0.5).range(4.0..=800.0).fixed_decimals(0).suffix(" px"));
+            if t.changed() {
+                mudou_estilo = true;
+                passo_novo |= comeco_de_gesto(&t);
+            }
+            ui.add_space(8.0);
+            ui.label(egui::RichText::new("Cor").color(TEXTO_FRACO));
+            let c = ui.color_edit_button_rgba_unmultiplied(&mut novo.cor);
+            if c.changed() {
+                mudou_estilo = true;
+                passo_novo |= !c.dragged();
+            }
+        });
+        if caixa.changed() || mudou_estilo {
+            self.editar_motion(passo_novo, move |p, c, _| oz_ponte::criar::escrever_texto(p, c, i, &novo));
+        }
+        ui.add_space(14.0);
+    }
 }

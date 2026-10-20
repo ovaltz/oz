@@ -14,6 +14,7 @@
 //! Os dois motores contam o tempo na mesma unidade (254.016.000.000 ticks por
 //! segundo), então a conversão de tempo é direta.
 
+pub mod criar;
 pub mod propriedades;
 pub mod timeline_motion;
 

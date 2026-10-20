@@ -237,3 +237,34 @@ fn mudanca_nao_salva_pergunta_antes_de_sair() {
     assert!(h.state().tela == Tela::Entrada, "foi para o início sem salvar");
     assert!(h.state().pendente.is_none());
 }
+
+fn texto_da_camada(h: &Harness<'_, OzVideo>) -> String {
+    let app = h.state();
+    let m = app.motion.as_ref().expect("motion aberto");
+    oz_ponte::criar::ler_texto(m.fonte.projeto(), m.fonte.comp(), app.camada_sel.unwrap()).unwrap().texto
+}
+
+#[test]
+fn tecla_t_cria_texto_digitar_troca_e_ctrl_z_volta() {
+    let mut h = abrir();
+    let motions_antes = h.state().trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.tipo == Tipo::Motion).count();
+    h.key_press(Key::T);
+    h.run_steps(4);
+    let app = h.state();
+    assert_eq!(app.trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.tipo == Tipo::Motion).count(), motions_antes + 1, "um motion novo na timeline");
+    assert!(app.motion.is_some(), "abre o motion do texto para editar");
+    assert_eq!(app.camada_sel, Some(0));
+    assert_eq!(texto_da_camada(&h), "Seu texto");
+
+    // a caixa já vem focada e com tudo selecionado: digitar substitui
+    h.event(egui::Event::Text("Bem-vindo".into()));
+    h.run_steps(2);
+    h.event(egui::Event::Text(" à live".into()));
+    h.run_steps(2);
+    assert_eq!(texto_da_camada(&h), "Bem-vindo à live");
+    assert_eq!(h.state().motion.as_ref().unwrap().faixas[0].nome, "Bem-vindo à live", "a camada ganha o nome do texto");
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    assert_eq!(texto_da_camada(&h), "Seu texto", "um Ctrl+Z desfaz a digitação inteira");
+}

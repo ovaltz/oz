@@ -3208,6 +3208,7 @@ dependencies = [
 name = "oz-ponte"
 version = "0.1.0"
 dependencies = [
+ "effectcraft-color",
  "effectcraft-engine",
  "effectcraft-keyframe",
  "effectcraft-project",

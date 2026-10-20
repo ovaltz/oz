@@ -39,5 +39,11 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 27. Abra o app de novo. Esperado: o projeto aparece em Recentes e abre igual.
 - [ ] 28. Abra o exemplo, salve numa pasta e veja que ao lado do `.ozvideo` aparece a pasta "<nome> motions" com a tarja.
 
+## Texto
+- [ ] 29. Na timeline, aperte **T** (ou "+ Texto"). Esperado: abre o motion do texto com "Seu texto" selecionado na caixa.
+- [ ] 30. Digite. Esperado: o texto muda no visor enquanto digita.
+- [ ] 31. Mude tamanho e cor. Esperado: muda na hora. Dê play: o texto entra subindo e sai sumindo.
+- [ ] 32. Volte à timeline. Esperado: um clipe roxo "Texto.ozmotion" no cursor; dá para mover, aparar e cortar como os outros.
+
 ## Observações livres
 -
