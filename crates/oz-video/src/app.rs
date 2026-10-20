@@ -255,7 +255,7 @@ impl OzVideo {
                 if video == "exemplo" {
                     let _ = abrir_exemplo(&mut s, &app.config.pasta_cache());
                 } else {
-                    let _ = s.execute("graphics.newFromFile", json!({"path": video, "time": 0}));
+                    let _ = edicao::importar(&mut s, video, Tick::ZERO);
                 }
                 app.trocar_sessao(s, None, "Medição".into());
                 if let Some(p) = &mut app.previa {
@@ -480,7 +480,7 @@ impl OzVideo {
     fn arquivos_soltos(&mut self, ctx: &egui::Context) {
         let soltos: Vec<String> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_string_lossy().to_string()).filter(|p| !p.is_empty()).collect());
         for caminho in soltos {
-            let r = self.sessao.execute("graphics.newFromFile", json!({"path": caminho, "time": self.cursor.0}));
+            let r = edicao::importar(&mut self.sessao, &caminho, self.cursor);
             if let Err(e) = r {
                 self.aviso = Some(format!("Não consegui importar: {e}"));
             }
@@ -2098,7 +2098,7 @@ impl OzVideo {
             .pick_files()
             .unwrap_or_default();
         for a in arquivos {
-            let r = self.sessao.execute("graphics.newFromFile", json!({"path": a.to_string_lossy(), "time": self.cursor.0}));
+            let r = edicao::importar(&mut self.sessao, &a.to_string_lossy(), self.cursor);
             if let Err(e) = r {
                 self.aviso = Some(format!("Não consegui importar {}: {e}", a.display()));
             }

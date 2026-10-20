@@ -295,6 +295,29 @@ mod tests {
     }
 
     #[test]
+    fn importar_video_com_som_traz_imagem_e_audio_ligados() {
+        // um vídeo de verdade com som: um pedaço do exemplo exportado
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        let caminho = caminho_final(&std::env::temp_dir(), &format!("oz-teste-com-som-{}", std::process::id()), TipoArquivo::Mp4);
+        let video = exportar_e_esperar(&mut s, &Pedido { caminho: caminho.to_string_lossy().to_string(), tipo: TipoArquivo::Mp4, sequencia: None, placa_de_video: false, trecho: Some((0.0, 0.3)), escala: 0.125, tamanho: None, ajuste: Ajuste::Encaixar });
+
+        let mut p = crate::projeto::novo("Teste", crate::projeto::Formato::Horizontal, 30.0).unwrap();
+        let r = crate::edicao::importar(&mut p, &video, filmcraft_time::Tick::ZERO).unwrap();
+        assert_eq!(r["clips"].as_array().map(Vec::len), Some(2), "imagem + som: {r}");
+        let q = p.active_sequence().unwrap();
+        assert_eq!(q.video_tracks[0].items.len(), 1, "imagem na V1 do projeto vazio");
+        assert_eq!(q.audio_tracks[0].items.len(), 1, "som na A1");
+        // de novo no mesmo lugar: a imagem vai por cima e o som para a próxima trilha livre
+        crate::edicao::importar(&mut p, &video, filmcraft_time::Tick::ZERO).unwrap();
+        let q = p.active_sequence().unwrap();
+        assert_eq!(q.video_tracks.iter().filter(|t| !t.items.is_empty()).count(), 2);
+        assert_eq!(q.video_tracks[1].items.len(), 1);
+        assert_eq!(q.audio_tracks.iter().filter(|t| !t.items.is_empty()).count(), 2);
+        let _ = std::fs::remove_file(video);
+    }
+
+    #[test]
     fn resolucao_personalizada_sai_no_tamanho_pedido() {
         let mut s = oz_motor::nova_sessao();
         s.execute("file.openDemoProject", json!({})).unwrap();

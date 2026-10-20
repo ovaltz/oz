@@ -84,6 +84,47 @@ pub fn imantar(t: Tick, alvos: &[Tick], tolerancia: Tick) -> (Tick, Option<Tick>
         .map_or((t, None), |(a, _)| (a, Some(a)))
 }
 
+/// Importa um arquivo e põe no cursor, como a pessoa espera: vídeo com som entra com a imagem e o
+/// som ligados (imagem acima do que já está ali, som na primeira trilha de áudio livre); só áudio
+/// vai para uma trilha de áudio; imagem e `.ozmotion` viram camada por cima. Trilhas novas são
+/// criadas quando não há lugar. Devolve `{"clip": <id da imagem ou do som>}`.
+pub fn importar(s: &mut Session, caminho: &str, t: Tick) -> Result<serde_json::Value, String> {
+    use filmcraft_project::ItemId;
+    if caminho.to_ascii_lowercase().ends_with(".ozmotion") {
+        return s.execute("graphics.newFromFile", json!({"path": caminho, "time": t.0})).map_err(|e| e.to_string());
+    }
+    let r = s.execute("file.import", json!({"paths": [caminho]})).map_err(|e| e.to_string())?;
+    let item = r["items"].as_array().and_then(|a| a.first()).and_then(|v| v.as_u64()).map(ItemId).ok_or_else(|| {
+        r["errors"].as_array().and_then(|e| e.first()).and_then(|v| v.as_str()).unwrap_or("o arquivo não pôde ser lido").to_string()
+    })?;
+    let (imagem, som) = s.project.source_streams(item);
+    if imagem && !som {
+        // imagem parada ou vídeo mudo: camada por cima, no tamanho da própria imagem
+        let _ = s.execute("project.delete", json!({"items": [item.0]}));
+        return s.execute("graphics.newFromFile", json!({"path": caminho, "time": t.0})).map_err(|e| e.to_string());
+    }
+    let dur = s.project.item(item).map(|i| i.duration()).unwrap_or(Tick::ZERO);
+    let (fim, q) = (Tick(t.0.saturating_add(dur.0)), s.active_sequence().ok_or("sem sequência")?);
+    let ocupada = |tr: &filmcraft_project::Track| tr.items.iter().any(|i| i.start < fim && i.start + i.duration > t);
+    // imagem: a primeira trilha acima de tudo que já aparece nesse trecho
+    let trilha_v = match q.video_tracks.iter().rposition(ocupada) {
+        Some(k) => q.video_tracks.get(k + 1),
+        None => q.video_tracks.first(),
+    }
+    .map(|tr| json!(tr.id.0))
+    .unwrap_or(json!("new"));
+    let trilha_a = q.audio_tracks.iter().find(|tr| !ocupada(tr)).map(|tr| json!(tr.id.0)).unwrap_or(json!("new"));
+    let mut p = json!({"item": item.0, "time": t.0, "audioTrack": trilha_a});
+    if imagem {
+        p["track"] = trilha_v;
+    } else {
+        p["video"] = json!(false);
+    }
+    let r = s.execute("timeline.place", p).map_err(|e| e.to_string())?;
+    let clip = r["clips"].as_array().and_then(|c| c.first()).cloned().unwrap_or(serde_json::Value::Null);
+    Ok(json!({"clip": clip, "clips": r["clips"]}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
