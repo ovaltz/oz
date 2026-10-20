@@ -23,6 +23,7 @@ use crate::edicao;
 use crate::exportar;
 use crate::projeto;
 use crate::propriedades_clipe;
+use crate::transcricao;
 use crate::modelo::{self, Clipe, Tipo, Trilha};
 use crate::regua::{self, Regua};
 use crate::tema::{self, *};
@@ -101,6 +102,10 @@ pub struct OzVideo {
     focar_texto: bool,
     /// Digitando na caixa de texto (para o Ctrl+Z desfazer a digitação inteira de uma vez).
     gesto_texto: bool,
+    legendas: Option<JanelaLegendas>,
+    escolha_legendas: EscolhaLegendas,
+    /// Nos testes, um transcritor que não precisa de modelo baixado.
+    transcritor_teste: Option<std::sync::Arc<dyn filmcraft_speech::Transcriber>>,
 }
 
 impl OzVideo {
@@ -109,7 +114,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo"));
         let mut sessao = oz_motor::nova_sessao();
         let aviso = if exemplo { abrir_exemplo(&mut sessao).err() } else { None };
         let mut app = Self {
@@ -150,6 +155,9 @@ impl OzVideo {
             titulo_atual: String::new(),
             focar_texto: false,
             gesto_texto: false,
+            legendas: None,
+            escolha_legendas: EscolhaLegendas::default(),
+            transcritor_teste: None,
         };
         app.recarregar();
         // um .ozvideo passado ao abrir (duplo clique no arquivo) abre direto
@@ -158,6 +166,25 @@ impl OzVideo {
         }
         // `--abrir-motion` (e `--so-motion`) abre direto a timeline do primeiro motion e
         // `--exportar` abre a janela de exportar: usados para conferir a tela sem clicar
+        if args.iter().any(|a| a == "--legendas") {
+            app.abrir_legendas();
+        }
+        // legendas com falas fixas (sem modelo): para conferir o visual
+        if args.iter().any(|a| a == "--legendas-demo") {
+            let falas = [("Fala", 6.0, 6.3), ("galera,", 6.35, 6.8), ("bem-vindos", 6.9, 7.5), ("à", 7.55, 7.65), ("live", 7.7, 8.1), ("de", 8.15, 8.25), ("hoje!", 8.3, 8.8)];
+            let s = |x: f64| filmcraft_time::Tick((x * filmcraft_time::TICKS_PER_SECOND as f64) as i64);
+            let palavras: Vec<oz_ponte::legendas::Palavra> = falas.iter().map(|(t, a, b)| oz_ponte::legendas::Palavra { texto: (*t).into(), inicio: s(*a), fim: s(*b) }).collect();
+            if let Some(seq) = app.sessao.active_sequence() {
+                let (w, h, fps) = (seq.settings.width, seq.settings.height, (seq.settings.frame_rate.num, seq.settings.frame_rate.den));
+                if let Some((proj, comp, comeco)) = oz_ponte::legendas::motion_legendas(w, h, fps, &palavras, &Default::default()) {
+                    let arq = std::env::temp_dir().join("oz-video").join("Legendas-demo.ozmotion");
+                    let _ = std::fs::write(&arq, oz_ponte::escrever_arquivo(&proj, comp));
+                    let _ = app.sessao.execute("graphics.newFromFile", json!({"path": arq.to_string_lossy(), "time": comeco.0}));
+                    app.recarregar();
+                    app.cursor = s(7.8);
+                }
+            }
+        }
         if args.iter().any(|a| a == "--selecionar-clipe") {
             let no_cursor = app.trilhas.iter().find(|t| t.sigla == "V1").and_then(|t| t.clipes.iter().find(|c| c.inicio <= app.cursor && app.cursor < c.fim)).map(|c| c.id);
             if let Some(id) = no_cursor {
@@ -361,7 +388,7 @@ impl eframe::App for OzVideo {
             return;
         }
         self.arquivos_soltos(&ctx);
-        if self.exportacao.is_none() && self.pendente.is_none() {
+        if self.exportacao.is_none() && self.pendente.is_none() && self.legendas.is_none() {
             self.teclado(&ctx);
             self.atalhos_de_edicao(&ctx);
         }
@@ -388,6 +415,7 @@ impl eframe::App for OzVideo {
         egui::Panel::right("propriedades").exact_size(304.0).frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin::same(16))).show(ui, |ui| self.painel_direito(ui));
         egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO_VISOR)).show(ui, |ui| self.area_visor(ui));
         self.janela_exportar(&ctx);
+        self.janela_legendas(&ctx);
         self.janela_salvar_antes(&ctx);
     }
 }
@@ -569,7 +597,7 @@ impl OzVideo {
         };
         ui.painter().text(cabecalho.left_center() + vec2(16.0, 0.0), Align2::LEFT_CENTER, titulo, tema::mono(10.5), ROTULO);
         if self.motion.is_none() {
-            let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 420.0, cabecalho.top()), Pos2::new(cabecalho.right() - 16.0, cabecalho.bottom()));
+            let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 700.0, cabecalho.top()), Pos2::new(cabecalho.right() - 16.0, cabecalho.bottom()));
             let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra).layout(egui::Layout::right_to_left(egui::Align::Center)));
             b.label(egui::RichText::new("CTRL+K CORTA NO CURSOR · DEL APAGA · CTRL+Z").font(tema::mono(10.0)).color(ROTULO));
             for (f, nome) in [(Ferramenta::Navalha, "Navalha  C"), (Ferramenta::Selecao, "Seleção  V")] {
@@ -580,6 +608,9 @@ impl OzVideo {
             b.add_space(10.0);
             if b.button("+ Texto  T").on_hover_text("Cria um texto animado no cursor").clicked() {
                 self.criar_texto();
+            }
+            if b.button("Legendas").on_hover_text("Legenda automática, palavra por palavra").clicked() {
+                self.abrir_legendas();
             }
         } else {
             let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 420.0, cabecalho.top()), Pos2::new(cabecalho.right() - 16.0, cabecalho.bottom()));
@@ -1930,5 +1961,240 @@ impl OzVideo {
             // o visor redesenha pela revisão da sessão; a timeline não muda
             self.visor_chave = None;
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Legendas automáticas
+// ---------------------------------------------------------------------------------------------
+
+/// Escolhas da janela de legendas.
+struct EscolhaLegendas {
+    modelo: &'static str,
+    /// `None` = detectar.
+    idioma: Option<&'static str>,
+    estilo: oz_ponte::legendas::Estilo,
+}
+
+impl Default for EscolhaLegendas {
+    fn default() -> Self {
+        Self { modelo: "whisper-base", idioma: Some("pt"), estilo: Default::default() }
+    }
+}
+
+enum JanelaLegendas {
+    Escolhendo,
+    Baixando(transcricao::Trabalho<()>),
+    Transcrevendo(transcricao::Trabalho<Vec<(filmcraft_project::ItemId, filmcraft_project::transcript::Transcript)>>),
+    Erro(String),
+}
+
+impl OzVideo {
+    fn abrir_legendas(&mut self) {
+        if self.legendas.is_none() {
+            self.legendas = Some(JanelaLegendas::Escolhendo);
+        }
+    }
+
+    /// A sequência já tem transcrição (dá para gerar legendas sem transcrever de novo).
+    fn tem_transcricao(&mut self) -> bool {
+        !transcricao::palavras(&mut self.sessao).is_empty()
+    }
+
+    fn comecar_transcricao(&mut self) -> JanelaLegendas {
+        let t = match &self.transcritor_teste {
+            Some(t) => Ok(t.clone()),
+            None => transcricao::carregar(self.escolha_legendas.modelo),
+        };
+        match t.and_then(|t| transcricao::transcrever(&self.sessao, t, self.escolha_legendas.idioma.map(str::to_string))) {
+            Ok(tr) => JanelaLegendas::Transcrevendo(tr),
+            Err(e) => JanelaLegendas::Erro(e),
+        }
+    }
+
+    /// Com as palavras prontas no projeto, cria o motion de legendas e põe na timeline.
+    fn criar_legendas(&mut self) -> Result<usize, String> {
+        let palavras = transcricao::palavras(&mut self.sessao);
+        let seq = self.sessao.active_sequence().ok_or("sem sequência")?;
+        let (w, h) = (seq.settings.width, seq.settings.height);
+        let fps = (seq.settings.frame_rate.num, seq.settings.frame_rate.den);
+        let estilo = self.escolha_legendas.estilo.clone();
+        let (proj, comp, comeco) = oz_ponte::legendas::motion_legendas(w, h, fps, &palavras, &estilo).ok_or("Nenhuma fala encontrada no áudio.")?;
+        let blocos = proj.comp(comp).map_or(0, |c| c.layers.len());
+        let pasta = self.pasta_de_motions_novos();
+        std::fs::create_dir_all(&pasta).map_err(|e| e.to_string())?;
+        let arquivo = projeto::livre(&pasta.join("Legendas.ozmotion"));
+        std::fs::write(&arquivo, oz_ponte::escrever_arquivo(&proj, comp)).map_err(|e| e.to_string())?;
+        let r = self.sessao.execute("graphics.newFromFile", json!({"path": arquivo.to_string_lossy(), "time": comeco.0})).map_err(|e| e.to_string())?;
+        self.recarregar();
+        if let Some(c) = r["clip"].as_u64().map(ClipId) {
+            self.selecionar(c);
+        }
+        Ok(blocos)
+    }
+
+    fn janela_legendas(&mut self, ctx: &egui::Context) {
+        let Some(estado) = self.legendas.take() else { return };
+        let mut fechar = false;
+        let mut proximo: Option<JanelaLegendas> = None;
+        let quadro = egui::Frame::new().fill(SUPERFICIE).stroke(Stroke::new(1.0, BORDA)).corner_radius(14).inner_margin(egui::Margin::same(22));
+        egui::Modal::new(egui::Id::new("legendas")).frame(quadro).backdrop_color(Color32::from_black_alpha(170)).show(ctx, |ui| {
+            ui.set_width(540.0);
+            // o trilho dos sliders precisa contrastar com o fundo da janela
+            let v = ui.visuals_mut();
+            v.widgets.inactive.bg_fill = BORDA_FORTE;
+            v.slider_trailing_fill = true;
+            v.selection.bg_fill = TEXTO_FRACO;
+            ui.spacing_mut().slider_width = 220.0;
+            ui.label(egui::RichText::new("Legendas automáticas").font(tema::forte(17.0)));
+            ui.label(egui::RichText::new("Transcreve a fala no seu PC (nada vai para a internet) e cria legendas palavra por palavra, editáveis no motion.").small().color(TEXTO_FRACO));
+            ui.add_space(14.0);
+            match estado {
+                JanelaLegendas::Escolhendo => {
+                    let modelos = transcricao::modelos();
+                    rotulo(ui, "PRECISÃO");
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        for m in &modelos {
+                            let texto = format!("{}\n{}", m.nome, if m.baixado { "pronto".to_string() } else { format!("baixar {} MB", m.megabytes) });
+                            if aba(ui, &texto, self.escolha_legendas.modelo == m.id).on_hover_text(m.descricao).clicked() {
+                                self.escolha_legendas.modelo = m.id;
+                            }
+                        }
+                    });
+                    ui.add_space(10.0);
+                    rotulo(ui, "IDIOMA DA FALA");
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        for (id, nome) in [(Some("pt"), "Português"), (Some("en"), "Inglês"), (Some("es"), "Espanhol"), (None, "Detectar")] {
+                            if aba(ui, nome, self.escolha_legendas.idioma == id).clicked() {
+                                self.escolha_legendas.idioma = id;
+                            }
+                        }
+                    });
+                    ui.add_space(12.0);
+                    rotulo(ui, "ESTILO");
+                    ui.add_space(4.0);
+                    let e = &mut self.escolha_legendas.estilo;
+                    egui::Grid::new("estilo-legendas").num_columns(2).spacing(vec2(14.0, 8.0)).show(ui, |ui| {
+                        ui.label(egui::RichText::new("Palavras por vez").color(TEXTO_FRACO));
+                        ui.add(egui::Slider::new(&mut e.palavras_por_bloco, 1..=6));
+                        ui.end_row();
+                        ui.label(egui::RichText::new("Cores").color(TEXTO_FRACO));
+                        ui.horizontal(|ui| {
+                            ui.color_edit_button_rgba_unmultiplied(&mut e.cor);
+                            ui.label(egui::RichText::new("texto").small().color(TEXTO_FRACO));
+                            ui.add_space(8.0);
+                            ui.color_edit_button_rgba_unmultiplied(&mut e.cor_destaque);
+                            ui.label(egui::RichText::new("palavra falada").small().color(TEXTO_FRACO));
+                        });
+                        ui.end_row();
+                        ui.label(egui::RichText::new("Tamanho").color(TEXTO_FRACO));
+                        let mut pct = e.tamanho * 100.0;
+                        if ui.add(egui::Slider::new(&mut pct, 3.0..=15.0).suffix("%")).changed() {
+                            e.tamanho = pct / 100.0;
+                        }
+                        ui.end_row();
+                        ui.label(egui::RichText::new("Altura").color(TEXTO_FRACO));
+                        let mut alt = e.altura * 100.0;
+                        if ui.add(egui::Slider::new(&mut alt, 10.0..=95.0).suffix("% (do topo)")).changed() {
+                            e.altura = alt / 100.0;
+                        }
+                        ui.end_row();
+                        ui.label("");
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut e.maiusculas, "MAIÚSCULAS");
+                            ui.checkbox(&mut e.contorno, "Contorno");
+                        });
+                        ui.end_row();
+                    });
+                    ui.add_space(16.0);
+                    let modelo = modelos.iter().find(|m| m.id == self.escolha_legendas.modelo).cloned();
+                    let pronto = self.transcritor_teste.is_some() || modelo.as_ref().is_some_and(|m| m.baixado);
+                    let ja_tem = self.tem_transcricao();
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancelar").clicked() {
+                            fechar = true;
+                        }
+                        if ja_tem && ui.button("Usar a transcrição que já existe").clicked() {
+                            proximo = Some(match self.criar_legendas() {
+                                Ok(n) => {
+                                    self.aviso = Some(format!("Legendas criadas: {n} blocos."));
+                                    fechar = true;
+                                    JanelaLegendas::Escolhendo
+                                }
+                                Err(e) => JanelaLegendas::Erro(e),
+                            });
+                        }
+                        let rotulo_botao = if pronto { "Gerar legendas".to_string() } else { format!("Baixar modelo ({} MB) e gerar", modelo.as_ref().map_or(0, |m| m.megabytes)) };
+                        if ui.add(egui::Button::new(egui::RichText::new(rotulo_botao).color(FUNDO)).fill(DESTAQUE)).clicked() {
+                            proximo = Some(if pronto { self.comecar_transcricao() } else { JanelaLegendas::Baixando(transcricao::baixar(self.escolha_legendas.modelo)) });
+                        }
+                    });
+                    if !pronto {
+                        ui.add_space(6.0);
+                        ui.label(egui::RichText::new("O modelo é baixado uma vez só, do repositório oficial da OpenAI (Hugging Face), e fica no seu PC.").small().color(TEXTO_FRACO));
+                    }
+                    if proximo.is_none() && !fechar {
+                        proximo = Some(JanelaLegendas::Escolhendo);
+                    }
+                }
+                JanelaLegendas::Baixando(t) => {
+                    ui.label("Baixando o modelo…");
+                    ui.add(egui::ProgressBar::new(t.fracao()).show_percentage());
+                    ui.add_space(10.0);
+                    if ui.button("Cancelar").clicked() {
+                        t.cancelar.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    ctx.request_repaint_after(std::time::Duration::from_millis(150));
+                    proximo = Some(match t.resultado.try_recv() {
+                        Ok(Ok(())) => self.comecar_transcricao(),
+                        Ok(Err(e)) => JanelaLegendas::Erro(format!("O download não terminou: {e}")),
+                        Err(_) => JanelaLegendas::Baixando(t),
+                    });
+                }
+                JanelaLegendas::Transcrevendo(t) => {
+                    ui.label("Ouvindo o áudio e escrevendo as falas…");
+                    ui.add(egui::ProgressBar::new(t.fracao()).show_percentage());
+                    ui.add_space(10.0);
+                    if ui.button("Cancelar").clicked() {
+                        t.cancelar.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    ctx.request_repaint_after(std::time::Duration::from_millis(150));
+                    proximo = Some(match t.resultado.try_recv() {
+                        Ok(Ok(feitos)) => match transcricao::aplicar(&mut self.sessao, &feitos).and_then(|_| self.criar_legendas()) {
+                            Ok(n) => {
+                                self.aviso = Some(format!("Legendas criadas: {n} blocos."));
+                                fechar = true;
+                                JanelaLegendas::Escolhendo
+                            }
+                            Err(e) => JanelaLegendas::Erro(e),
+                        },
+                        Ok(Err(e)) => JanelaLegendas::Erro(format!("A transcrição não terminou: {e}")),
+                        Err(_) => JanelaLegendas::Transcrevendo(t),
+                    });
+                }
+                JanelaLegendas::Erro(e) => {
+                    ui.label(egui::RichText::new(&e).color(Color32::from_rgb(0xE5, 0x8A, 0x6A)));
+                    ui.add_space(12.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Voltar").clicked() {
+                            proximo = Some(JanelaLegendas::Escolhendo);
+                        }
+                        if ui.button("Fechar").clicked() {
+                            fechar = true;
+                        }
+                    });
+                    if proximo.is_none() && !fechar {
+                        proximo = Some(JanelaLegendas::Erro(e));
+                    }
+                }
+            }
+        });
+        let ocupado = matches!(proximo, Some(JanelaLegendas::Baixando(_) | JanelaLegendas::Transcrevendo(_)));
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !ocupado {
+            fechar = true;
+        }
+        self.legendas = if fechar { None } else { proximo };
     }
 }

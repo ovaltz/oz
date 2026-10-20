@@ -3,6 +3,15 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Legendas automáticas (primeira versão)
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Transcrição com o Whisper do FilmCraft** (Rust puro, candle, no processador), modelos multilíngues tiny/base/small, padrão "Equilibrado" (base, 291 MB). · Roda offline no PC, sem serviço pago; o próprio FilmCraft já testa essa peça.
+- **Modelo baixado só quando a pessoa clica** num botão que mostra o tamanho; fica em `%APPDATA%/oz-video/modelos`; o download confere o SHA-256 de cada arquivo (feito pelo FilmCraft).
+- **Transcrição numa thread nossa** (as mesmas peças que o comando do FilmCraft usa), com progresso e cancelar; o resultado entra no projeto por `transcript.set` (desfazer) e as palavras no tempo da timeline vêm de `transcript.inspect` (já respeita cortes). · O comando pronto do FilmCraft travaria a tela durante minutos.
+- **Legenda = um motion** ("Legendas"): blocos de até N palavras (quebra também em pausas acima de 0,45 s e em fim de frase); uma camada de texto por bloco; a palavra falada troca de cor por keyframes "hold" no texto com trechos de estilo. · Fica editável no nível motion, como o plano pede; nada travado.
+- **Estilo padrão:** branco, palavra falada amarela (#F5D90A), MAIÚSCULAS, contorno preto, 7,5% do lado menor, a 72% da altura, 3 palavras por vez. · Padrão de legenda de corte (Shorts/Reels); o dono ajusta.
+
 ## 2026-10-20 — Transformação dos clipes comuns
 
 ### Técnico (a IA decidiu; impacto registrado)

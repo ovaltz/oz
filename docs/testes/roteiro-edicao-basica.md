@@ -50,5 +50,12 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 34. Arraste a Escala para 50%. Esperado: o vídeo encolhe no visor; um Ctrl+Z volta.
 - [ ] 35. ANIMAR na Opacidade, mude o valor em dois pontos diferentes. Esperado: o vídeo aparece aos poucos ao dar play; o resultado sai igual na exportação.
 
+## Legendas automáticas
+- [ ] 36. Abra um projeto com um vídeo seu com fala. Clique em **Legendas**. Esperado: janela com Precisão, Idioma e Estilo.
+- [ ] 37. Deixe "Equilibrado", Português, e clique em **Baixar modelo (291 MB) e gerar**. Esperado: barra do download, depois "Ouvindo o áudio…" com barra; no fim um clipe "Legendas" na timeline.
+- [ ] 38. Dê play. Esperado: as falas aparecem em blocos de 3 palavras, a palavra falada em amarelo, no tempo da fala.
+- [ ] 39. Dois cliques no clipe Legendas. Esperado: cada bloco é uma camada; dá para mudar posição, escala, cor e o texto de cada uma.
+- [ ] 40. Anote quanto tempo levou a transcrição e o tamanho do vídeo: ____
+
 ## Observações livres
 -

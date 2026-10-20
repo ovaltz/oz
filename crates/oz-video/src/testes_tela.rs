@@ -293,3 +293,28 @@ fn painel_do_clipe_anima_a_opacidade() {
     h.run_steps(2);
     assert!(!propriedades_clipe::ler(&h.state().sessao, c.id, Prop::Opacidade, t).unwrap().animada, "Ctrl+Z desliga");
 }
+
+#[test]
+fn legendas_automaticas_criam_um_motion_na_timeline() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    h.state_mut().transcritor_teste = Some(crate::transcricao::tests::transcritor_fixo(&[("Bem", 1.0, 1.3), ("vindos", 1.35, 1.8), ("à", 1.85, 1.95), ("live", 2.0, 2.4)]));
+    let antes = h.state().trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.tipo == Tipo::Motion).count();
+    h.get_by_label("Legendas").click();
+    h.run_steps(2);
+    assert!(h.state().legendas.is_some(), "abre a janela");
+    h.get_by_label("Gerar legendas").click();
+    let inicio = std::time::Instant::now();
+    while h.state().legendas.is_some() {
+        assert!(inicio.elapsed().as_secs() < 60, "a transcrição de teste travou");
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let primeira = crate::transcricao::palavras(&mut h.state_mut().sessao)[0].inicio;
+    let app = h.state();
+    let motions: Vec<&Clipe> = app.trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.tipo == Tipo::Motion).collect();
+    assert_eq!(motions.len(), antes + 1, "um motion de legendas novo");
+    assert!(app.aviso.as_deref().unwrap_or("").contains("blocos"), "{:?}", app.aviso);
+    let leg = motions.iter().find(|c| c.nome.starts_with("Legendas")).expect("clipe Legendas");
+    assert!((leg.inicio.0 - primeira.0).abs() < regua::tick(0.05).0, "começa na primeira palavra da timeline");
+}

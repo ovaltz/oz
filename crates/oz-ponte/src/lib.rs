@@ -15,6 +15,7 @@
 //! segundo), então a conversão de tempo é direta.
 
 pub mod criar;
+pub mod legendas;
 pub mod propriedades;
 pub mod timeline_motion;
 

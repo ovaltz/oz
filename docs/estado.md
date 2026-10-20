@@ -38,7 +38,8 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - **Projeto:** tela de entrada (novo projeto Horizontal 16:9 / Vertical 9:16 / Quadrado 1:1, 30 ou 60 FPS; abrir; recentes; exemplo). Arquivo `.ozvideo`; ao salvar, os motions vão para a pasta "<nome> motions" ao lado. Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+I (importar), Ctrl+N (início). Título da janela com "•" quando há mudanças; pergunta "Salvar as mudanças?" antes de sair, abrir outro ou fechar a janela.
 - **Texto do zero:** botão "+ Texto" (tecla T) cria no cursor um motion de texto centralizado, com entrada (aparece e sobe) e saída (some), tamanho proporcional ao formato, e já abre para editar com a caixa focada e tudo selecionado. Seção TEXTO no painel: conteúdo, tamanho e cor. A camada ganha o nome do texto.
 - **Transformação de clipes comuns** (vídeo, imagem, motion inteiro): Posição, Escala, Rotação e Opacidade no painel, com ANIMAR, keyframe e arraste como um passo só no Ctrl+Z (pelos efeitos fixos "Motion" e "Opacity" do FilmCraft).
-- 56 testes automáticos passando (`cargo test --workspace`), 12 deles simulando mouse e teclado na tela (egui_kittest).
+- **Legendas automáticas (Fase 2, primeira versão):** botão "Legendas" na timeline. Escolhe precisão (Rápido 152 MB / Equilibrado 291 MB / Preciso 967 MB), idioma (Português, Inglês, Espanhol, detectar) e estilo rápido (palavras por vez, cor do texto, cor da palavra falada, tamanho, altura, MAIÚSCULAS, contorno). Baixa o modelo uma vez (só ao clicar, mostrando o tamanho), transcreve no PC numa thread com progresso e cancelar, e cria um motion "Legendas" na timeline: um bloco de palavras por camada, a palavra falada muda de cor no tempo exato. Tudo editável no motion.
+- 65 testes automáticos passando (`cargo test --workspace`), 13 deles simulando mouse e teclado na tela (egui_kittest).
 - Bugs: BUG-0001 (motion offline ao reabrir) encontrado por teste e corrigido.
 - Roteiro de teste manual: `docs/testes/roteiro-edicao-basica.md`.
 
@@ -49,6 +50,7 @@ Nada pela metade.
 ## Limitações conhecidas (ainda não é editor)
 
 - Mudanças feitas dentro do motion são gravadas na hora no `.ozmotion` (não entram no "•" de não salvo).
+- Legendas: a transcrição de verdade (Whisper) ainda não rodou neste PC: falta baixar um modelo. Mudar o estilo depois de criada exige gerar de novo.
 - Sem alças no visor ainda (mover/redimensionar arrastando direto na imagem, o "feeling do Illustrator").
 - Exportação só em MP4/H.264, no tamanho da sequência (sem escolher formato vertical ou outra resolução).
 - Texto usa a fonte padrão do EffectCraft (Inter Bold); ainda não dá para escolher fonte nem adicionar contorno/sombra pelo painel.
@@ -60,8 +62,9 @@ Nada pela metade.
 
 1. Com o dono na frente do PC: abrir o OZ Vídeo (`target/release/oz-video.exe`), testar dois cliques no motion, zoom e play, e dar opinião sobre a timeline de motion.
 2. Dono segue `docs/testes/roteiro-edicao-basica.md` (21 passos).
-3. Fase 2: legenda automática (Whisper do FilmCraft, palavra por palavra) e primeiros presets de legenda.
-4. Alças no visor (selecionar e arrastar direto na imagem).
+3. **Dono autorizar o download do modelo de transcrição** para o teste de ponta a ponta com um vídeo real com fala (só os testes com falas fixas rodaram até agora).
+4. Mais presets de legenda (o "nível rápido" depois de criada, sem gerar de novo) e animação de entrada por palavra.
+5. Alças no visor (selecionar e arrastar direto na imagem).
 
 ## Dúvidas abertas para o dono
 

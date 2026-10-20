@@ -9,6 +9,7 @@ mod propriedades_clipe;
 mod modelo;
 mod regua;
 mod tema;
+mod transcricao;
 mod visor;
 
 fn main() -> eframe::Result {
