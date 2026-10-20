@@ -220,6 +220,10 @@ pub fn ler_texto(p: &EcProject, comp: EcItemId, i: usize) -> Option<Texto> {
 pub fn escrever_texto(p: &mut EcProject, comp: EcItemId, i: usize, novo: &Texto) -> bool {
     let Some(l) = p.comp_mut(comp).and_then(|c| c.layers.get_mut(i)) else { return false };
     let Some(pr) = l.props.prop_mut(CAMINHO_TEXTO) else { return false };
+    let texto_antes = match pr.keys.first().map_or(&pr.value, |k| &k.value) {
+        Value::Text(d) => d.text.clone(),
+        _ => String::new(),
+    };
     let aplicar = |v: &mut Value| {
         if let Value::Text(doc) = v {
             let fator = novo.tamanho.max(1.0) / doc.size.max(1.0);
@@ -252,7 +256,19 @@ pub fn escrever_texto(p: &mut EcProject, comp: EcItemId, i: usize, novo: &Texto)
     for k in &mut pr.keys {
         aplicar(&mut k.value);
     }
-    l.name = nome_da_camada(&novo.texto);
+    // o nome acompanha o texto, a não ser que a pessoa tenha dado um nome próprio
+    if l.name == nome_da_camada(&texto_antes) || l.name.is_empty() || l.name == "Texto" {
+        l.name = nome_da_camada(&novo.texto);
+    }
+    true
+}
+
+/// Dá um nome à camada `i` (vazio volta ao nome automático, para texto).
+pub fn renomear_camada(p: &mut EcProject, comp: EcItemId, i: usize, nome: &str) -> bool {
+    let automatico = ler_texto(p, comp, i).map(|t| nome_da_camada(&t.texto));
+    let Some(l) = p.comp_mut(comp).and_then(|c| c.layers.get_mut(i)) else { return false };
+    let nome = nome.trim();
+    l.name = if nome.is_empty() { automatico.unwrap_or_else(|| l.name.clone()) } else { nome.chars().take(80).collect() };
     true
 }
 
@@ -501,5 +517,20 @@ mod tests {
         let meia = px.chunks(4).filter(|c| c[3] > 0.05 && c[3] < 0.7 && c[0] < 0.05).count();
         assert!(claro > 50, "contorno branco: {claro}");
         assert!(meia > 50, "sombra: {meia}");
+    }
+
+    #[test]
+    fn nome_proprio_da_camada_nao_muda_quando_o_texto_muda() {
+        let (mut p, comp) = motion_texto(1920, 1080, (30, 1), 3.0, "Oi");
+        let mut t = ler_texto(&p, comp, 0).unwrap();
+        t.texto = "Olá".into();
+        escrever_texto(&mut p, comp, 0, &t);
+        assert_eq!(p.comp(comp).unwrap().layers[0].name, "Olá", "sem nome próprio, acompanha o texto");
+        assert!(renomear_camada(&mut p, comp, 0, "  Título principal "));
+        t.texto = "Outro texto".into();
+        escrever_texto(&mut p, comp, 0, &t);
+        assert_eq!(p.comp(comp).unwrap().layers[0].name, "Título principal");
+        assert!(renomear_camada(&mut p, comp, 0, ""));
+        assert_eq!(p.comp(comp).unwrap().layers[0].name, "Outro texto", "vazio volta ao automático");
     }
 }

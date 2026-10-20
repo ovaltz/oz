@@ -25,6 +25,7 @@ use crate::edicao;
 use crate::exportar;
 use crate::formatos;
 use crate::configuracoes;
+use crate::ondas;
 use crate::packs;
 use crate::previa_gpu;
 use crate::quadros;
@@ -91,6 +92,8 @@ pub struct OzVideo {
     miniaturas: HashMap<i64, TextureHandle>,
     /// Onda do som da sequência (calculada numa thread; `None` enquanto calcula).
     onda: Option<Vec<f32>>,
+    /// Onda de cada arquivo de áudio (para os clipes de áudio da timeline).
+    ondas: ondas::Ondas,
     onda_chegando: Option<std::sync::mpsc::Receiver<Vec<f32>>>,
     aviso: Option<String>,
     hardware: String,
@@ -123,6 +126,8 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// F2 ou dois cliques na lista: o nome no painel de propriedades vira caixa de edição.
+    renomear_agora: bool,
     /// Aba do painel da esquerda na timeline.
     aba_esquerda: AbaEsquerda,
     /// Pasta dos packs e os packs lidos dela.
@@ -206,6 +211,7 @@ impl OzVideo {
             visor_chave: None,
             miniaturas: HashMap::new(),
             onda: None,
+            ondas: ondas::Ondas::default(),
             onda_chegando: None,
             aviso,
             hardware,
@@ -230,6 +236,7 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            renomear_agora: false,
             aba_esquerda: AbaEsquerda::Camadas,
             raiz_packs: if cfg!(test) { std::env::temp_dir().join(format!("oz-video-packs-tela-{}", std::process::id())) } else { packs::pasta_packs() },
             packs: Vec::new(),
@@ -572,6 +579,14 @@ impl OzVideo {
     }
 
     fn teclado(&mut self, ctx: &egui::Context) {
+        // digitando numa caixa (nome, texto): as teclas são da caixa
+        if ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        // F2: renomeia o que está escolhido (clipe ou camada do motion)
+        if ctx.input(|i| i.key_pressed(egui::Key::F2)) && (self.selecionado.is_some() || self.camada_sel.is_some()) {
+            self.renomear_agora = true;
+        }
         let (espaco, esc, esq, dir) = ctx.input(|i| {
             (i.key_pressed(egui::Key::Space), i.key_pressed(egui::Key::Escape), i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight))
         });
@@ -795,13 +810,19 @@ impl OzVideo {
             rotulo(ui, &format!("ELEMENTOS DO MOTION · {}", m.faixas.len()));
             ui.add_space(6.0);
             let mut escolhida = None;
+            let mut renomear = false;
             for (i, f) in m.faixas.iter().enumerate() {
-                if linha_lista(ui, COR_MOTION, &f.nome, &format!("{} KEYS", f.keyframes.len()), self.camada_sel == Some(i)).clicked() {
+                let r = linha_lista(ui, COR_MOTION, &f.nome, &format!("{} KEYS", f.keyframes.len()), self.camada_sel == Some(i)).on_hover_text("Dois cliques para renomear");
+                if r.clicked() || r.double_clicked() {
                     escolhida = Some(i);
                 }
+                renomear |= r.double_clicked();
             }
             if escolhida.is_some() {
                 self.camada_sel = escolhida;
+            }
+            if renomear {
+                self.renomear_agora = true;
             }
             ui.add_space(12.0);
             ui.label(egui::RichText::new("O tempo da régua é o do vídeo inteiro: o motion começa onde o clipe está.").small().color(TEXTO_FRACO));
@@ -828,8 +849,12 @@ impl OzVideo {
             ui.label(egui::RichText::new("Nada neste ponto.").color(TEXTO_FRACO));
         }
         for c in no_cursor {
-            if linha_lista(ui, cor_tipo(c.tipo), &c.nome, c.tipo.rotulo(), self.selecionado == Some(c.id)).clicked() {
+            let r = linha_lista(ui, cor_tipo(c.tipo), &c.nome, c.tipo.rotulo(), self.selecionado == Some(c.id)).on_hover_text("Dois cliques para renomear");
+            if r.clicked() || r.double_clicked() {
                 self.selecionado = Some(c.id);
+            }
+            if r.double_clicked() {
+                self.renomear_agora = true;
             }
         }
         ui.add_space(16.0);
@@ -853,7 +878,13 @@ impl OzVideo {
             ui.label(egui::RichText::new("Selecione um clipe.").color(TEXTO_FRACO));
             return;
         };
-        ui.label(egui::RichText::new(&c.nome).font(tema::forte(14.0)));
+        let comecar = std::mem::take(&mut self.renomear_agora);
+        if let Some(novo) = nome_editavel(ui, egui::Id::new(("nome-clipe", c.id.0)), &c.nome, comecar).filter(|n| !n.is_empty()) {
+            match self.sessao.execute("clip.rename", json!({"clip": c.id.0, "name": novo})) {
+                Ok(_) => self.recarregar(),
+                Err(e) => self.aviso = Some(e.to_string()),
+            }
+        }
         ui.add_space(10.0);
         egui::Grid::new("props").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
             campo(ui, "Tipo", c.tipo.rotulo());
@@ -1084,7 +1115,14 @@ impl OzVideo {
                             p.rect_stroke(r0, 5.0, Stroke::new(1.0, BORDA_FORTE), StrokeKind::Inside);
                         }
                         let r = Rect::from_x_y_ranges(self.regua.x(ini)..=self.regua.x(fim), (destino.top() + 5.0)..=(destino.bottom() - 5.0));
-                        desenhar_clipe(&p, r, cor_tipo(c.tipo), &c.nome, self.selecionado == Some(c.id) || fantasma);
+                        // a onda acompanha o corte: no arraste da borda do começo, a mídia corre junto
+                        let fonte_ini = regua::seg(c.corte_inicio) + regua::seg(Tick(ini.0 - c.inicio.0)) * c.velocidade;
+                        let picos = (c.tipo == Tipo::Audio && r.width() > 2.0).then(|| self.ondas.pedir(&self.sessao, c.item, c.trilha_som, ui.ctx())).flatten();
+                        desenhar_clipe(&p, r, cor_tipo(c.tipo), &c.nome, self.selecionado == Some(c.id) || fantasma, |p, r| {
+                            if let Some(picos) = &picos {
+                                onda_do_clipe(p, r, &self.regua, ini, fonte_ini, c.velocidade, picos);
+                            }
+                        });
                     }
                 }
             }
@@ -1272,17 +1310,43 @@ fn cor_tipo(t: Tipo) -> Color32 {
     }
 }
 
-fn desenhar_clipe(p: &egui::Painter, r: Rect, cor: Color32, nome: &str, selecionado: bool) {
+/// Clipe na timeline; `dentro` desenha por cima do fundo e por baixo do nome (a onda do áudio).
+fn desenhar_clipe(p: &egui::Painter, r: Rect, cor: Color32, nome: &str, selecionado: bool, dentro: impl FnOnce(&egui::Painter, Rect)) {
     if r.width() < 1.0 {
         return;
     }
     let fundo = Color32::from_rgb(cor.r() / 3, cor.g() / 3, cor.b() / 3);
     let borda = if selecionado { Stroke::new(1.5, DESTAQUE) } else { Stroke::new(1.0, cor) };
-    p.rect(r, 5.0, fundo, borda, StrokeKind::Inside);
+    p.rect_filled(r, 5.0, fundo);
+    dentro(&p.with_clip_rect(r.shrink(1.0).intersect(p.clip_rect())), r);
+    p.rect_stroke(r, 5.0, borda, StrokeKind::Inside);
     p.rect_filled(Rect::from_min_size(r.min, vec2(r.width(), 3.0)), CornerRadius { nw: 5, ne: 5, sw: 0, se: 0 }, cor);
     if r.width() > 30.0 {
         let max = ((r.width() - 12.0) / 6.5) as usize;
         p.text(r.left_center() + vec2(8.0, 1.0), Align2::LEFT_CENTER, cortar(nome, max), egui::FontId::proportional(11.5), TEXTO);
+    }
+}
+
+/// Onda de um clipe de áudio: em cada coluna de pixel, o pico do trecho da mídia que ela cobre
+/// (`fonte_ini` = segundo da mídia no começo do clipe na tela).
+fn onda_do_clipe(p: &egui::Painter, r: Rect, regua: &Regua, inicio: Tick, fonte_ini: f64, velocidade: f64, picos: &[f32]) {
+    let cor = Color32::from_rgba_unmultiplied(0x9C, 0xC4, 0xE4, 170);
+    let meio = r.center().y + 1.5;
+    let altura = r.height() / 2.0 - 3.0;
+    let por_seg = ondas::PONTOS_POR_SEG;
+    let x0 = r.left().max(p.clip_rect().left());
+    let x1 = r.right().min(p.clip_rect().right());
+    let mut x = x0.floor();
+    while x < x1 {
+        let t = |x: f32| fonte_ini + (regua::seg(regua.tempo(x)) - regua::seg(inicio)) * velocidade;
+        let a = (t(x) * por_seg).floor().max(0.0) as usize;
+        let b = ((t(x + 1.0) * por_seg).ceil().max(0.0) as usize).max(a + 1).min(picos.len());
+        if a < b {
+            let pico = picos[a..b].iter().cloned().fold(0.0, f32::max);
+            let h = (pico.sqrt() * altura).max(0.5);
+            p.vline(x + 0.5, (meio - h)..=(meio + h), Stroke::new(1.0, cor));
+        }
+        x += 1.0;
     }
 }
 
@@ -1767,7 +1831,12 @@ impl OzVideo {
             ui.label(egui::RichText::new("Escolha um elemento à esquerda ou na timeline.").color(TEXTO_FRACO));
             return;
         };
-        ui.label(egui::RichText::new(&m.faixas[i].nome).font(tema::forte(14.0)));
+        let nome = m.faixas[i].nome.clone();
+        let comecar = std::mem::take(&mut self.renomear_agora);
+        if let Some(novo) = nome_editavel(ui, egui::Id::new(("nome-camada", i)), &nome, comecar) {
+            self.editar_motion(true, move |p, c, _| oz_ponte::criar::renomear_camada(p, c, i, &novo));
+        }
+        let Some(m) = &self.motion else { return };
         if !m.mapa.visivel_em(self.cursor) {
             ui.add_space(8.0);
             ui.label(egui::RichText::new("O cursor está fora do trecho do motion. Leve o cursor para dentro da área roxa para editar.").small().color(TEXTO_FRACO));
@@ -2103,6 +2172,7 @@ impl OzVideo {
     /// Troca o projeto aberto e zera o estado da tela.
     fn trocar_sessao(&mut self, s: Session, caminho: Option<std::path::PathBuf>, nome: String) {
         self.sessao = s;
+        self.ondas.limpar();
         aplicar_config_na_sessao(&mut self.sessao, &self.config);
         self.caminho = caminho;
         self.nome_projeto = nome;
@@ -4526,4 +4596,46 @@ fn cartao_pack(ui: &mut Ui, nome: &str, mini: Option<&TextureHandle>) -> egui::R
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, nome));
     resp.on_hover_text(nome)
+}
+
+/// Nome que vira caixa de texto ao clicar (ou quando `comecar`). Devolve o nome novo ao confirmar
+/// (Enter ou clicar fora); Esc cancela.
+fn nome_editavel(ui: &mut Ui, id: egui::Id, nome: &str, comecar: bool) -> Option<String> {
+    let editando: Option<String> = ui.data(|d| d.get_temp(id));
+    match editando {
+        None => {
+            let r = ui.add(egui::Label::new(egui::RichText::new(nome).font(tema::forte(14.0))).sense(Sense::click())).on_hover_text("Clique para renomear (F2)");
+            if r.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+            }
+            if r.clicked() || comecar {
+                ui.data_mut(|d| d.insert_temp(id, nome.to_string()));
+                ui.data_mut(|d| d.insert_temp(id.with("focar"), true));
+            }
+            None
+        }
+        Some(mut texto) => {
+            let r = ui.add(egui::TextEdit::singleline(&mut texto).font(tema::forte(14.0)).desired_width(f32::INFINITY));
+            if ui.data_mut(|d| d.remove_temp::<bool>(id.with("focar"))).is_some() {
+                r.request_focus();
+                if let Some(mut estado) = egui::TextEdit::load_state(ui.ctx(), r.id) {
+                    let tudo = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(texto.chars().count()));
+                    estado.cursor.set_char_range(Some(tudo));
+                    estado.store(ui.ctx(), r.id);
+                }
+            }
+            let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+            if esc {
+                ui.data_mut(|d| d.remove_temp::<String>(id));
+                return None;
+            }
+            if r.lost_focus() {
+                ui.data_mut(|d| d.remove_temp::<String>(id));
+                let novo = texto.trim().to_string();
+                return (novo != nome).then_some(novo);
+            }
+            ui.data_mut(|d| d.insert_temp(id, texto));
+            None
+        }
+    }
 }

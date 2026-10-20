@@ -17,7 +17,8 @@ fn abrir() -> Harness<'static, OzVideo> {
 /// O visor é montado nas threads do servidor de quadros: espera o quadro pedido chegar.
 fn esperar_visor(h: &mut Harness<'_, OzVideo>) {
     let inicio = std::time::Instant::now();
-    while h.state().visor_chave.is_none() && h.state().visor_gpu.is_none() && inicio.elapsed().as_secs() < 20 {
+    // com todos os testes rodando juntos a máquina fica carregada: espera com folga
+    while (h.state().visor_tela.is_none() || (h.state().visor_chave.is_none() && h.state().visor_gpu.is_none())) && inicio.elapsed().as_secs() < 60 {
         std::thread::sleep(std::time::Duration::from_millis(10));
         h.run_steps(1);
     }
@@ -336,6 +337,7 @@ fn pip_no_visor(h: &mut Harness<'static, OzVideo>) -> (ClipId, Vec<Pos2>, Pos2) 
     let c = h.state().trilhas.iter().find(|t| t.sigla == "V2").unwrap().clipes[0].clone();
     h.state_mut().cursor = Tick((c.inicio.0 + c.fim.0) / 2);
     h.run_steps(3);
+    esperar_visor(h);
     let app = h.state();
     let r = app.visor_tela.expect("visor desenhado");
     let seq = app.sessao.active_sequence().unwrap();
@@ -404,6 +406,7 @@ fn arrastar_o_texto_no_visor_move_a_camada_nas_duas_vistas() {
     for vista in [Vista::VideoCompleto, Vista::SoMotion] {
         h.state_mut().vista = vista;
         h.run_steps(3);
+        esperar_visor(&mut h);
         let antes = posicao_da_camada(&h);
         let c = centro_da_camada_na_tela(&h);
         arrastar(&mut h, c, c + egui::vec2(80.0, -40.0));
@@ -798,4 +801,33 @@ fn preset_entra_pela_aba_e_motion_vira_preset_de_pack_novo() {
     let meu = app.packs.iter().find(|p| p.nome == "Pack do teste").expect("pack criado");
     assert_eq!(meu.presets.iter().map(|p| p.nome.as_str()).collect::<Vec<_>>(), ["Meu título"]);
     let _ = std::fs::remove_dir_all(&app.raiz_packs);
+}
+
+#[test]
+fn f2_renomeia_o_clipe_e_a_camada_do_motion() {
+    let mut h = abrir();
+    let (c, _) = clipe_v2(&h);
+    h.state_mut().selecionar(c.id);
+    h.run_steps(2);
+    h.key_press(Key::F2);
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.event(egui::Event::Text("Floresta".into()));
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    assert_eq!(achar(&h, c.id).unwrap().nome, "Floresta");
+
+    abrir_motion(&mut h);
+    h.state_mut().camada_sel = Some(0);
+    h.run_steps(2);
+    h.key_press(Key::F2);
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.event(egui::Event::Text("Tarja nova".into()));
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    assert_eq!(h.state().motion.as_ref().unwrap().faixas[0].nome, "Tarja nova");
+    assert!(h.state().motion.is_some(), "Enter não fecha o motion");
 }

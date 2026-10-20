@@ -34,6 +34,10 @@ pub struct Clipe {
     pub corte_inicio: Tick,
     /// Arquivo `.ozmotion`, quando o clipe é um motion.
     pub arquivo_motion: Option<String>,
+    /// Velocidade (1.0 = normal).
+    pub velocidade: f64,
+    /// Qual trilha de som do arquivo o clipe toca.
+    pub trilha_som: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +76,8 @@ pub fn trilhas(projeto: &Project, seq: &Sequence) -> Vec<Trilha> {
                         fim: Tick(c.start.0 + c.duration.0),
                         corte_inicio: c.source_in,
                         arquivo_motion,
+                        velocidade: c.speed,
+                        trilha_som: c.audio_stream,
                     }
                 })
                 .collect(),
