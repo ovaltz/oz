@@ -1,0 +1,39 @@
+# Rust
+/target/
+**/target/
+*.pdb
+
+# Vídeos e mídias de teste (ficam fora do repositório; ver docs/testes/videos.md)
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+*.wav
+*.mp3
+*.m4a
+/midia-teste/
+
+# Modelos baixados (Whisper, rastreamento de rosto)
+/modelos/
+*.bin
+*.safetensors
+*.onnx
+*.tflite
+
+# Builds e instaladores (vão para GitHub Releases)
+/dist/
+*.exe
+*.msi
+*.zip
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Segredos
+.env
+.env.*

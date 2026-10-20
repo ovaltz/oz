@@ -1,0 +1,59 @@
+# Decisões
+
+Formato: data · decisão · motivo. A mais nova no topo.
+Decisão de produto é do dono; a IA registra.
+
+## 2026-10-20 — Monetização (conversa no Claude Code)
+
+### Decidido
+- **Lançar o OZ Vídeo só com packs gratuitos.** Loja de packs pagos fica para depois. · Os packs são criados dentro do próprio OZ Vídeo; não dá para produzi-los fora (After, Premiere, CapCut) antes de a ferramenta funcionar.
+- **OZ Studio Mobile (app de transmissão por RTMP) descontinuado e retirado da loja da OZ Suite.** · Não fazia sentido no momento; e o nome colidia com o "OZ Studio" desta suíte.
+- **Monetização da OZ é renda complementar**, e hoje não há nenhum custo fixo (nada pago por mês). · Define o tamanho do investimento: nada que crie custo antes de ter receita.
+
+### Ideias em debate (nada decidido)
+- **OZ Suite Pro:** uma assinatura única barata (anotado R$ 9,90/mês) que libera o Pro em todos os apps. O essencial continua grátis; o Pro concentra o que tem custo de nuvem ou é de uso profissional. No Studio, poderia incluir todos os packs.
+- **Packs pagos depois:** avulsos ou incluídos no Pro (modelo Envato / Mister Horse). Prender o pack à conta, sem proteção pesada contra pirataria.
+- **Doação por Pix no OZ Live:** primeiro com o streamer conectando a própria conta do gateway (sem taxa da OZ, sem risco jurídico, recurso do Pro); depois, se crescer, split com subcontas (OZ fica com uma porcentagem; exige CNPJ). Receber o dinheiro na conta da OZ e repassar foi descartado (problema fiscal e regulatório).
+- **Não cobrar por download de mídia nem emulação** (OZ Music, OZ Clips, OZ Link): cobrar transforma zona cinzenta em lucro com conteúdo protegido.
+- Antes de cobrar qualquer coisa: CNPJ, termos de uso e política de privacidade (LGPD), e saber quantos usuários ativos cada app tem.
+
+### Técnico (a verificar na Fase 1)
+- **Patentes de H.264/HEVC:** avaliar exportação por Media Foundation ou NVENC/AMF em vez de encoder próprio. · Licença MIT/Apache não cobre patentes; vender ou distribuir encoder próprio tem risco.
+
+## 2026-10-20 — Planejamento inicial (conversa no claude.ai)
+
+### Ecossistema
+- **OZ Suite vira OZ Suite Live** (transmissão). Criada a **OZ Suite Studio** (criação). · Separar ferramentas de live das de criação.
+- **OZ Suite Studio = 3 apps:** OZ Vídeo (After + CapCut), OZ Design (Illustrator + InDesign, depois slides e camada tipo Figma), OZ Photo (Photoshop + Lightroom, em dois modos: Revelar e Editar). · Edição de pixel, layout/vetor e vídeo são formas de trabalhar diferentes.
+- **Os três apps compartilham um núcleo** (canvas, camadas, texto, cores, exportação). · Não manter três apps do zero; arquivos passam de um para outro.
+- **Começar pelo OZ Vídeo.** · Tem base pronta no ArtCraft e conecta OZ Live e OZ Clips.
+- **Terceira suíte** (entretenimento/gamer) com OZ Aim, OZ Music, OZ Link: nome e conteúdo em aberto.
+- **PC Check na gaveta** por enquanto.
+
+### Base técnica
+- **Usar motores do FilmCraft e do EffectCraft como bibliotecas; interface própria do zero.** · Evita herdar bugs e risco jurídico da interface clonada da Adobe; licença MIT/Apache permite, mantendo créditos.
+- **Só Windows.** · Simplifica testes.
+- **Desenvolvimento no Claude Code no PC do dono**; planejamento pode continuar no chat. · Build e testes no próprio Windows.
+- **Repositório privado separado** do `oz-suite` (público).
+
+### Produto
+- **Editor livre**, não fluxo automático. · O corte já chega pronto do OZ Clips; o usuário edita.
+- **Presets estilo CapCut / Animation Composer, totalmente editáveis**, em dois níveis (rápido e motion). · No CapCut não dá para trocar a cor de um preset animado.
+- **Análise de qualidade com nota por categoria, sem nota de viralidade.** · Só o que dá para medir: áudio, ritmo, falas vazias, legendas.
+- **Motion:** clipe de motion (precomp) + mini timeline no painel de propriedades + timeline de motion separada + preview único com "vídeo completo / só motion".
+- **Play sempre manual; buffer de render só do trecho do clipe em edição.**
+- **Formato duplo:** um projeto com vários formatos; conteúdo compartilhado, posição e tamanho por formato.
+- **Sem salvar em .aep.** Em vez disso, pacote para o After: assets, script .jsx, precomps separadas (script + ProRes 4444) e relatório.
+
+### Interação e design
+- **Feeling do Illustrator em todos os apps do Studio**, com a aparência do OZ.
+- **Roda de ferramentas no Studio, com 8 posições fixas**, contextual, incluindo curvas de animação.
+- **Interface monocromática** (preto, cinza, branco). Cor só nos clipes da timeline (por tipo, trocável) e em status.
+
+### Monetização (em debate)
+- Proposta: editor grátis, packs pagos numa loja dentro do app. Presets criados do zero.
+
+### Método de trabalho
+- **Memória do projeto no próprio repositório** (`AGENTS.md`, `docs/estado.md`, `docs/sessoes/`, `docs/decisoes.md`, `docs/bugs/`), inspirado no método do Fabio Akita. · Qualquer IA ou sessão retoma de onde parou; histórico de bugs e correções.
+- **Salvar por marco**, não só no fim da sessão.
+- **Todo bug começa com um teste que reproduz o problema.**
