@@ -71,6 +71,35 @@ pub fn faixas(projeto: &EcProject, comp: EcItemId, mapa: &MapaTempo) -> Vec<Faix
         .collect()
 }
 
+/// Move os keyframes de uma camada que estão num instante do vídeo (`de`) para outro (`para`),
+/// em todas as propriedades da camada de uma vez (é o que a timeline mostra como um losango só).
+/// Devolve quantos keyframes mudaram. Não deixa o keyframe sair de dentro da camada nem cair em
+/// cima de outro keyframe da mesma propriedade.
+pub fn mover_keyframes(projeto: &mut EcProject, comp: EcItemId, camada: usize, mapa: &MapaTempo, de: Tick, para: Tick) -> usize {
+    let Some(c) = projeto.comp_mut(comp) else { return 0 };
+    let Some(l) = c.layers.get_mut(camada) else { return 0 };
+    let tempo_camada = |l: &effectcraft_project::Layer, t: Tick| l.layer_time(effectcraft_time::Tick(mapa.video_para_motion(t).0));
+    let (origem, mut destino) = (tempo_camada(l, de), tempo_camada(l, para));
+    let (min, max) = (l.layer_time(l.in_point), l.layer_time(l.out_point));
+    destino = destino.max(min).min(max);
+    if origem == destino {
+        return 0;
+    }
+    // tolerância de meio quadro de 60 fps: o losango foi desenhado a partir do tempo arredondado
+    let tolerancia = effectcraft_time::TICKS_PER_SECOND / 120;
+    let mut mudou = 0;
+    l.props.walk_mut(&mut |p| {
+        let Some(i) = p.keys.iter().position(|k| (k.time.0 - origem.0).abs() <= tolerancia) else { return };
+        if p.keys.iter().any(|k| k.time == destino) {
+            return;
+        }
+        p.keys[i].time = destino;
+        p.keys.sort_by_key(|k| k.time);
+        mudou += 1;
+    });
+    mudou
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,6 +126,38 @@ mod tests {
         assert!(m.visivel_em(s(10.0)));
         assert!(m.visivel_em(s(13.99)));
         assert!(!m.visivel_em(s(14.0)), "o fim do clipe já é fora");
+    }
+
+    fn tarja() -> (EcProject, EcItemId) {
+        let p = effectcraft_engine::demo::demo_project();
+        let comp = p.items.values().find(|i| i.name == "Lower Third" && p.comp(i.id).is_some()).unwrap().id;
+        (p, comp)
+    }
+
+    #[test]
+    fn arrastar_keyframe_move_no_tempo_do_motion() {
+        let (mut p, comp) = tarja();
+        let mapa = MapaTempo { inicio_clipe: s(10.0), corte_inicio: Tick::ZERO, duracao: Tick(p.comp(comp).unwrap().duration.0) };
+        let antes = faixas(&p, comp, &mapa);
+        let (i, f) = antes.iter().enumerate().find(|(_, f)| f.keyframes.len() >= 2).expect("camada animada");
+        let de = f.keyframes[1];
+        let para = Tick(de.0 + s(0.5).0);
+        assert!(mover_keyframes(&mut p, comp, i, &mapa, de, para) > 0);
+        let depois = faixas(&p, comp, &mapa);
+        assert!(depois[i].keyframes.contains(&para), "{:?}", depois[i].keyframes);
+        assert!(!depois[i].keyframes.contains(&de));
+        assert_eq!(depois[i].keyframes[0], f.keyframes[0], "o outro keyframe não mexe");
+    }
+
+    #[test]
+    fn keyframe_nao_sai_da_camada() {
+        let (mut p, comp) = tarja();
+        let mapa = MapaTempo { inicio_clipe: Tick::ZERO, corte_inicio: Tick::ZERO, duracao: Tick(p.comp(comp).unwrap().duration.0) };
+        let antes = faixas(&p, comp, &mapa);
+        let (i, f) = antes.iter().enumerate().find(|(_, f)| !f.keyframes.is_empty()).unwrap();
+        mover_keyframes(&mut p, comp, i, &mapa, f.keyframes[0], s(-50.0));
+        let depois = faixas(&p, comp, &mapa);
+        assert!(depois[i].keyframes.iter().all(|k| *k >= depois[i].inicio), "{:?}", depois[i]);
     }
 
     #[test]

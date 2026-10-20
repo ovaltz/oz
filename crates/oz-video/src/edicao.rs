@@ -1,0 +1,176 @@
+//! Edição na timeline principal, sempre pelos comandos do FilmCraft: assim todo passo entra no
+//! histórico (desfazer/refazer) e clipes ligados (vídeo + áudio do mesmo arquivo) andam juntos.
+//! Sem interface, para poder ser testado sozinho.
+
+use filmcraft_engine::Session;
+use filmcraft_project::ClipId;
+use filmcraft_time::Tick;
+use serde_json::json;
+
+pub type Resultado = Result<(), String>;
+
+fn exec(s: &mut Session, cmd: &str, p: serde_json::Value) -> Resultado {
+    s.execute(cmd, p).map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Seleciona clipes também do lado do FilmCraft (alguns comandos agem "na seleção").
+pub fn selecionar(s: &mut Session, clipes: &[ClipId]) -> Resultado {
+    let ids: Vec<u64> = clipes.iter().map(|c| c.0).collect();
+    exec(s, "timeline.select", json!({"clips": ids, "add": false, "toggle": false}))
+}
+
+/// Move um clipe para começar em `inicio`, opcionalmente para outra trilha ("V2", "A1"…).
+/// Os clipes ligados a ele vão junto.
+pub fn mover(s: &mut Session, clipe: ClipId, inicio: Tick, trilha: Option<&str>) -> Resultado {
+    // o FilmCraft sempre pede a trilha de destino, mesmo quando ela não muda
+    let trilha = match trilha {
+        Some(t) => t.to_string(),
+        None => trilha_do_clipe(s, clipe).ok_or("clipe não encontrado")?,
+    };
+    exec(s, "timeline.move", json!({"moves": [{"clip": clipe.0, "time": inicio.0.max(0), "track": trilha}], "insert": false, "linked": true}))
+}
+
+/// Sigla da trilha em que o clipe está ("V1", "A2"…).
+pub fn trilha_do_clipe(s: &Session, clipe: ClipId) -> Option<String> {
+    let seq = s.active_sequence()?;
+    crate::modelo::trilhas(&s.project, seq).into_iter().find(|t| t.clipes.iter().any(|c| c.id == clipe)).map(|t| t.sigla)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Borda {
+    Inicio,
+    Fim,
+}
+
+/// Puxa a borda de um clipe: `delta` positivo empurra para a direita.
+pub fn aparar(s: &mut Session, clipe: ClipId, borda: Borda, delta: Tick) -> Resultado {
+    if delta.0 == 0 {
+        return Ok(());
+    }
+    let edge = if borda == Borda::Inicio { "in" } else { "out" };
+    exec(s, "timeline.trim", json!({"clip": clipe.0, "edge": edge, "mode": "regular", "delta": delta.0}))
+}
+
+/// Navalha: corta em `t`. Com um clipe, só ele (e os ligados); sem, todas as trilhas.
+pub fn cortar(s: &mut Session, t: Tick, clipe: Option<ClipId>) -> Resultado {
+    match clipe {
+        Some(c) => exec(s, "timeline.razor", json!({"time": t.0, "clip": c.0})),
+        None => exec(s, "sequence.addEditAllTracks", json!({"time": t.0})),
+    }
+}
+
+/// Apaga clipes. Com `fechar_buraco`, o que vem depois encosta (ripple delete).
+pub fn apagar(s: &mut Session, clipes: &[ClipId], fechar_buraco: bool) -> Resultado {
+    let ids: Vec<u64> = clipes.iter().map(|c| c.0).collect();
+    exec(s, if fechar_buraco { "edit.rippleDelete" } else { "edit.clear" }, json!({"clips": ids}))
+}
+
+pub fn desfazer(s: &mut Session) -> Resultado {
+    exec(s, "edit.undo", json!({}))
+}
+
+pub fn refazer(s: &mut Session) -> Resultado {
+    exec(s, "edit.redo", json!({}))
+}
+
+/// Ímã: se `t` estiver perto (até `tolerancia`) de algum alvo (cursor, bordas de outros clipes,
+/// começo do vídeo), gruda nele. Devolve o tempo final e o alvo usado, para desenhar a guia.
+pub fn imantar(t: Tick, alvos: &[Tick], tolerancia: Tick) -> (Tick, Option<Tick>) {
+    alvos
+        .iter()
+        .map(|a| (*a, (a.0 - t.0).abs()))
+        .filter(|(_, d)| *d <= tolerancia.0)
+        .min_by_key(|(_, d)| *d)
+        .map_or((t, None), |(a, _)| (a, Some(a)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modelo::{self, Clipe, Tipo};
+    use crate::regua::tick;
+
+    fn demo() -> Session {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        s
+    }
+
+    fn clipes(s: &Session) -> Vec<(String, Clipe)> {
+        let seq = s.active_sequence().unwrap();
+        modelo::trilhas(&s.project, seq).into_iter().flat_map(|t| t.clipes.into_iter().map(move |c| (t.sigla.clone(), c))).collect()
+    }
+
+    fn achar(s: &Session, id: ClipId) -> Option<(String, Clipe)> {
+        clipes(s).into_iter().find(|(_, c)| c.id == id)
+    }
+
+    /// Um clipe de vídeo da V2 (sozinho na trilha, então há espaço para mexer).
+    fn clipe_v2(s: &Session) -> Clipe {
+        clipes(s).into_iter().find(|(t, c)| t == "V2" && c.tipo == Tipo::Video).unwrap().1
+    }
+
+    #[test]
+    fn mover_muda_o_inicio_e_desfazer_volta() {
+        let mut s = demo();
+        let c = clipe_v2(&s);
+        let novo = Tick(c.inicio.0 + tick(2.0).0);
+        mover(&mut s, c.id, novo, None).unwrap();
+        assert_eq!(achar(&s, c.id).unwrap().1.inicio, novo);
+        desfazer(&mut s).unwrap();
+        assert_eq!(achar(&s, c.id).unwrap().1.inicio, c.inicio);
+        refazer(&mut s).unwrap();
+        assert_eq!(achar(&s, c.id).unwrap().1.inicio, novo);
+    }
+
+    #[test]
+    fn mover_para_outra_trilha() {
+        let mut s = demo();
+        let c = clipe_v2(&s);
+        mover(&mut s, c.id, c.inicio, Some("V3")).unwrap();
+        assert_eq!(achar(&s, c.id).unwrap().0, "V3");
+    }
+
+    #[test]
+    fn aparar_encurta_pelo_fim_e_pelo_comeco() {
+        let mut s = demo();
+        let c = clipe_v2(&s);
+        aparar(&mut s, c.id, Borda::Fim, Tick(-tick(0.5).0)).unwrap();
+        let d = achar(&s, c.id).unwrap().1;
+        assert_eq!(d.inicio, c.inicio);
+        assert!((d.fim.0 - (c.fim.0 - tick(0.5).0)).abs() < tick(0.05).0, "{:?} -> {:?}", c.fim, d.fim);
+        aparar(&mut s, c.id, Borda::Inicio, tick(0.5)).unwrap();
+        let e = achar(&s, c.id).unwrap().1;
+        assert!((e.inicio.0 - (c.inicio.0 + tick(0.5).0)).abs() < tick(0.05).0);
+        assert_eq!(e.fim, d.fim, "aparar o começo não mexe no fim");
+    }
+
+    #[test]
+    fn navalha_divide_o_clipe_em_dois() {
+        let mut s = demo();
+        let c = clipe_v2(&s);
+        let meio = Tick((c.inicio.0 + c.fim.0) / 2);
+        let antes = clipes(&s).iter().filter(|(t, _)| t == "V2").count();
+        cortar(&mut s, meio, Some(c.id)).unwrap();
+        let v2: Vec<Clipe> = clipes(&s).into_iter().filter(|(t, _)| t == "V2").map(|(_, c)| c).collect();
+        assert_eq!(v2.len(), antes + 1);
+        assert!(v2.iter().any(|c| c.fim.0.abs_diff(meio.0) < tick(0.05).0 as u64));
+    }
+
+    #[test]
+    fn apagar_tira_o_clipe() {
+        let mut s = demo();
+        let c = clipe_v2(&s);
+        apagar(&mut s, &[c.id], false).unwrap();
+        assert!(achar(&s, c.id).is_none());
+        desfazer(&mut s).unwrap();
+        assert!(achar(&s, c.id).is_some());
+    }
+
+    #[test]
+    fn ima_gruda_no_alvo_mais_perto() {
+        let alvos = [tick(5.0), tick(5.3)];
+        assert_eq!(imantar(tick(5.25), &alvos, tick(0.1)), (tick(5.3), Some(tick(5.3))));
+        assert_eq!(imantar(tick(5.6), &alvos, tick(0.1)), (tick(5.6), None));
+    }
+}
