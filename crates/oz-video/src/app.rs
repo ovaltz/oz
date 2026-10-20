@@ -19,6 +19,7 @@ use oz_ponte::propriedades::{self, Prop, Suavizacao, Valor};
 use oz_ponte::timeline_motion::{FaixaCamada, MapaTempo, faixas};
 use serde_json::json;
 
+use crate::alcas;
 use crate::edicao;
 use crate::exportar;
 use crate::projeto;
@@ -103,6 +104,10 @@ pub struct OzVideo {
     /// Digitando na caixa de texto (para o Ctrl+Z desfazer a digitação inteira de uma vez).
     gesto_texto: bool,
     legendas: Option<JanelaLegendas>,
+    /// Arraste de uma alça no visor.
+    arraste_visor: Option<ArrasteVisor>,
+    /// Onde a imagem do visor foi desenhada no último quadro (testes).
+    visor_tela: Option<Rect>,
     escolha_legendas: EscolhaLegendas,
     /// Nos testes, um transcritor que não precisa de modelo baixado.
     transcritor_teste: Option<std::sync::Arc<dyn filmcraft_speech::Transcriber>>,
@@ -114,7 +119,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--selecionar-pip"));
         let mut sessao = oz_motor::nova_sessao();
         let aviso = if exemplo { abrir_exemplo(&mut sessao).err() } else { None };
         let mut app = Self {
@@ -156,6 +161,8 @@ impl OzVideo {
             focar_texto: false,
             gesto_texto: false,
             legendas: None,
+            arraste_visor: None,
+            visor_tela: None,
             escolha_legendas: EscolhaLegendas::default(),
             transcritor_teste: None,
         };
@@ -166,6 +173,13 @@ impl OzVideo {
         }
         // `--abrir-motion` (e `--so-motion`) abre direto a timeline do primeiro motion e
         // `--exportar` abre a janela de exportar: usados para conferir a tela sem clicar
+        if args.iter().any(|a| a == "--selecionar-pip") {
+            let pip = app.trilhas.iter().find(|t| t.sigla == "V2").and_then(|t| t.clipes.first()).map(|c| (c.id, Tick((c.inicio.0 + c.fim.0) / 2)));
+            if let Some((id, meio)) = pip {
+                app.cursor = meio;
+                app.selecionar(id);
+            }
+        }
         if args.iter().any(|a| a == "--legendas") {
             app.abrir_legendas();
         }
@@ -568,11 +582,18 @@ impl OzVideo {
             rotulo(&mut b, "VISOR");
         }
 
+        let mut imagem: Option<Rect> = None;
         if let Some(tex) = &self.visor {
             let [w, h] = tex.size();
             let escala = (palco.width() / w as f32).min(palco.height() / h as f32) * 0.92;
             let r = Rect::from_center_size(palco.center(), vec2(w as f32, h as f32) * escala);
             ui.painter().image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+            imagem = Some(r);
+        }
+        if let Some(r) = imagem
+            && self.motion.is_none()
+        {
+            self.alcas_no_visor(ui, r);
         }
 
         let mut t = ui.new_child(egui::UiBuilder::new().max_rect(transporte).layout(egui::Layout::left_to_right(egui::Align::Center)));
@@ -2196,5 +2217,123 @@ impl OzVideo {
             fechar = true;
         }
         self.legendas = if fechar { None } else { proximo };
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Alças no visor
+// ---------------------------------------------------------------------------------------------
+
+/// Distância (pixels de tela) em que um canto da caixa conta como "pegar a alça".
+const PEGA_ALCA: f32 = 9.0;
+
+enum ArrasteVisor {
+    /// Mover: posição inicial do clipe e do ponteiro (pixels da sequência).
+    Mover { clip: ClipId, pos0: [f64; 2], de: [f64; 2], primeiro: bool },
+    /// Escala pelo canto: centro da caixa, onde o ponteiro começou e a escala inicial.
+    Escala { clip: ClipId, centro: [f64; 2], de: [f64; 2], escala0: f64, primeiro: bool },
+}
+
+impl OzVideo {
+    fn alcas_no_visor(&mut self, ui: &mut Ui, r: Rect) {
+        self.visor_tela = Some(r);
+        let Some(seq) = self.sessao.active_sequence() else { return };
+        let (sw, sh) = (f64::from(seq.settings.width), f64::from(seq.settings.height));
+        let para_tela = |p: [f64; 2]| Pos2::new(r.left() + (p[0] / sw) as f32 * r.width(), r.top() + (p[1] / sh) as f32 * r.height());
+        let da_tela = |p: Pos2| [f64::from((p.x - r.left()) / r.width()) * sw, f64::from((p.y - r.top()) / r.height()) * sh];
+        let caixas = alcas::caixas(&self.sessao, &self.trilhas, self.cursor);
+        let selecionada = self.selecionado.and_then(|id| caixas.iter().find(|c| c.clip == id)).cloned();
+        let canto_sob = |p: Pos2, c: &alcas::Caixa| c.cantos.iter().any(|k| para_tela(*k).distance(p) <= PEGA_ALCA);
+
+        let resp = ui.interact(r.expand(PEGA_ALCA), ui.id().with("visor-alcas"), Sense::click_and_drag());
+        let t = self.cursor;
+        if let Some(p) = resp.hover_pos() {
+            let icone = match (&self.arraste_visor, &selecionada) {
+                (Some(ArrasteVisor::Escala { .. }), _) => Some(egui::CursorIcon::ResizeNwSe),
+                (Some(ArrasteVisor::Mover { .. }), _) => Some(egui::CursorIcon::Grabbing),
+                (_, Some(c)) if canto_sob(p, c) => Some(egui::CursorIcon::ResizeNwSe),
+                _ => alcas::clipe_em(&caixas, da_tela(p)).map(|_| egui::CursorIcon::Move),
+            };
+            if let Some(i) = icone {
+                ui.ctx().set_cursor_icon(i);
+            }
+        }
+        if resp.clicked()
+            && let Some(p) = resp.interact_pointer_pos()
+        {
+            match alcas::clipe_em(&caixas, da_tela(p)) {
+                Some(id) => self.selecionar(id),
+                None => self.selecionado = None,
+            }
+        }
+        if resp.drag_started()
+            && let Some(o) = ui.input(|i| i.pointer.press_origin())
+        {
+            let de = da_tela(o);
+            self.arraste_visor = match &selecionada {
+                Some(c) if canto_sob(o, c) => {
+                    let escala0 = match propriedades_clipe::ler(&self.sessao, c.clip, Prop::Escala, t).map(|e| e.valor) {
+                        Some(Valor::Um(v)) => v,
+                        _ => 100.0,
+                    };
+                    Some(ArrasteVisor::Escala { clip: c.clip, centro: c.centro(), de, escala0, primeiro: true })
+                }
+                _ => match alcas::clipe_em(&caixas, de) {
+                    Some(id) => {
+                        self.selecionar(id);
+                        let pos0 = match propriedades_clipe::ler(&self.sessao, id, Prop::Posicao, t).map(|e| e.valor) {
+                            Some(Valor::XY(x, y)) => [x, y],
+                            _ => [sw / 2.0, sh / 2.0],
+                        };
+                        Some(ArrasteVisor::Mover { clip: id, pos0, de, primeiro: true })
+                    }
+                    None => None,
+                },
+            };
+        }
+        if resp.dragged()
+            && let Some(p) = resp.interact_pointer_pos()
+        {
+            let agora = da_tela(p);
+            let mudanca = match &mut self.arraste_visor {
+                Some(ArrasteVisor::Mover { clip, pos0, de, primeiro }) => {
+                    let novo = Valor::XY((pos0[0] + agora[0] - de[0]).round(), (pos0[1] + agora[1] - de[1]).round());
+                    Some((*clip, Prop::Posicao, novo, std::mem::replace(primeiro, false)))
+                }
+                Some(ArrasteVisor::Escala { clip, centro, de, escala0, primeiro }) => {
+                    let v = (*escala0 * alcas::fator_escala(*centro, *de, agora)).max(1.0);
+                    Some((*clip, Prop::Escala, Valor::Um((v * 10.0).round() / 10.0), std::mem::replace(primeiro, false)))
+                }
+                None => None,
+            };
+            if let Some((clip, prop, valor, comeco)) = mudanca
+                && let Err(e) = propriedades_clipe::escrever(&mut self.sessao, clip, prop, t, valor, comeco)
+            {
+                self.aviso = Some(e);
+            }
+        }
+        if resp.drag_stopped() {
+            self.arraste_visor = None;
+        }
+
+        // desenho: contorno fino ao passar por cima; caixa com alças no selecionado
+        let p = ui.painter_at(r.expand(PEGA_ALCA));
+        if let Some(h) = resp.hover_pos().and_then(|h| caixas.iter().find(|c| c.contem(da_tela(h))))
+            && Some(h.clip) != self.selecionado
+        {
+            let pts: Vec<Pos2> = h.cantos.iter().map(|k| para_tela(*k)).collect();
+            p.add(egui::Shape::closed_line(pts, Stroke::new(1.0, Color32::from_white_alpha(120))));
+        }
+        let atual = self.selecionado.and_then(|id| alcas::caixas(&self.sessao, &self.trilhas, t).into_iter().find(|c| c.clip == id));
+        if let Some(c) = atual {
+            let pts: Vec<Pos2> = c.cantos.iter().map(|k| para_tela(*k)).collect();
+            p.add(egui::Shape::closed_line(pts.clone(), Stroke::new(1.5, DESTAQUE)));
+            for k in pts {
+                p.rect(Rect::from_center_size(k, vec2(8.0, 8.0)), 1.5, DESTAQUE, Stroke::new(1.0, FUNDO), StrokeKind::Outside);
+            }
+            let m = para_tela(c.centro());
+            p.line_segment([m - vec2(5.0, 0.0), m + vec2(5.0, 0.0)], Stroke::new(1.0, DESTAQUE));
+            p.line_segment([m - vec2(0.0, 5.0), m + vec2(0.0, 5.0)], Stroke::new(1.0, DESTAQUE));
+        }
     }
 }

@@ -3,6 +3,12 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Alças no visor
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Caixa de cada clipe calculada com a mesma função do FilmCraft (`motion_matrix`)** que desenha a imagem. · A caixa sempre bate com o que aparece, inclusive com escala, rotação e âncora.
+- **Clique pega o clipe de cima naquele ponto**; arrastar move a Posição; puxar um canto muda a Escala pelo centro, proporcional. Edição pelos mesmos comandos do painel (um passo de desfazer por arraste).
+
 ## 2026-10-20 — Legendas automáticas (primeira versão)
 
 ### Técnico (a IA decidiu; impacto registrado)

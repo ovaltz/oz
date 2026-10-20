@@ -36,3 +36,11 @@ Ver `docs/estado.md`.
 - Painel da direita editável no motion; escolher elemento pela lista ou pela timeline.
 - Exportação em segundo plano com janela, progresso, cancelar e "Mostrar na pasta" (`exportar.rs`, testado exportando um trecho de verdade).
 - 40 testes no total, 8 de tela. Roteiro manual ampliado para 21 passos.
+
+## Continuação: projeto, texto, transformação, legendas e alças (dono fora, por celular)
+- Projeto: tela de entrada, novo (16:9 / 9:16 / 1:1), abrir, salvar `.ozvideo`, motions na pasta do projeto. BUG-0001 encontrado por teste e corrigido.
+- Texto do zero (tecla T) com entrada/saída animadas.
+- Transformação dos clipes comuns no painel.
+- Legendas automáticas: Whisper no PC (modelo baixado só com confirmação), palavra por palavra, estilo rápido. Testado com transcritor de teste; o modelo real ainda não foi baixado.
+- Alças no visor para clipes.
+- 71 testes. Roteiro manual com 43 passos.

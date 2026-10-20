@@ -20,6 +20,7 @@ filmcraft-time = { workspace = true }
 filmcraft-color = { workspace = true }
 filmcraft-frame = { workspace = true }
 filmcraft-media = { workspace = true }
+filmcraft-geom = { workspace = true }
 # transcrição: Whisper no processador (candle) e download do modelo (rustls)
 filmcraft-speech = { workspace = true, features = ["whisper", "download"] }
 effectcraft-project = { workspace = true }

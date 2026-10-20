@@ -1,6 +1,7 @@
 //! OZ Vídeo: editor de vídeo do OZ Suite Studio (Windows).
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
+mod alcas;
 mod app;
 mod edicao;
 mod exportar;

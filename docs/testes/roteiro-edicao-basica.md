@@ -57,5 +57,10 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 39. Dois cliques no clipe Legendas. Esperado: cada bloco é uma camada; dá para mudar posição, escala, cor e o texto de cada uma.
 - [ ] 40. Anote quanto tempo levou a transcrição e o tamanho do vídeo: ____
 
+## Alças no visor
+- [ ] 41. Clique na imagem do visor sobre um vídeo. Esperado: ele fica selecionado (caixa branca com 4 cantos) também na timeline e no painel.
+- [ ] 42. Arraste o vídeo pela imagem. Esperado: ele anda junto com o mouse; os números de Posição no painel acompanham.
+- [ ] 43. Puxe um canto. Esperado: aumenta ou diminui a partir do centro. Ctrl+Z desfaz o arraste inteiro.
+
 ## Observações livres
 -

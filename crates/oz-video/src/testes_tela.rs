@@ -318,3 +318,47 @@ fn legendas_automaticas_criam_um_motion_na_timeline() {
     let leg = motions.iter().find(|c| c.nome.starts_with("Legendas")).expect("clipe Legendas");
     assert!((leg.inicio.0 - primeira.0).abs() < regua::tick(0.05).0, "começa na primeira palavra da timeline");
 }
+
+/// Leva o cursor para o meio do vídeo do canto (V2) e devolve o clipe e a caixa dele na tela.
+fn pip_no_visor(h: &mut Harness<'static, OzVideo>) -> (ClipId, Vec<Pos2>, Pos2) {
+    let c = h.state().trilhas.iter().find(|t| t.sigla == "V2").unwrap().clipes[0].clone();
+    h.state_mut().cursor = Tick((c.inicio.0 + c.fim.0) / 2);
+    h.run_steps(3);
+    let app = h.state();
+    let r = app.visor_tela.expect("visor desenhado");
+    let seq = app.sessao.active_sequence().unwrap();
+    let (sw, sh) = (f64::from(seq.settings.width), f64::from(seq.settings.height));
+    let tela = |p: [f64; 2]| Pos2::new(r.left() + (p[0] / sw) as f32 * r.width(), r.top() + (p[1] / sh) as f32 * r.height());
+    let caixa = alcas::caixas(&app.sessao, &app.trilhas, app.cursor).into_iter().find(|k| k.clip == c.id).unwrap();
+    (c.id, caixa.cantos.iter().map(|k| tela(*k)).collect(), tela(caixa.centro()))
+}
+
+#[test]
+fn arrastar_no_visor_move_o_video() {
+    let mut h = abrir();
+    let (id, _, centro) = pip_no_visor(&mut h);
+    let t = h.state().cursor;
+    let antes = propriedades_clipe::ler(&h.state().sessao, id, Prop::Posicao, t).unwrap().valor;
+    arrastar(&mut h, centro, centro - egui::vec2(120.0, 60.0));
+    assert_eq!(h.state().selecionado, Some(id), "arrastar seleciona");
+    let (Valor::XY(x0, y0), Valor::XY(x1, y1)) = (antes, propriedades_clipe::ler(&h.state().sessao, id, Prop::Posicao, t).unwrap().valor) else { panic!() };
+    assert!(x1 < x0 - 50.0 && y1 < y0 - 20.0, "andou para cima e para a esquerda: ({x0},{y0}) -> ({x1},{y1})");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    assert_eq!(propriedades_clipe::ler(&h.state().sessao, id, Prop::Posicao, t).unwrap().valor, antes, "um Ctrl+Z volta o arraste inteiro");
+}
+
+#[test]
+fn puxar_o_canto_no_visor_muda_a_escala() {
+    let mut h = abrir();
+    let (id, cantos, centro) = pip_no_visor(&mut h);
+    clicar(&mut h, centro);
+    assert_eq!(h.state().selecionado, Some(id));
+    let t = h.state().cursor;
+    let Valor::Um(antes) = propriedades_clipe::ler(&h.state().sessao, id, Prop::Escala, t).unwrap().valor else { panic!() };
+    // canto de baixo à direita, puxado para longe do centro
+    let canto = cantos[2];
+    arrastar(&mut h, canto, canto + (canto - centro) * 0.5);
+    let Valor::Um(depois) = propriedades_clipe::ler(&h.state().sessao, id, Prop::Escala, t).unwrap().valor else { panic!() };
+    assert!(depois > antes * 1.3, "aumentou: {antes} -> {depois}");
+}
