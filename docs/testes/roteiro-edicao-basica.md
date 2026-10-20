@@ -91,6 +91,10 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 64. Clique na aba "9:16". Esperado: o visor fica em pé com o enquadramento escolhido. Mude algo na 16:9 e veja que muda no 9:16 também.
 - [ ] 65. Exportar com o formato 9:16 escolhido. Esperado: vídeo vertical.
 
+## Pacote para o After
+- [ ] 66. Selecione um clipe de motion (texto ou legenda) e clique em "Pacote para o After". Esperado: pasta com .jsx, LEIA-ME.txt e .ozmotion.
+- [ ] 67. Se tiver o After: Arquivo > Scripts > Executar arquivo de script, escolha o .jsx. Esperado: a composição aparece igual (textos, tempos, animação). Anote o que ficou diferente: ____
+
 ## Som
 - [ ] 44. Dê play (Espaço). Esperado: o som toca junto com a imagem.
 - [ ] 45. Durante o play, clique em outro ponto da régua. Esperado: imagem e som continuam dali.

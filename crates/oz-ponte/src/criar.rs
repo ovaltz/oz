@@ -11,6 +11,13 @@ fn seg(s: f64) -> Tick {
     Tick((s * TICKS_PER_SECOND as f64) as i64)
 }
 
+/// `s` segundos arredondados para o quadro mais próximo (keyframes ficam em quadros inteiros,
+/// como no After; senão o After os empurra para o quadro ao importar).
+fn no_quadro(s: f64, fps: FrameRate) -> Tick {
+    let q = fps.num as f64 / fps.den.max(1) as f64;
+    seg((s * q).round() / q)
+}
+
 /// Motion novo com um texto centralizado, do tamanho do vídeo (`largura`×`altura`, `fps` como
 /// fração), com `duracao` segundos.
 pub fn motion_texto(largura: u32, altura: u32, fps: (i64, i64), duracao: f64, texto: &str) -> (EcProject, EcItemId) {
@@ -24,7 +31,8 @@ pub fn motion_texto(largura: u32, altura: u32, fps: (i64, i64), duracao: f64, te
     definir(&mut l, CAMINHO_TEXTO, Value::Text(Box::new(doc)));
     let (cx, cy) = (largura as f64 / 2.0, altura as f64 / 2.0 + tamanho / 3.0);
     // entrada: aparece e sobe; saída: some
-    let (entra, sai) = (seg(0.35), Tick(dur.0 - seg(0.3).0));
+    let taxa = FrameRate { num: fps.0, den: fps.1 };
+    let (entra, sai) = (no_quadro(0.35, taxa), Tick(dur.0 - no_quadro(0.3, taxa).0));
     animar(&mut l, "transform/position", vec![(Tick(0), Value::Vec3([cx, cy + tamanho * 0.6, 0.0])), (entra, Value::Vec3([cx, cy, 0.0]))]);
     animar(&mut l, "transform/opacity", vec![(Tick(0), Value::Scalar(0.0)), (entra, Value::Scalar(100.0)), (sai, Value::Scalar(100.0)), (dur, Value::Scalar(0.0))]);
     let mut comp = comp;
@@ -81,9 +89,10 @@ const ENTRA: f64 = 0.35;
 pub fn aplicar_entrada(p: &mut EcProject, comp: EcItemId, i: usize, entrada: Entrada) -> bool {
     let Some(c) = p.comp_mut(comp) else { return false };
     let largura = f64::from(c.width);
+    let taxa = c.frame_rate;
     let Some(l) = c.layers.get_mut(i) else { return false };
     let t0 = l.layer_time(l.in_point);
-    let t1 = Tick(t0.0 + seg(ENTRA).0);
+    let t1 = Tick(t0.0 + no_quadro(ENTRA, taxa).0);
     // onde o elemento fica depois de entrar
     let pos = l.props.prop("transform/position").map(|pr| pr.value_at(t1)).unwrap_or(Value::Vec3([0.0; 3]));
     let [x, y] = match pos {

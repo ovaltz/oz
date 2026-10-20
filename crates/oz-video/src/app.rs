@@ -662,6 +662,10 @@ impl OzVideo {
                 self.abrir_motion(c.id);
             }
             ui.label(egui::RichText::new("Ou dois cliques no clipe.").small().color(TEXTO_FRACO));
+            ui.add_space(8.0);
+            if ui.button("Pacote para o After").on_hover_text("Script .jsx que recria este motion no After Effects, mais um relatório").clicked() {
+                self.pacote_after(&c);
+            }
         }
     }
 
@@ -3369,5 +3373,50 @@ impl OzVideo {
             }
         }
         out
+    }
+}
+
+impl OzVideo {
+    /// Gera o pacote para o After de um clipe de motion numa pasta escolhida pela pessoa.
+    fn pacote_after(&mut self, c: &Clipe) {
+        let Some(arquivo) = &c.arquivo_motion else { return };
+        let Some(pasta) = rfd::FileDialog::new().set_title("Onde salvar o pacote para o After").pick_folder() else { return };
+        match gerar_pacote_after(arquivo, &pasta, c.nome.trim_end_matches(".ozmotion")) {
+            Ok(dir) => {
+                self.aviso = Some(format!("Pacote para o After salvo em {}", dir.display()));
+                let _ = std::process::Command::new("explorer").arg(&dir).spawn();
+            }
+            Err(e) => self.aviso = Some(format!("Não consegui gerar o pacote: {e}")),
+        }
+    }
+}
+
+/// Cria "<pasta>/<nome> (After)/" com <nome>.jsx, o relatório e uma cópia do .ozmotion.
+fn gerar_pacote_after(arquivo: &str, pasta: &std::path::Path, nome: &str) -> Result<std::path::PathBuf, String> {
+    let bytes = std::fs::read(arquivo).map_err(|e| e.to_string())?;
+    let (proj, comp) = oz_ponte::ler_arquivo(&bytes).map_err(|e| e.to_string())?;
+    let pacote = oz_ponte::after::gerar(&proj, comp);
+    let dir = projeto::livre(&pasta.join(format!("{nome} (After)")));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(format!("{nome}.jsx")), &pacote.jsx).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("LEIA-ME.txt"), oz_ponte::after::relatorio(&pacote, nome)).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(format!("{nome}.ozmotion")), &bytes).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+#[cfg(test)]
+mod testes_pacote {
+    #[test]
+    fn pacote_tem_script_relatorio_e_copia() {
+        let (p, comp) = oz_ponte::criar::motion_texto(1920, 1080, (30, 1), 3.0, "Oi");
+        let base = std::env::temp_dir().join(format!("oz-video-pacote-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let arq = base.join("Texto.ozmotion");
+        std::fs::write(&arq, oz_ponte::escrever_arquivo(&p, comp)).unwrap();
+        let dir = super::gerar_pacote_after(&arq.to_string_lossy(), &base, "Texto").unwrap();
+        assert!(dir.join("Texto.jsx").exists() && dir.join("LEIA-ME.txt").exists() && dir.join("Texto.ozmotion").exists());
+        assert!(std::fs::read_to_string(dir.join("Texto.jsx")).unwrap().contains("addComp"));
+        let _ = std::fs::remove_dir_all(base);
     }
 }

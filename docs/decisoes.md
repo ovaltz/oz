@@ -3,6 +3,14 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Pacote para o After Effects (primeira versão)
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Script `.jsx` gerado a partir do projeto do EffectCraft**, sem `.aep` (formato fechado). Cobre composições, precomps, texto, sólido, nulo, transformação com keyframes, interpolação e Easy Ease. Formas, mídia, câmera, efeitos, máscaras e expressões entram no relatório como "sem equivalente".
+- **Teste de ida e volta no próprio EffectCraft** (`script.run` numa sessão limpa), que imita o modelo de objetos do After. · Valida o script sem ter o After na máquina; um teste num After de verdade continua pendente.
+- **Destaque por palavra** só com `TextDocument.characterRange` (After novo), protegido por `if`, para não quebrar em versões antigas.
+- **Keyframes do OZ em quadros inteiros** (o After empurra para o quadro ao importar; melhor nascerem certos).
+
 ## 2026-10-20 — Formato duplo (primeira versão)
 
 ### Técnico (a IA decidiu; impacto registrado)

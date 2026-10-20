@@ -24,3 +24,4 @@ serde = { workspace = true }
 [dev-dependencies]
 filmcraft-engine = { workspace = true }
 effectcraft-engine = { workspace = true }
+effectcraft-host = { workspace = true }

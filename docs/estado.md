@@ -1,6 +1,6 @@
 # Estado do projeto
 
-> Atualizado em: 2026-10-20 · por: Claude Code (conversa sobre monetização)
+> Atualizado em: 2026-10-20 (noite) · por: Claude Code (sessão longa, dono acompanhando pelo celular)
 
 ## Onde estamos
 
@@ -50,7 +50,9 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - **Roda de ferramentas:** segurar **Q** (provisório) abre a roda em volta do ponteiro; apontar e soltar escolhe. 8 posições fixas que mudam com o contexto: na timeline (Seleção, Navalha, Texto, Legendas, Cortar aqui, Apagar, Desfazer, Análise); no motion (entradas Subir/Escala/Deslizar/Aparecer, Keyframe aqui, Voltar, Desfazer, Vista); com keyframe no cursor, as curvas (Linear, Ease in, Ease out, Ease in-out, Hold). Esc cancela.
 - BUG-0004 (painel criava keyframe sozinho) encontrado pelo teste da roda e corrigido.
 - **Formato duplo (primeira versão):** abas de formato no topo (16:9 | 9:16 | 1:1) e "+ 9:16" / "+ 1:1". O formato novo contém a sequência principal inteira aninhada, com escala que preenche a altura: editar a principal muda todos os formatos. Na principal, a chave "Janela 9:16" mostra o corte do formato com a área de fora escurecida; arrastar a janela enquadra (vira keyframe se animar a posição). Aviso amarelo do que fica cortado na borda (ignora vídeos de fundo). Exportar escolhe o formato. Dois cliques no clipe aninhado voltam para a principal.
-- 106 testes automáticos passando (`cargo test --workspace`), 15 deles simulando mouse e teclado na tela (egui_kittest), mais 1 manual na placa de som (`-- --ignored`).
+- **Pacote para o After Effects:** botão no painel de qualquer clipe de motion. Gera uma pasta com `<nome>.jsx` (recria composições e precomps, textos com fonte/tamanho/cor/contorno/alinhamento, sólidos, nulos, transformação com keyframes, interpolação e suavização; destaque por palavra nas versões do After que têm `characterRange`), `LEIA-ME.txt` (fontes usadas e o que não tem equivalente) e uma cópia do `.ozmotion`. Testado rodando o script num EffectCraft limpo (que imita o modelo de objetos do After) e comparando com o original.
+- Keyframes criados pelo OZ (texto, entradas) caem em quadros inteiros, como no After.
+- 110 testes automáticos passando (`cargo test --workspace`), 15 deles simulando mouse e teclado na tela (egui_kittest), mais 1 manual na placa de som (`-- --ignored`).
 - Bugs: BUG-0001 (motion offline ao reabrir) encontrado por teste e corrigido.
 - Roteiro de teste manual: `docs/testes/roteiro-edicao-basica.md`.
 
@@ -78,7 +80,8 @@ Nada pela metade.
 4. Mais presets de legenda (o "nível rápido" depois de criada, sem gerar de novo) e animação de entrada por palavra.
 5. Análise: vícios de linguagem ("né", "tipo", "éé"), saltos de volume, música brigando com a voz, legenda rápida demais/em cima do rosto.
 6. Formato duplo: ajustes por formato de cada elemento (posição/tamanho de uma legenda só no 9:16), botão "ajustar" nos avisos e crop automático seguindo o rosto (precisa de modelo de rastreamento: pedir autorização para baixar).
-7. Formato de pack (presets em arquivos, para os packs futuros) e mais presets de texto (títulos, vinhetas).
+7. Pacote para o After: render ProRes 4444 com transparência de cada precomp (o plano pede; hoje formas, mídia e efeitos ficam só listados no relatório). Testar num After de verdade.
+8. Formato de pack (presets em arquivos, para os packs futuros) e mais presets de texto (títulos, vinhetas).
 
 ## Dúvidas abertas para o dono
 
