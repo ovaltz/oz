@@ -29,6 +29,7 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 
 ## Exportar
 - [ ] 19. Clique em **Exportar** (ou Ctrl+M). Esperado: o nome do arquivo em cima (clique nele para renomear, Enter confirma), a pasta com "Alterar pasta…", Proporção (16:9 / 9:16 / 1:1), Arquivo (MP4, MP4 H.265, MOV ProRes, GIF) e Resolução (720p a 4K), com o tamanho final escrito.
+- [ ] 19a. Resolução **Personalizada**: digite a largura; com "Manter proporção" a altura acompanha. Desligue e ponha 1080×1080 num vídeo 16:9: aparece Encaixar (barras) / Preencher (corta) / Esticar.
 - [ ] 19b. Escolha 9:16 sem ter criado o formato antes. Esperado: ao exportar, o 9:16 é criado e sai o vídeo em pé.
 - [ ] 20. Exporte. Esperado: barra de progresso; ao final "Pronto em X s" e "Mostrar na pasta" abre o Explorer no arquivo.
 - [ ] 21. Abra o vídeo exportado. Esperado: igual ao visor, com o motion e as mudanças feitas nele.

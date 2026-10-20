@@ -186,7 +186,7 @@ fn botao_exportar_exporta_e_mostra_pronto() {
     h.run_steps(2);
     // trecho curto e pequeno, para o teste ser rápido
     let saida = std::env::temp_dir().join(format!("oz-video-tela-{}.mp4", std::process::id()));
-    let pedido = exportar::Pedido { caminho: saida.to_string_lossy().to_string(), tipo: exportar::TipoArquivo::Mp4, sequencia: None, placa_de_video: false, trecho: Some((0.0, 0.5)), escala: 0.25 };
+    let pedido = exportar::Pedido { caminho: saida.to_string_lossy().to_string(), tipo: exportar::TipoArquivo::Mp4, sequencia: None, placa_de_video: false, trecho: Some((0.0, 0.5)), escala: 0.25, tamanho: None, ajuste: exportar::Ajuste::Encaixar };
     let job = exportar::iniciar(&mut h.state_mut().sessao, &pedido).unwrap();
     h.state_mut().exportacao = Some(JanelaExport::Andando { job });
     let inicio = std::time::Instant::now();
@@ -661,4 +661,25 @@ fn exportar_renomeia_no_titulo_e_escolhe_proporcao_arquivo_e_resolucao() {
     let JanelaExport::Andando { job } = r else { panic!("não começou") };
     assert_eq!(h.state().formatos_derivados().len(), 1, "o 9:16 foi criado");
     exportar::cancelar(&mut h.state_mut().sessao, job);
+}
+
+#[test]
+fn resolucao_personalizada_pelo_botao() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::M);
+    h.run_steps(2);
+    h.get_by_label("Personalizada").click();
+    h.run_steps(2);
+    let Some(JanelaExport::Configurando(c)) = &h.state().exportacao else { panic!() };
+    assert_eq!(c.resolucao, exportar::Resolucao::Personalizada { largura: 1920, altura: 1080 }, "começa do tamanho escolhido");
+    assert!(c.manter_proporcao);
+    // sem mudar a proporção, não pergunta o ajuste
+    assert!(h.query_by_label("Encaixar (barras)").is_none());
+    // proporção diferente: aparece a escolha do ajuste
+    if let Some(JanelaExport::Configurando(c)) = &mut h.state_mut().exportacao {
+        c.resolucao = exportar::Resolucao::Personalizada { largura: 1080, altura: 1080 };
+    }
+    h.run_steps(2);
+    let _ = h.get_by_label("Encaixar (barras)");
 }

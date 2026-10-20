@@ -13,6 +13,7 @@ Decisão de produto é do dono; a IA registra.
 ### Técnico (a IA decidiu; impacto registrado)
 - Cursor de mão = `PointingHand` (no Windows, `Grab`/`Grabbing` viram as setas de mover). No visor continua a seta de mover (padrão de editor de imagem).
 - Exportar: proporção (16:9 / 9:16 / 1:1; se o formato não existe, é criado ao exportar), arquivo (MP4 H.264, MP4 H.265, MOV ProRes HQ, GIF sem som), resolução pelo lado menor (720p, 1080p, 2K, 4K). A sequência exportada vai pelo parâmetro `sequence`, sem trocar a que está aberta. Nome com caracteres proibidos do Windows vira "-"; se já existir, "nome 2".
+- **Resolução personalizada** (pedido do dono): largura × altura (16 a 7680, números pares), "Manter proporção" ligado por padrão; com proporção diferente do vídeo, escolha entre Encaixar (barras pretas, padrão), Preencher (corta) e Esticar — os modos de ajuste da exportação do FilmCraft.
 - Grupo de keyframes: move com o mesmo deslocamento (na ordem certa para um não cair em cima do outro); um passo de desfazer.
 
 ## 2026-10-20 — Pacote para o After Effects (primeira versão)

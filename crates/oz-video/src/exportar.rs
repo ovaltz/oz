@@ -58,6 +58,37 @@ pub enum Resolucao {
     P1080,
     P1440,
     P2160,
+    /// Largura × altura escolhidas pela pessoa.
+    Personalizada { largura: u32, altura: u32 },
+}
+
+/// Como o vídeo cabe num tamanho de outra proporção.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ajuste {
+    /// Mostra tudo, com barras pretas.
+    Encaixar,
+    /// Preenche e corta o que sobra.
+    Preencher,
+    /// Preenche deformando a imagem.
+    Esticar,
+}
+
+impl Ajuste {
+    pub const TODOS: [Ajuste; 3] = [Ajuste::Encaixar, Ajuste::Preencher, Ajuste::Esticar];
+    pub fn nome(self) -> &'static str {
+        match self {
+            Ajuste::Encaixar => "Encaixar (barras)",
+            Ajuste::Preencher => "Preencher (corta)",
+            Ajuste::Esticar => "Esticar",
+        }
+    }
+    fn filmcraft(self) -> &'static str {
+        match self {
+            Ajuste::Encaixar => "scaleToFit",
+            Ajuste::Preencher => "scaleToFill",
+            Ajuste::Esticar => "stretchToFill",
+        }
+    }
 }
 
 impl Resolucao {
@@ -68,6 +99,7 @@ impl Resolucao {
             Resolucao::P1080 => "1080p",
             Resolucao::P1440 => "2K",
             Resolucao::P2160 => "4K",
+            Resolucao::Personalizada { .. } => "Personalizada",
         }
     }
     pub fn lado_menor(self) -> u32 {
@@ -76,13 +108,23 @@ impl Resolucao {
             Resolucao::P1080 => 1080,
             Resolucao::P1440 => 1440,
             Resolucao::P2160 => 2160,
+            Resolucao::Personalizada { largura, altura } => largura.min(altura),
         }
     }
     /// Escala sobre o tamanho da sequência e o tamanho final (pares, como os codecs pedem).
     pub fn aplicar(self, largura: u32, altura: u32) -> (f32, (u32, u32)) {
+        if let Resolucao::Personalizada { largura: l, altura: a } = self {
+            let par = |v: u32| (v.clamp(16, 7680) / 2) * 2;
+            return (l as f32 / largura.max(1) as f32, (par(l), par(a)));
+        }
         let escala = self.lado_menor() as f32 / largura.min(altura).max(1) as f32;
         let par = |v: u32| ((v as f32 * escala / 2.0).round() as u32) * 2;
         (escala, (par(largura), par(altura)))
+    }
+    /// O tamanho final tem outra proporção que a sequência (precisa escolher o ajuste).
+    pub fn muda_proporcao(self, largura: u32, altura: u32) -> bool {
+        let (_, (l, a)) = self.aplicar(largura, altura);
+        (l as f64 / a.max(1) as f64 - largura as f64 / altura.max(1) as f64).abs() > 0.01
     }
 }
 
@@ -99,6 +141,9 @@ pub struct Pedido {
     pub trecho: Option<(f64, f64)>,
     /// Fração do tamanho (1.0 = tamanho da sequência).
     pub escala: f32,
+    /// Tamanho exato (resolução personalizada); quando há, vale no lugar da escala.
+    pub tamanho: Option<(u32, u32)>,
+    pub ajuste: Ajuste,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -120,6 +165,12 @@ pub fn iniciar(s: &mut Session, p: &Pedido) -> Result<u64, String> {
     });
     if let Some(seq) = p.sequencia {
         params["sequence"] = json!(seq);
+    }
+    if let Some((l, a)) = p.tamanho {
+        params["width"] = json!(l);
+        params["height"] = json!(a);
+        params["scale"] = json!(1.0);
+        params["settings"] = json!({ "scaling": p.ajuste.filmcraft() });
     }
     if p.tipo == TipoArquivo::Mov {
         params["proresProfile"] = json!("hq");
@@ -183,7 +234,7 @@ mod tests {
         let mut s = oz_motor::nova_sessao();
         s.execute("file.openDemoProject", json!({})).unwrap();
         let saida = std::env::temp_dir().join(format!("oz-video-export-{}.mp4", std::process::id()));
-        let pedido = Pedido { caminho: saida.to_string_lossy().to_string(), tipo: TipoArquivo::Mp4, sequencia: None, placa_de_video: false, trecho: Some((0.0, 1.0)), escala: 0.25 };
+        let pedido = Pedido { caminho: saida.to_string_lossy().to_string(), tipo: TipoArquivo::Mp4, sequencia: None, placa_de_video: false, trecho: Some((0.0, 1.0)), escala: 0.25, tamanho: None, ajuste: Ajuste::Encaixar };
         let job = iniciar(&mut s, &pedido).unwrap();
         let inicio = std::time::Instant::now();
         let fim = loop {
@@ -223,7 +274,7 @@ mod tests {
         s.execute("file.openDemoProject", json!({})).unwrap();
         for tipo in [TipoArquivo::Mov, TipoArquivo::Gif] {
             let caminho = caminho_final(&std::env::temp_dir(), &format!("oz-teste-{}-{:?}", std::process::id(), tipo), tipo);
-            let feito = exportar_e_esperar(&mut s, &Pedido { caminho: caminho.to_string_lossy().to_string(), tipo, sequencia: None, placa_de_video: false, trecho: Some((0.0, 0.3)), escala: 0.125 });
+            let feito = exportar_e_esperar(&mut s, &Pedido { caminho: caminho.to_string_lossy().to_string(), tipo, sequencia: None, placa_de_video: false, trecho: Some((0.0, 0.3)), escala: 0.125, tamanho: None, ajuste: Ajuste::Encaixar });
             assert!(feito.to_lowercase().ends_with(tipo.extensao()), "{feito}");
             assert!(std::fs::metadata(&feito).unwrap().len() > 100, "{tipo:?}");
             let _ = std::fs::remove_file(feito);
@@ -237,10 +288,36 @@ mod tests {
         let principal = s.state.active_sequence.unwrap();
         let v = crate::formatos::criar(&mut s, principal, crate::projeto::Formato::Vertical).unwrap();
         let caminho = caminho_final(&std::env::temp_dir(), &format!("oz-teste-vertical-{}", std::process::id()), TipoArquivo::Mp4);
-        let feito = exportar_e_esperar(&mut s, &Pedido { caminho: caminho.to_string_lossy().to_string(), tipo: TipoArquivo::Mp4, sequencia: Some(v.0), placa_de_video: false, trecho: Some((0.0, 0.3)), escala: 0.25 });
+        let feito = exportar_e_esperar(&mut s, &Pedido { caminho: caminho.to_string_lossy().to_string(), tipo: TipoArquivo::Mp4, sequencia: Some(v.0), placa_de_video: false, trecho: Some((0.0, 0.3)), escala: 0.25, tamanho: None, ajuste: Ajuste::Encaixar });
         assert!(std::fs::metadata(&feito).unwrap().len() > 100);
         assert_eq!(s.state.active_sequence, Some(principal), "não trocou a sequência aberta");
         let _ = std::fs::remove_file(feito);
+    }
+
+    #[test]
+    fn resolucao_personalizada_sai_no_tamanho_pedido() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        for ajuste in Ajuste::TODOS {
+            let caminho = caminho_final(&std::env::temp_dir(), &format!("oz-teste-640-{}-{ajuste:?}", std::process::id()), TipoArquivo::Mp4);
+            let feito = exportar_e_esperar(
+                &mut s,
+                &Pedido { caminho: caminho.to_string_lossy().to_string(), tipo: TipoArquivo::Mp4, sequencia: None, placa_de_video: false, trecho: Some((0.0, 0.3)), escala: 1.0, tamanho: Some((640, 640)), ajuste },
+            );
+            let fonte = filmcraft_engine::MediaPool::default().open_file(&feito, &filmcraft_engine::FsServices).unwrap();
+            let v = fonte.info().video.clone().unwrap();
+            assert_eq!((v.width, v.height), (640, 640), "{ajuste:?}");
+            let _ = std::fs::remove_file(feito);
+        }
+    }
+
+    #[test]
+    fn personalizada_calcula_e_avisa_proporcao_diferente() {
+        let r = Resolucao::Personalizada { largura: 1081, altura: 1350 };
+        assert_eq!(r.aplicar(1920, 1080).1, (1080, 1350), "números pares");
+        assert!(r.muda_proporcao(1920, 1080));
+        assert!(!Resolucao::P720.muda_proporcao(1920, 1080));
+        assert!(!Resolucao::Personalizada { largura: 1280, altura: 720 }.muda_proporcao(1920, 1080));
     }
 
     #[test]

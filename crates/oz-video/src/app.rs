@@ -1532,6 +1532,9 @@ struct ConfigExport {
     tipo: exportar::TipoArquivo,
     resolucao: exportar::Resolucao,
     formato: EscolhaFormato,
+    /// Resolução personalizada: mudar a largura acerta a altura (e vice-versa).
+    manter_proporcao: bool,
+    ajuste: exportar::Ajuste,
 }
 
 enum JanelaExport {
@@ -1617,6 +1620,8 @@ impl OzVideo {
             tipo: exportar::TipoArquivo::Mp4,
             resolucao,
             formato,
+            manter_proporcao: true,
+            ajuste: exportar::Ajuste::Encaixar,
         }));
     }
 
@@ -1714,7 +1719,44 @@ impl OzVideo {
                                 cfg.resolucao = r;
                             }
                         }
+                        let personalizada = matches!(cfg.resolucao, exportar::Resolucao::Personalizada { .. });
+                        if aba(ui, "Personalizada", personalizada).clicked() && !personalizada {
+                            // começa do tamanho que estava escolhido
+                            let (_, (l, a)) = cfg.resolucao.aplicar(tamanho_seq.0, tamanho_seq.1);
+                            cfg.resolucao = exportar::Resolucao::Personalizada { largura: l, altura: a };
+                        }
                     });
+                    if let exportar::Resolucao::Personalizada { largura, altura } = cfg.resolucao {
+                        let (mut l, mut a) = (largura, altura);
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            let rl = ui.add(egui::DragValue::new(&mut l).range(16..=7680).suffix(" px").speed(2.0));
+                            ui.label(egui::RichText::new("×").color(TEXTO_FRACO));
+                            let ra = ui.add(egui::DragValue::new(&mut a).range(16..=7680).suffix(" px").speed(2.0));
+                            ui.add_space(8.0);
+                            ui.checkbox(&mut cfg.manter_proporcao, "Manter proporção");
+                            if cfg.manter_proporcao {
+                                let prop = tamanho_seq.0 as f64 / tamanho_seq.1.max(1) as f64;
+                                if rl.changed() {
+                                    a = (l as f64 / prop).round() as u32;
+                                } else if ra.changed() {
+                                    l = (a as f64 * prop).round() as u32;
+                                }
+                            }
+                        });
+                        cfg.resolucao = exportar::Resolucao::Personalizada { largura: l, altura: a };
+                        if cfg.resolucao.muda_proporcao(tamanho_seq.0, tamanho_seq.1) {
+                            ui.add_space(6.0);
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new("Proporção diferente do vídeo:").small().color(TEXTO_FRACO));
+                                for aj in exportar::Ajuste::TODOS {
+                                    if aba(ui, aj.nome(), cfg.ajuste == aj).clicked() {
+                                        cfg.ajuste = aj;
+                                    }
+                                }
+                            });
+                        }
+                    }
                     ui.add_space(12.0);
                     rotulo(ui, &format!("{fw}×{fh} · {:.0} FPS · {}", self.fps, cfg.tipo.nome()));
                     ui.add_space(8.0);
@@ -3610,7 +3652,8 @@ impl OzVideo {
             }
         };
         let (w, h) = self.sessao.project.sequence(seq).map(|q| (q.settings.width, q.settings.height)).unwrap_or((1920, 1080));
-        let (escala, _) = cfg.resolucao.aplicar(w, h);
+        let (escala, tamanho) = cfg.resolucao.aplicar(w, h);
+        let tamanho = matches!(cfg.resolucao, exportar::Resolucao::Personalizada { .. }).then_some(tamanho);
         let caminho = exportar::caminho_final(&cfg.pasta, &cfg.nome, cfg.tipo);
         let pedido = exportar::Pedido {
             caminho: caminho.to_string_lossy().to_string(),
@@ -3619,6 +3662,8 @@ impl OzVideo {
             placa_de_video: cfg.placa && cfg.tipo != exportar::TipoArquivo::Gif,
             trecho: None,
             escala,
+            tamanho,
+            ajuste: cfg.ajuste,
         };
         match exportar::iniciar(&mut self.sessao, &pedido) {
             Ok(job) => JanelaExport::Andando { job },
