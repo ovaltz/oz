@@ -4,7 +4,7 @@ Para o dono testar no PC. Abra `target/release/oz-video.exe` (ele abre com o pro
 Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo em `docs/bugs/`.
 
 ## Timeline principal
-- [ ] 1. Passe o mouse no meio de um clipe. Esperado: aparece a mãozinha.
+- [ ] 1. Passe o mouse no meio de um clipe. Esperado: aparece a mãozinha (a mão do Windows, de link).
 - [ ] 2. Arraste o clipe da V2 para a direita. Esperado: ele anda junto com o mouse; ao chegar perto do cursor ou da borda de outro clipe, gruda e aparece uma linha amarela (o ímã).
 - [ ] 3. Arraste o clipe da V2 para a linha da V3. Esperado: ele muda de trilha. Para uma trilha de áudio, não deixa.
 - [ ] 4. Passe o mouse na borda de um clipe. Esperado: o ponteiro vira uma seta dupla. Arraste: o clipe encurta ou aumenta.
@@ -18,6 +18,8 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 10. Arraste um losango (keyframe) para os lados. Esperado: ele anda; perto do cursor, do começo/fim do clipe ou de outro keyframe, gruda (linha amarela).
 - [ ] 11. Solte e olhe o visor. Esperado: a animação mudou de tempo.
 - [ ] 12. **Ctrl+Z**. Esperado: o keyframe volta.
+- [ ] 12b. Arraste num espaço vazio das camadas do motion. Esperado: aparece uma caixa; os losangos dentro ficam amarelos (selecionados). Shift soma à seleção.
+- [ ] 12c. Arraste um dos amarelos. Esperado: todos andam juntos. **Delete** apaga os selecionados.
 - [ ] 13. Clique num elemento à esquerda (ou na linha dele na timeline). Esperado: o painel da direita mostra Posição, Escala, Rotação e Opacidade dele no instante do cursor.
 - [ ] 14. Arraste o número da Rotação. Esperado: o elemento gira no visor na hora. Ctrl+Z volta tudo de uma vez (o arraste inteiro é um passo).
 - [ ] 15. Clique em **ANIMAR** na Escala. Esperado: vira **ANIMADO** e aparece um losango cheio (keyframe no cursor).
@@ -26,7 +28,8 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 18. Clique no losango ao lado da propriedade. Esperado: apaga o keyframe do cursor (ou cria, se não houver).
 
 ## Exportar
-- [ ] 19. Clique em **Exportar** (ou Ctrl+M). Esperado: janela com o arquivo em Vídeos ("oz video 1.mp4"), formato e "Usar a placa de vídeo" marcado.
+- [ ] 19. Clique em **Exportar** (ou Ctrl+M). Esperado: o nome do arquivo em cima (clique nele para renomear, Enter confirma), a pasta com "Alterar pasta…", Proporção (16:9 / 9:16 / 1:1), Arquivo (MP4, MP4 H.265, MOV ProRes, GIF) e Resolução (720p a 4K), com o tamanho final escrito.
+- [ ] 19b. Escolha 9:16 sem ter criado o formato antes. Esperado: ao exportar, o 9:16 é criado e sai o vídeo em pé.
 - [ ] 20. Exporte. Esperado: barra de progresso; ao final "Pronto em X s" e "Mostrar na pasta" abre o Explorer no arquivo.
 - [ ] 21. Abra o vídeo exportado. Esperado: igual ao visor, com o motion e as mudanças feitas nele.
 

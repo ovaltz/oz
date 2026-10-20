@@ -171,8 +171,8 @@ fn ctrl_m_abre_a_janela_de_exportar_e_esc_fecha() {
     let mut h = abrir();
     h.key_press_modifiers(Modifiers::COMMAND, Key::M);
     h.run_steps(2);
-    assert!(matches!(h.state().exportacao, Some(JanelaExport::Configurando { .. })));
-    let _ = h.get_by_label("Exportar vídeo");
+    assert!(matches!(h.state().exportacao, Some(JanelaExport::Configurando(_))));
+    let _ = h.get_by_label("EXPORTAR");
     h.key_press(Key::Escape);
     h.run_steps(2);
     assert!(h.state().exportacao.is_none());
@@ -186,7 +186,7 @@ fn botao_exportar_exporta_e_mostra_pronto() {
     h.run_steps(2);
     // trecho curto e pequeno, para o teste ser rápido
     let saida = std::env::temp_dir().join(format!("oz-video-tela-{}.mp4", std::process::id()));
-    let pedido = exportar::Pedido { caminho: saida.to_string_lossy().to_string(), placa_de_video: false, trecho: Some((0.0, 0.5)), escala: 0.25 };
+    let pedido = exportar::Pedido { caminho: saida.to_string_lossy().to_string(), tipo: exportar::TipoArquivo::Mp4, sequencia: None, placa_de_video: false, trecho: Some((0.0, 0.5)), escala: 0.25 };
     let job = exportar::iniciar(&mut h.state_mut().sessao, &pedido).unwrap();
     h.state_mut().exportacao = Some(JanelaExport::Andando { job });
     let inicio = std::time::Instant::now();
@@ -585,4 +585,80 @@ fn aviso_quando_a_tarja_sai_do_9_16() {
     let avisos = app.avisos_de_formato(j);
     assert!(avisos.iter().any(|a| a.starts_with("Tarja")), "{avisos:?}");
     assert!(!avisos.iter().any(|a| a.starts_with("Aurora")), "o vídeo de fundo não conta: {avisos:?}");
+}
+
+#[test]
+fn caixa_seleciona_varios_keyframes_que_andam_juntos_e_delete_apaga() {
+    let mut h = abrir();
+    let motion = h.state().trilhas.iter().flat_map(|t| &t.clipes).find(|c| c.tipo == Tipo::Motion).unwrap().id;
+    h.state_mut().abrir_motion(motion);
+    h.run_steps(3);
+    let (i, linha, keys) = {
+        let app = h.state();
+        let m = app.motion.as_ref().unwrap();
+        let (i, f) = m.faixas.iter().enumerate().find(|(_, f)| f.keyframes.len() >= 2).unwrap();
+        (i, app.camadas_tela[i], f.keyframes.clone())
+    };
+    let x = |h: &Harness<'_, OzVideo>, t: Tick| h.state().regua.x(t);
+    // caixa de um pouco antes do 1º até um pouco depois do último losango da camada
+    let (x0, x1) = (x(&h, keys[0]) - 8.0, x(&h, *keys.last().unwrap()) + 8.0);
+    arrastar(&mut h, Pos2::new(x0, linha.top() + 2.0), Pos2::new(x1, linha.bottom() - 2.0));
+    assert_eq!(h.state().keys_sel.len(), keys.len(), "a caixa pegou todos: {:?}", h.state().keys_sel);
+
+    // arrasta um deles: todos andam o mesmo tanto
+    let px = h.state().regua.px_por_seg;
+    let de = Pos2::new(x(&h, keys[0]), linha.center().y);
+    arrastar(&mut h, de, de + egui::vec2(0.3 * px, 0.0));
+    let novos = h.state().motion.as_ref().unwrap().faixas[i].keyframes.clone();
+    let delta = novos[0].0 - keys[0].0;
+    assert!(delta > 0, "andou para a direita");
+    for (a, b) in keys.iter().zip(&novos) {
+        assert!((b.0 - a.0 - delta).abs() < regua::tick(0.02).0, "todos andaram junto: {keys:?} -> {novos:?}");
+    }
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    assert_eq!(h.state().motion.as_ref().unwrap().faixas[i].keyframes, keys, "um Ctrl+Z volta o grupo");
+
+    // seleciona de novo e apaga
+    arrastar(&mut h, Pos2::new(x0, linha.top() + 2.0), Pos2::new(x1, linha.bottom() - 2.0));
+    h.key_press(Key::Delete);
+    h.run_steps(2);
+    assert!(h.state().motion.as_ref().unwrap().faixas[i].keyframes.is_empty(), "Delete apagou os selecionados");
+}
+
+#[test]
+fn exportar_renomeia_no_titulo_e_escolhe_proporcao_arquivo_e_resolucao() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::M);
+    h.run_steps(2);
+    let nome_antes = match &h.state().exportacao { Some(JanelaExport::Configurando(c)) => c.nome.clone(), _ => panic!() };
+    // clicar no nome deixa editar
+    h.get_by_label(&nome_antes).click();
+    h.run_steps(2);
+    assert!(matches!(&h.state().exportacao, Some(JanelaExport::Configurando(c)) if c.editando_nome));
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.event(egui::Event::Text("Meu corte".into()));
+    h.key_press(Key::Enter);
+    h.run_steps(2);
+    let Some(JanelaExport::Configurando(c)) = &h.state().exportacao else { panic!() };
+    assert_eq!(c.nome, "Meu corte");
+    assert!(!c.editando_nome);
+    // 9:16 (ainda não existe), MOV, 720p
+    h.get_by_label_contains("9:16 ·").click();
+    h.get_by_label("MOV · ProRes").click();
+    h.get_by_label("720p").click();
+    h.run_steps(2);
+    let Some(JanelaExport::Configurando(c)) = &h.state().exportacao else { panic!() };
+    assert!(matches!(c.formato, EscolhaFormato::Novo(projeto::Formato::Vertical)));
+    assert_eq!((c.tipo, c.resolucao), (exportar::TipoArquivo::Mov, exportar::Resolucao::P720));
+    let _ = h.get_by_label("720×1280 · 24 FPS · MOV · ProRes");
+
+    // exportar cria o 9:16 e começa com o nome escolhido (o teste para logo em seguida)
+    let mut cfg = c.clone();
+    cfg.pasta = std::env::temp_dir();
+    let r = h.state_mut().comecar_exportacao(&cfg);
+    let JanelaExport::Andando { job } = r else { panic!("não começou") };
+    assert_eq!(h.state().formatos_derivados().len(), 1, "o 9:16 foi criado");
+    exportar::cancelar(&mut h.state_mut().sessao, job);
 }

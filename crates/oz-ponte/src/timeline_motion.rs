@@ -150,6 +150,18 @@ mod tests {
     }
 
     #[test]
+    fn apagar_keyframes_no_instante() {
+        let (mut p, comp) = tarja();
+        let mapa = MapaTempo { inicio_clipe: Tick::ZERO, corte_inicio: Tick::ZERO, duracao: Tick(p.comp(comp).unwrap().duration.0) };
+        let antes = faixas(&p, comp, &mapa);
+        let (i, f) = antes.iter().enumerate().find(|(_, f)| f.keyframes.len() >= 2).unwrap();
+        assert!(apagar_keyframes(&mut p, comp, i, &mapa, f.keyframes[0]) > 0);
+        let depois = faixas(&p, comp, &mapa);
+        assert!(!depois[i].keyframes.contains(&f.keyframes[0]));
+        assert!(depois[i].keyframes.contains(&f.keyframes[1]), "o outro fica");
+    }
+
+    #[test]
     fn keyframe_nao_sai_da_camada() {
         let (mut p, comp) = tarja();
         let mapa = MapaTempo { inicio_clipe: Tick::ZERO, corte_inicio: Tick::ZERO, duracao: Tick(p.comp(comp).unwrap().duration.0) };
@@ -178,6 +190,26 @@ mod tests {
             assert!(desloc.iter().all(|d| *d == s(10.0).0));
         }
     }
+}
+
+/// Apaga os keyframes de uma camada que estão num instante do vídeo (em todas as propriedades,
+/// como o losango único da timeline). Devolve quantos saíram.
+pub fn apagar_keyframes(projeto: &mut EcProject, comp: EcItemId, camada: usize, mapa: &MapaTempo, t: Tick) -> usize {
+    let Some(l) = projeto.comp_mut(comp).and_then(|c| c.layers.get_mut(camada)) else { return 0 };
+    let alvo = l.layer_time(effectcraft_time::Tick(mapa.video_para_motion(t).0));
+    let tolerancia = effectcraft_time::TICKS_PER_SECOND / 120;
+    let mut n = 0;
+    l.props.walk_mut(&mut |p| {
+        let antes = p.keys.len();
+        p.keys.retain(|k| (k.time.0 - alvo.0).abs() > tolerancia);
+        let tirou = antes - p.keys.len();
+        if tirou > 0 && p.keys.is_empty() {
+            // sem keyframes, a propriedade fica com o valor daquele instante
+            p.value = p.value_at(alvo);
+        }
+        n += tirou;
+    });
+    n
 }
 
 /// A caixa de cada camada visível no instante `t` (tempo do motion), em pixels da composição:

@@ -3,9 +3,95 @@
 use filmcraft_engine::Session;
 use serde_json::json;
 
+/// Tipo de arquivo de saída.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TipoArquivo {
+    /// MP4 H.264: abre em qualquer lugar.
+    Mp4,
+    /// MP4 H.265 (HEVC): arquivo menor, mesma qualidade (precisa da placa de vídeo NVIDIA).
+    Mp4Hevc,
+    /// MOV ProRes HQ: grande, para editar em outro programa sem perder qualidade.
+    Mov,
+    /// GIF animado (sem som).
+    Gif,
+}
+
+impl TipoArquivo {
+    pub const TODOS: [TipoArquivo; 4] = [TipoArquivo::Mp4, TipoArquivo::Mp4Hevc, TipoArquivo::Mov, TipoArquivo::Gif];
+    pub fn nome(self) -> &'static str {
+        match self {
+            TipoArquivo::Mp4 => "MP4",
+            TipoArquivo::Mp4Hevc => "MP4 · H.265",
+            TipoArquivo::Mov => "MOV · ProRes",
+            TipoArquivo::Gif => "GIF",
+        }
+    }
+    pub fn dica(self) -> &'static str {
+        match self {
+            TipoArquivo::Mp4 => "Abre em qualquer lugar (H.264)",
+            TipoArquivo::Mp4Hevc => "Arquivo menor, mesma qualidade",
+            TipoArquivo::Mov => "Para editar em outro programa sem perder qualidade",
+            TipoArquivo::Gif => "Animação sem som",
+        }
+    }
+    pub fn extensao(self) -> &'static str {
+        match self {
+            TipoArquivo::Mp4 | TipoArquivo::Mp4Hevc => "mp4",
+            TipoArquivo::Mov => "mov",
+            TipoArquivo::Gif => "gif",
+        }
+    }
+    fn formato(self) -> &'static str {
+        match self {
+            TipoArquivo::Mp4 => "h264",
+            TipoArquivo::Mp4Hevc => "hevc",
+            TipoArquivo::Mov => "prores",
+            TipoArquivo::Gif => "gif",
+        }
+    }
+}
+
+/// Resolução pelo lado menor (1080p = 1080 no lado menor, em pé ou deitado).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resolucao {
+    P720,
+    P1080,
+    P1440,
+    P2160,
+}
+
+impl Resolucao {
+    pub const TODAS: [Resolucao; 4] = [Resolucao::P720, Resolucao::P1080, Resolucao::P1440, Resolucao::P2160];
+    pub fn nome(self) -> &'static str {
+        match self {
+            Resolucao::P720 => "720p",
+            Resolucao::P1080 => "1080p",
+            Resolucao::P1440 => "2K",
+            Resolucao::P2160 => "4K",
+        }
+    }
+    pub fn lado_menor(self) -> u32 {
+        match self {
+            Resolucao::P720 => 720,
+            Resolucao::P1080 => 1080,
+            Resolucao::P1440 => 1440,
+            Resolucao::P2160 => 2160,
+        }
+    }
+    /// Escala sobre o tamanho da sequência e o tamanho final (pares, como os codecs pedem).
+    pub fn aplicar(self, largura: u32, altura: u32) -> (f32, (u32, u32)) {
+        let escala = self.lado_menor() as f32 / largura.min(altura).max(1) as f32;
+        let par = |v: u32| ((v as f32 * escala / 2.0).round() as u32) * 2;
+        (escala, (par(largura), par(altura)))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pedido {
     pub caminho: String,
+    pub tipo: TipoArquivo,
+    /// Sequência a exportar (um formato); `None` = a aberta.
+    pub sequencia: Option<u64>,
     /// Usar a placa de vídeo (NVENC / Media Foundation). Bem mais rápido; desligado usa o
     /// encoder próprio, só no processador.
     pub placa_de_video: bool,
@@ -26,12 +112,21 @@ pub enum Situacao {
 pub fn iniciar(s: &mut Session, p: &Pedido) -> Result<u64, String> {
     let mut params = json!({
         "path": p.caminho,
-        "format": "h264",
+        "format": p.tipo.formato(),
         "hardwareEncoding": if p.placa_de_video { "auto" } else { "off" },
         "gpuRendering": if p.placa_de_video { "auto" } else { "off" },
         "scale": p.escala,
         "wait": false,
     });
+    if let Some(seq) = p.sequencia {
+        params["sequence"] = json!(seq);
+    }
+    if p.tipo == TipoArquivo::Mov {
+        params["proresProfile"] = json!("hq");
+    }
+    if p.tipo == TipoArquivo::Gif {
+        params["audio"] = json!(false);
+    }
     if let Some((a, b)) = p.trecho {
         params["range"] = json!("custom");
         params["startSeconds"] = json!(a);
@@ -55,10 +150,24 @@ pub fn cancelar(s: &mut Session, job: u64) {
     let _ = s.execute("jobs.cancel", json!({"job": job}));
 }
 
+/// Pasta Vídeos do usuário.
+pub fn pasta_padrao() -> std::path::PathBuf {
+    std::env::var("USERPROFILE").map(|u| std::path::PathBuf::from(u).join("Videos")).unwrap_or_else(|_| std::env::temp_dir())
+}
+
 /// Pasta Vídeos do usuário: "oz video 1.mp4", "oz video 2.mp4"… o primeiro número livre.
 pub fn caminho_padrao() -> String {
-    let base = std::env::var("USERPROFILE").map(|u| std::path::PathBuf::from(u).join("Videos")).unwrap_or_else(|_| std::env::temp_dir());
-    proximo_livre(&base)
+    proximo_livre(&pasta_padrao())
+}
+
+/// Caracteres que o Windows não aceita em nome de arquivo.
+const PROIBIDOS: &str = r#"\/:*?"<>|"#;
+
+/// Caminho final: pasta + nome + extensão do tipo; se já existir, "nome 2", "nome 3"…
+pub fn caminho_final(pasta: &std::path::Path, nome: &str, tipo: TipoArquivo) -> std::path::PathBuf {
+    let limpo: String = nome.trim().chars().map(|c| if PROIBIDOS.contains(c) { '-' } else { c }).collect();
+    let limpo = if limpo.is_empty() { "oz video".to_string() } else { limpo };
+    crate::projeto::livre(&pasta.join(format!("{limpo}.{}", tipo.extensao())))
 }
 
 fn proximo_livre(pasta: &std::path::Path) -> String {
@@ -74,7 +183,7 @@ mod tests {
         let mut s = oz_motor::nova_sessao();
         s.execute("file.openDemoProject", json!({})).unwrap();
         let saida = std::env::temp_dir().join(format!("oz-video-export-{}.mp4", std::process::id()));
-        let pedido = Pedido { caminho: saida.to_string_lossy().to_string(), placa_de_video: false, trecho: Some((0.0, 1.0)), escala: 0.25 };
+        let pedido = Pedido { caminho: saida.to_string_lossy().to_string(), tipo: TipoArquivo::Mp4, sequencia: None, placa_de_video: false, trecho: Some((0.0, 1.0)), escala: 0.25 };
         let job = iniciar(&mut s, &pedido).unwrap();
         let inicio = std::time::Instant::now();
         let fim = loop {
@@ -91,6 +200,56 @@ mod tests {
         let tamanho = std::fs::metadata(&caminho).unwrap().len();
         assert!(tamanho > 1000, "arquivo de vídeo de verdade ({tamanho} bytes)");
         let _ = std::fs::remove_file(caminho);
+    }
+
+    fn exportar_e_esperar(s: &mut Session, p: &Pedido) -> String {
+        let job = iniciar(s, p).unwrap();
+        let inicio = std::time::Instant::now();
+        loop {
+            match situacao(s, job) {
+                Situacao::Andando(_) => {
+                    assert!(inicio.elapsed().as_secs() < 120, "travou");
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                Situacao::Pronto { caminho, .. } => return caminho,
+                Situacao::Falhou(e) => panic!("{e}"),
+            }
+        }
+    }
+
+    #[test]
+    fn exporta_mov_prores_e_gif() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        for tipo in [TipoArquivo::Mov, TipoArquivo::Gif] {
+            let caminho = caminho_final(&std::env::temp_dir(), &format!("oz-teste-{}-{:?}", std::process::id(), tipo), tipo);
+            let feito = exportar_e_esperar(&mut s, &Pedido { caminho: caminho.to_string_lossy().to_string(), tipo, sequencia: None, placa_de_video: false, trecho: Some((0.0, 0.3)), escala: 0.125 });
+            assert!(feito.to_lowercase().ends_with(tipo.extensao()), "{feito}");
+            assert!(std::fs::metadata(&feito).unwrap().len() > 100, "{tipo:?}");
+            let _ = std::fs::remove_file(feito);
+        }
+    }
+
+    #[test]
+    fn exporta_outro_formato_pela_sequencia() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        let principal = s.state.active_sequence.unwrap();
+        let v = crate::formatos::criar(&mut s, principal, crate::projeto::Formato::Vertical).unwrap();
+        let caminho = caminho_final(&std::env::temp_dir(), &format!("oz-teste-vertical-{}", std::process::id()), TipoArquivo::Mp4);
+        let feito = exportar_e_esperar(&mut s, &Pedido { caminho: caminho.to_string_lossy().to_string(), tipo: TipoArquivo::Mp4, sequencia: Some(v.0), placa_de_video: false, trecho: Some((0.0, 0.3)), escala: 0.25 });
+        assert!(std::fs::metadata(&feito).unwrap().len() > 100);
+        assert_eq!(s.state.active_sequence, Some(principal), "não trocou a sequência aberta");
+        let _ = std::fs::remove_file(feito);
+    }
+
+    #[test]
+    fn resolucao_pelo_lado_menor_e_nome_limpo() {
+        assert_eq!(Resolucao::P720.aplicar(1920, 1080).1, (1280, 720));
+        assert_eq!(Resolucao::P720.aplicar(1080, 1920).1, (720, 1280), "em pé também");
+        assert_eq!(Resolucao::P2160.aplicar(1920, 1080).1, (3840, 2160));
+        let c = caminho_final(std::path::Path::new("C:/x"), "meu: vídeo?", TipoArquivo::Mov);
+        assert!(c.to_string_lossy().ends_with("meu- vídeo-.mov"), "{}", c.display());
     }
 
     #[test]

@@ -3,6 +3,18 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Ajustes do primeiro teste do dono
+
+### Pedidos do dono
+- **Exportar no estilo CapCut:** nome do arquivo no topo, editável com um clique; escolher o formato na hora de exportar.
+- **Selecionar vários keyframes com uma caixa** e mover juntos.
+- **Mãozinha** sobre os clipes da timeline.
+
+### Técnico (a IA decidiu; impacto registrado)
+- Cursor de mão = `PointingHand` (no Windows, `Grab`/`Grabbing` viram as setas de mover). No visor continua a seta de mover (padrão de editor de imagem).
+- Exportar: proporção (16:9 / 9:16 / 1:1; se o formato não existe, é criado ao exportar), arquivo (MP4 H.264, MP4 H.265, MOV ProRes HQ, GIF sem som), resolução pelo lado menor (720p, 1080p, 2K, 4K). A sequência exportada vai pelo parâmetro `sequence`, sem trocar a que está aberta. Nome com caracteres proibidos do Windows vira "-"; se já existir, "nome 2".
+- Grupo de keyframes: move com o mesmo deslocamento (na ordem certa para um não cair em cima do outro); um passo de desfazer.
+
 ## 2026-10-20 — Pacote para o After Effects (primeira versão)
 
 ### Técnico (a IA decidiu; impacto registrado)

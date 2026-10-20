@@ -119,6 +119,8 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Keyframes selecionados no motion: (camada, instante no tempo do vídeo).
+    keys_sel: Vec<(usize, Tick)>,
     /// Mostrar a janela do formato derivado (ex.: 9:16) sobre a principal.
     janela_formato: bool,
     primeiro_passo_janela: bool,
@@ -191,6 +193,7 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            keys_sel: Vec::new(),
             janela_formato: false,
             primeiro_passo_janela: false,
             avisos_cache: std::cell::RefCell::new(None),
@@ -341,6 +344,7 @@ impl OzVideo {
 
     fn fechar_motion(&mut self) {
         self.motion = None;
+        self.keys_sel.clear();
         self.camada_sel = None;
         self.visor_chave = None;
         self.regua_ajustada = false;
@@ -754,7 +758,7 @@ impl OzVideo {
         } else {
             let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 420.0, cabecalho.top()), Pos2::new(cabecalho.right() - 16.0, cabecalho.bottom()));
             let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra).layout(egui::Layout::right_to_left(egui::Align::Center)));
-            b.label(egui::RichText::new("ARRASTE OS LOSANGOS · CTRL+Z DESFAZ").font(tema::mono(10.0)).color(ROTULO));
+            b.label(egui::RichText::new("ARRASTE OS LOSANGOS · CAIXA SELECIONA VÁRIOS · DEL APAGA · CTRL+Z").font(tema::mono(10.0)).color(ROTULO));
         }
         ui.painter().hline(area.x_range(), cabecalho.bottom(), Stroke::new(1.0, DIVISOR_FRACO));
 
@@ -823,13 +827,13 @@ impl OzVideo {
                 // o ponteiro mostra o que vai acontecer: aparar na borda, mover no meio, cortar com a navalha
                 if let Some(pt) = resp.hover_pos() {
                     let icone = match (&self.arraste, self.clipe_em(pt, &linhas)) {
-                        (Some(Arraste::Clipe { .. }), _) => Some(egui::CursorIcon::Grabbing),
+                        (Some(Arraste::Clipe { .. }), _) => Some(egui::CursorIcon::PointingHand),
                         (Some(Arraste::Borda { .. }), _) => Some(egui::CursorIcon::ResizeHorizontal),
                         (_, Some(_)) if self.ferramenta == Ferramenta::Navalha => Some(egui::CursorIcon::Crosshair),
                         (_, Some((c, _))) => {
                             let (xi, xf) = (self.regua.x(c.inicio), self.regua.x(c.fim));
                             let pega = PEGA_BORDA.min((xf - xi) / 4.0);
-                            Some(if (pt.x - xi).abs() <= pega || (xf - pt.x).abs() <= pega { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::Grab })
+                            Some(if (pt.x - xi).abs() <= pega || (xf - pt.x).abs() <= pega { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::PointingHand })
                         }
                         _ => None,
                     };
@@ -885,12 +889,14 @@ impl OzVideo {
                     p.rect(r, 5.0, MOTION_BARRA, Stroke::new(1.0, MOTION_BORDA), StrokeKind::Inside);
                     for k in &f.keyframes {
                         let mut t = *k;
-                        if let Some(Arraste::Keyframe { camada, de, para, .. }) = &self.arraste
-                            && *camada == i && de == k {
-                                t = *para;
-                                p.circle_stroke(Pos2::new(self.regua.x(*k), linha.center().y), 4.0, Stroke::new(1.0, BORDA_FORTE));
-                            }
-                        losango(&p, Pos2::new(self.regua.x(t), linha.center().y), DESTAQUE);
+                        let selecionado = self.keys_sel.contains(&(i, *k));
+                        if let Some(Arraste::Keyframe { de, para, .. }) = &self.arraste
+                            && selecionado
+                        {
+                            t = Tick(k.0 + para.0 - de.0);
+                            p.circle_stroke(Pos2::new(self.regua.x(*k), linha.center().y), 4.0, Stroke::new(1.0, BORDA_FORTE));
+                        }
+                        losango(&p, Pos2::new(self.regua.x(t), linha.center().y), if selecionado { GUIA } else { DESTAQUE });
                     }
                     y += 32.0;
                 }
@@ -933,9 +939,34 @@ impl OzVideo {
                 p.rect_stroke(referencia, 4.0, Stroke::new(1.5, COR_MOTION), StrokeKind::Outside);
 
                 self.camadas_tela = camadas_tela;
+                if let Some(Arraste::Caixa { de, ate }) = &self.arraste {
+                    let r = Rect::from_two_pos(*de, *ate);
+                    p.rect(r, 2.0, Color32::from_white_alpha(18), Stroke::new(1.0, Color32::from_white_alpha(140)), StrokeKind::Inside);
+                }
                 // mouse: arrastar o losango move o keyframe; o resto move o cursor
                 if resp.drag_started() {
-                    self.arraste = Some(origem.and_then(|o| self.comecar_arraste_keyframe(o, &linhas_camadas)).unwrap_or(Arraste::Cursor));
+                    let shift = ui.input(|i| i.modifiers.shift);
+                    self.arraste = Some(match origem.and_then(|o| self.comecar_arraste_keyframe(o, &linhas_camadas)) {
+                        Some(Arraste::Keyframe { camada, de, para, guia }) => {
+                            // pegar um losango fora da seleção seleciona só ele (Shift soma)
+                            if !self.keys_sel.contains(&(camada, de)) {
+                                if !shift {
+                                    self.keys_sel.clear();
+                                }
+                                self.keys_sel.push((camada, de));
+                            }
+                            Arraste::Keyframe { camada, de, para, guia }
+                        }
+                        _ => match origem {
+                            Some(o) if o.y > regua_r.bottom() && linhas_camadas.iter().any(|r| o.y <= r.bottom()) => {
+                                if !shift {
+                                    self.keys_sel.clear();
+                                }
+                                Arraste::Caixa { de: o, ate: o }
+                            }
+                            _ => Arraste::Cursor,
+                        },
+                    });
                 }
                 if resp.dragged()
                     && let Some(pt) = ponteiro {
@@ -947,9 +978,28 @@ impl OzVideo {
                 if resp.clicked()
                     && let Some(pt) = ponteiro
                 {
-                    self.cursor = Tick(self.regua.tempo(pt.x).0.clamp(0, self.duracao.0));
-                    if let Some(i) = self.camadas_tela.iter().position(|r| r.y_range().contains(pt.y)) {
-                        self.camada_sel = Some(i);
+                    let shift = ui.input(|i| i.modifiers.shift);
+                    match self.comecar_arraste_keyframe(pt, &linhas_camadas) {
+                        Some(Arraste::Keyframe { camada, de, .. }) => {
+                            if !shift {
+                                self.keys_sel.clear();
+                            }
+                            if let Some(i) = self.keys_sel.iter().position(|k| *k == (camada, de)) {
+                                self.keys_sel.remove(i);
+                            } else {
+                                self.keys_sel.push((camada, de));
+                            }
+                            self.camada_sel = Some(camada);
+                        }
+                        _ => {
+                            if !shift {
+                                self.keys_sel.clear();
+                            }
+                            self.cursor = Tick(self.regua.tempo(pt.x).0.clamp(0, self.duracao.0));
+                            if let Some(i) = self.camadas_tela.iter().position(|r| r.y_range().contains(pt.y)) {
+                                self.camada_sel = Some(i);
+                            }
+                        }
                     }
                 }
             }
@@ -1128,13 +1178,15 @@ enum Arraste {
     Clipe { id: ClipId, desloc: Tick, novo_inicio: Tick, trilha: String, guia: Option<Tick> },
     Borda { id: ClipId, borda: edicao::Borda, original: Tick, nova: Tick, guia: Option<Tick> },
     Keyframe { camada: usize, de: Tick, para: Tick, guia: Option<Tick> },
+    /// Caixa de seleção de keyframes (arrastar num espaço vazio da timeline do motion).
+    Caixa { de: Pos2, ate: Pos2 },
 }
 
 impl Arraste {
     fn guia(&self) -> Option<Tick> {
         match self {
             Arraste::Clipe { guia, .. } | Arraste::Borda { guia, .. } | Arraste::Keyframe { guia, .. } => *guia,
-            Arraste::Cursor => None,
+            Arraste::Cursor | Arraste::Caixa { .. } => None,
         }
     }
 }
@@ -1226,6 +1278,9 @@ impl OzVideo {
                 let (para, guia) = edicao::imantar(t, &alvos_keyframe, tolerancia);
                 self.arraste = Some(Arraste::Keyframe { camada, de, para, guia });
             }
+            Some(Arraste::Caixa { de, .. }) => {
+                self.arraste = Some(Arraste::Caixa { de, ate: pt });
+            }
         }
     }
 
@@ -1252,7 +1307,38 @@ impl OzVideo {
             }
             Some(Arraste::Borda { id, borda, original, nova, .. }) => edicao::aparar(&mut self.sessao, id, borda, Tick(nova.0 - original.0)),
             Some(Arraste::Keyframe { camada, de, para, .. }) => {
-                self.editar_motion(true, |projeto, comp, mapa| oz_ponte::timeline_motion::mover_keyframes(projeto, comp, camada, mapa, de, para) > 0);
+                let delta = para.0 - de.0;
+                let mut grupo = self.keys_sel.clone();
+                if !grupo.contains(&(camada, de)) {
+                    grupo = vec![(camada, de)];
+                }
+                // andando para a direita, move primeiro os de trás (e vice-versa) para um não cair em cima do outro
+                grupo.sort_by_key(|(_, t)| if delta > 0 { -t.0 } else { t.0 });
+                let g = grupo.clone();
+                self.editar_motion(true, move |projeto, comp, mapa| {
+                    let mut n = 0;
+                    for (c, t) in &g {
+                        n += oz_ponte::timeline_motion::mover_keyframes(projeto, comp, *c, mapa, *t, Tick(t.0 + delta));
+                    }
+                    n > 0
+                });
+                self.keys_sel = grupo.into_iter().map(|(c, t)| (c, Tick(t.0 + delta))).collect();
+                return;
+            }
+            Some(Arraste::Caixa { de, ate }) => {
+                let r = Rect::from_two_pos(de, ate);
+                if let Some(m) = &self.motion {
+                    for (i, linha) in self.camadas_tela.iter().enumerate() {
+                        if !linha.y_range().intersects(r.y_range()) {
+                            continue;
+                        }
+                        for k in m.faixas.get(i).map(|f| f.keyframes.as_slice()).unwrap_or(&[]) {
+                            if r.x_range().contains(self.regua.x(*k)) && !self.keys_sel.contains(&(i, *k)) {
+                                self.keys_sel.push((i, *k));
+                            }
+                        }
+                    }
+                }
                 return;
             }
             Some(Arraste::Cursor) | None => return,
@@ -1391,6 +1477,10 @@ impl OzVideo {
             return;
         }
         if self.motion.is_some() {
+            if (tecla(egui::Key::Delete) || tecla(egui::Key::Backspace)) && !self.keys_sel.is_empty() {
+                let g = std::mem::take(&mut self.keys_sel);
+                self.editar_motion(true, move |projeto, comp, mapa| g.iter().map(|(c, t)| oz_ponte::timeline_motion::apagar_keyframes(projeto, comp, *c, mapa, *t)).sum::<usize>() > 0);
+            }
             return;
         }
         if ctrl && tecla(egui::Key::K) {
@@ -1425,8 +1515,27 @@ fn losango(p: &egui::Painter, c: Pos2, cor: Color32) {
 // ---------------------------------------------------------------------------------------------
 
 /// A janela de exportar, nas suas etapas.
+/// Proporção escolhida na exportação: um formato que já existe, ou um novo (criado ao exportar).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum EscolhaFormato {
+    Existente(filmcraft_project::ItemId),
+    Novo(projeto::Formato),
+}
+
+/// O que a pessoa escolhe antes de exportar (estilo CapCut: o nome fica no topo e é editável).
+#[derive(Clone, Debug)]
+struct ConfigExport {
+    nome: String,
+    pasta: std::path::PathBuf,
+    editando_nome: bool,
+    placa: bool,
+    tipo: exportar::TipoArquivo,
+    resolucao: exportar::Resolucao,
+    formato: EscolhaFormato,
+}
+
 enum JanelaExport {
-    Configurando { caminho: String, placa: bool },
+    Configurando(ConfigExport),
     Andando { job: u64 },
     Pronto { caminho: String, segundos: f64 },
     Falhou(String),
@@ -1490,7 +1599,25 @@ impl OzVideo {
         if matches!(self.exportacao, Some(JanelaExport::Andando { .. })) {
             return;
         }
-        self.exportacao = Some(JanelaExport::Configurando { caminho: exportar::caminho_padrao(), placa: true });
+        let nome = match &self.caminho {
+            Some(_) => self.nome_projeto.clone(),
+            None => std::path::Path::new(&exportar::caminho_padrao()).file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "oz video".into()),
+        };
+        let (formato, lado) = match self.sessao.active_sequence() {
+            Some(q) => (self.sessao.state.active_sequence.map(EscolhaFormato::Existente), q.settings.width.min(q.settings.height)),
+            None => (None, 1080),
+        };
+        let resolucao = exportar::Resolucao::TODAS.into_iter().min_by_key(|r| r.lado_menor().abs_diff(lado)).unwrap_or(exportar::Resolucao::P1080);
+        let Some(formato) = formato else { return };
+        self.exportacao = Some(JanelaExport::Configurando(ConfigExport {
+            nome,
+            pasta: exportar::pasta_padrao(),
+            editando_nome: false,
+            placa: true,
+            tipo: exportar::TipoArquivo::Mp4,
+            resolucao,
+            formato,
+        }));
     }
 
     fn janela_exportar(&mut self, ctx: &egui::Context) {
@@ -1499,37 +1626,101 @@ impl OzVideo {
         let mut proximo: Option<JanelaExport> = None;
         let quadro = egui::Frame::new().fill(SUPERFICIE).stroke(Stroke::new(1.0, BORDA)).corner_radius(14).inner_margin(egui::Margin::same(22));
         egui::Modal::new(egui::Id::new("exportar")).frame(quadro).backdrop_color(Color32::from_black_alpha(170)).show(ctx, |ui| {
-            ui.set_width(460.0);
-            ui.label(egui::RichText::new("Exportar vídeo").font(tema::forte(17.0)));
-            ui.add_space(12.0);
+            ui.set_width(600.0);
+            rotulo(ui, "EXPORTAR");
+            ui.add_space(4.0);
             match &estado {
-                JanelaExport::Configurando { caminho, placa } => {
-                    let (mut caminho, mut placa) = (caminho.clone(), *placa);
-                    let lista = {
-                        let mut l: Vec<formatos::InfoFormato> = self.principal().map(|p| formatos::formatos(&self.sessao).into_iter().filter(|f| f.seq == p).collect()).unwrap_or_default();
-                        l.extend(self.formatos_derivados());
-                        l
-                    };
-                    if lista.len() > 1 {
-                        rotulo(ui, "FORMATO");
+                JanelaExport::Configurando(cfg) => {
+                    let mut cfg = cfg.clone();
+                    // opções de proporção: as que existem e as que ainda dá para criar
+                    let mut opcoes: Vec<(String, EscolhaFormato)> = Vec::new();
+                    let mut existentes: Vec<formatos::InfoFormato> = self.principal().map(|p| formatos::formatos(&self.sessao).into_iter().filter(|f| f.seq == p).collect()).unwrap_or_default();
+                    existentes.extend(self.formatos_derivados());
+                    for f in projeto::Formato::TODOS {
+                        let (w, h) = f.tamanho();
+                        let rot = formatos::InfoFormato { seq: filmcraft_project::ItemId(0), nome: String::new(), tamanho: (w, h) }.rotulo();
+                        match existentes.iter().find(|e| e.rotulo() == rot) {
+                            Some(e) => opcoes.push((rot, EscolhaFormato::Existente(e.seq))),
+                            None => opcoes.push((rot, EscolhaFormato::Novo(f))),
+                        }
+                    }
+                    let tamanho_seq = match cfg.formato {
+                        EscolhaFormato::Existente(id) => self.sessao.project.sequence(id).map(|q| (q.settings.width, q.settings.height)),
+                        EscolhaFormato::Novo(f) => Some(f.tamanho()),
+                    }
+                    .unwrap_or((1920, 1080));
+                    let (_, (fw, fh)) = cfg.resolucao.aplicar(tamanho_seq.0, tamanho_seq.1);
+
+                    // título = nome do arquivo, clicável para renomear (como no CapCut)
+                    if cfg.editando_nome {
+                        let r = ui.add(egui::TextEdit::singleline(&mut cfg.nome).font(tema::forte(17.0)).desired_width(f32::INFINITY));
+                        if !r.has_focus() && !r.lost_focus() {
+                            r.request_focus();
+                        }
+                        if r.lost_focus() {
+                            cfg.editando_nome = false;
+                        }
+                    } else {
                         ui.horizontal(|ui| {
-                            for f in &lista {
-                                let ativo = self.sessao.state.active_sequence == Some(f.seq);
-                                if aba(ui, &f.rotulo(), ativo).clicked() && !ativo {
-                                    self.abrir_formato(f.seq);
-                                }
+                            let r = ui.add(egui::Label::new(egui::RichText::new(&cfg.nome).font(tema::forte(17.0))).sense(Sense::click())).on_hover_text("Clique para renomear");
+                            if r.hovered() {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+                            }
+                            let l = ui.add(egui::Label::new(egui::RichText::new(format!(".{}", cfg.tipo.extensao())).font(tema::forte(17.0)).color(ROTULO)).sense(Sense::click()));
+                            if r.clicked() || l.clicked() {
+                                cfg.editando_nome = true;
                             }
                         });
-                        ui.add_space(8.0);
                     }
-                    rotulo(ui, "ARQUIVO");
-                    ui.add(egui::TextEdit::singleline(&mut caminho).desired_width(f32::INFINITY));
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(cortar(&cfg.pasta.to_string_lossy(), 52)).small().color(TEXTO_FRACO));
+                        if ui.small_button("Alterar pasta…").clicked()
+                            && let Some(p) = rfd::FileDialog::new().set_title("Onde salvar o vídeo").set_directory(&cfg.pasta).pick_folder()
+                        {
+                            cfg.pasta = p;
+                        }
+                    });
+                    ui.add_space(14.0);
+
+                    rotulo(ui, "PROPORÇÃO");
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        for (rot, op) in &opcoes {
+                            let texto = match op {
+                                EscolhaFormato::Novo(f) => format!("{rot} · {}", f.uso()),
+                                EscolhaFormato::Existente(_) => rot.clone(),
+                            };
+                            if aba(ui, &texto, cfg.formato == *op).on_hover_text(if matches!(op, EscolhaFormato::Novo(_)) { "Cria este formato com o mesmo conteúdo e exporta" } else { "Formato do projeto" }).clicked() {
+                                cfg.formato = *op;
+                            }
+                        }
+                    });
                     ui.add_space(10.0);
-                    if let Some(seq) = self.sessao.active_sequence() {
-                        rotulo(ui, &format!("MP4 · H.264 · {}×{} · {:.2} FPS", seq.settings.width, seq.settings.height, self.fps));
-                    }
+                    rotulo(ui, "ARQUIVO");
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        for t in exportar::TipoArquivo::TODOS {
+                            if aba(ui, t.nome(), cfg.tipo == t).on_hover_text(t.dica()).clicked() {
+                                cfg.tipo = t;
+                            }
+                        }
+                    });
+                    ui.add_space(10.0);
+                    rotulo(ui, "RESOLUÇÃO");
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        for r in exportar::Resolucao::TODAS {
+                            if aba(ui, r.nome(), cfg.resolucao == r).clicked() {
+                                cfg.resolucao = r;
+                            }
+                        }
+                    });
+                    ui.add_space(12.0);
+                    rotulo(ui, &format!("{fw}×{fh} · {:.0} FPS · {}", self.fps, cfg.tipo.nome()));
                     ui.add_space(8.0);
-                    ui.checkbox(&mut placa, "Usar a placa de vídeo (bem mais rápido)");
+                    if cfg.tipo != exportar::TipoArquivo::Gif {
+                        ui.checkbox(&mut cfg.placa, "Usar a placa de vídeo (bem mais rápido)");
+                    }
                     ui.add_space(16.0);
                     ui.horizontal(|ui| {
                         if ui.button("Cancelar").clicked() {
@@ -1537,15 +1728,11 @@ impl OzVideo {
                         }
                         let botao = egui::Button::new(egui::RichText::new("Exportar").color(FUNDO)).fill(DESTAQUE);
                         if ui.add(botao).clicked() {
-                            let pedido = exportar::Pedido { caminho: caminho.clone(), placa_de_video: placa, trecho: None, escala: 1.0 };
-                            proximo = Some(match exportar::iniciar(&mut self.sessao, &pedido) {
-                                Ok(job) => JanelaExport::Andando { job },
-                                Err(e) => JanelaExport::Falhou(e),
-                            });
+                            proximo = Some(self.comecar_exportacao(&cfg));
                         }
                     });
                     if proximo.is_none() && !fechar {
-                        proximo = Some(JanelaExport::Configurando { caminho, placa });
+                        proximo = Some(JanelaExport::Configurando(cfg));
                     }
                 }
                 JanelaExport::Andando { job } => {
@@ -1593,7 +1780,8 @@ impl OzVideo {
         });
         // Esc ou clique fora fecham a janela, menos durante a exportação
         let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        if esc && !matches!(proximo, Some(JanelaExport::Andando { .. })) {
+        let renomeando = matches!(&proximo, Some(JanelaExport::Configurando(c)) if c.editando_nome);
+        if esc && !renomeando && !matches!(proximo, Some(JanelaExport::Andando { .. })) {
             fechar = true;
         }
         self.exportacao = if fechar { None } else { proximo };
@@ -2432,7 +2620,7 @@ impl OzVideo {
         if let Some(p) = resp.hover_pos() {
             let icone = match (&self.arraste_visor, &selecionada) {
                 (Some(ArrasteVisor::Escala { .. }), _) => Some(egui::CursorIcon::ResizeNwSe),
-                (Some(ArrasteVisor::Mover { .. }), _) => Some(egui::CursorIcon::Grabbing),
+                (Some(ArrasteVisor::Mover { .. }), _) => Some(egui::CursorIcon::Move),
                 (_, Some(c)) if canto_sob(p, c) => Some(egui::CursorIcon::ResizeNwSe),
                 _ => alcas::clipe_em(&caixas, da_tela(p)).map(|_| egui::CursorIcon::Move),
             };
@@ -2581,7 +2769,7 @@ impl OzVideo {
         if let Some(p) = resp.hover_pos() {
             let icone = match (&self.arraste_camada, &selecionada) {
                 (Some(ArrasteCamada::Escala { .. }), _) => Some(egui::CursorIcon::ResizeNwSe),
-                (Some(ArrasteCamada::Mover { .. }), _) => Some(egui::CursorIcon::Grabbing),
+                (Some(ArrasteCamada::Mover { .. }), _) => Some(egui::CursorIcon::Move),
                 (_, Some(c)) if canto_sob(p, c) => Some(egui::CursorIcon::ResizeNwSe),
                 _ => sob(da_tela(p)).map(|_| egui::CursorIcon::Move),
             };
@@ -3304,7 +3492,7 @@ impl OzVideo {
 
         let resp = ui.interact(j, ui.id().with("janela-formato"), Sense::click_and_drag());
         if resp.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
         if resp.drag_started() {
             soltar_foco(ui.ctx());
@@ -3402,6 +3590,41 @@ fn gerar_pacote_after(arquivo: &str, pasta: &std::path::Path, nome: &str) -> Res
     std::fs::write(dir.join("LEIA-ME.txt"), oz_ponte::after::relatorio(&pacote, nome)).map_err(|e| e.to_string())?;
     std::fs::write(dir.join(format!("{nome}.ozmotion")), &bytes).map_err(|e| e.to_string())?;
     Ok(dir)
+}
+
+
+impl OzVideo {
+    /// Resolve as escolhas (cria o formato se for novo) e começa a exportar.
+    fn comecar_exportacao(&mut self, cfg: &ConfigExport) -> JanelaExport {
+        let seq = match cfg.formato {
+            EscolhaFormato::Existente(id) => id,
+            EscolhaFormato::Novo(f) => {
+                let Some(p) = self.principal() else { return JanelaExport::Falhou("sem sequência".into()) };
+                match formatos::criar(&mut self.sessao, p, f) {
+                    Ok(id) => {
+                        self.recarregar();
+                        id
+                    }
+                    Err(e) => return JanelaExport::Falhou(e),
+                }
+            }
+        };
+        let (w, h) = self.sessao.project.sequence(seq).map(|q| (q.settings.width, q.settings.height)).unwrap_or((1920, 1080));
+        let (escala, _) = cfg.resolucao.aplicar(w, h);
+        let caminho = exportar::caminho_final(&cfg.pasta, &cfg.nome, cfg.tipo);
+        let pedido = exportar::Pedido {
+            caminho: caminho.to_string_lossy().to_string(),
+            tipo: cfg.tipo,
+            sequencia: Some(seq.0),
+            placa_de_video: cfg.placa && cfg.tipo != exportar::TipoArquivo::Gif,
+            trecho: None,
+            escala,
+        };
+        match exportar::iniciar(&mut self.sessao, &pedido) {
+            Ok(job) => JanelaExport::Andando { job },
+            Err(e) => JanelaExport::Falhou(e),
+        }
+    }
 }
 
 #[cfg(test)]
