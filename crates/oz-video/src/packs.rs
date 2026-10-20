@@ -108,6 +108,58 @@ pub fn copia_para_projeto(preset: &Preset, pasta: &Path) -> Result<PathBuf, Stri
     Ok(destino)
 }
 
+/// Extensão do pack em arquivo único (para distribuir).
+pub const EXTENSAO_PACK: &str = "ozpack";
+/// Versão do formato `.ozpack`.
+const FORMATO_PACK: u64 = 1;
+
+/// Junta o pack num arquivo `.ozpack` (JSON com o `pack.json` e cada `.ozmotion` dentro).
+pub fn exportar(pack: &Pack, destino: &Path) -> Result<(), String> {
+    let mut presets = serde_json::Map::new();
+    for pr in &pack.presets {
+        let texto = std::fs::read_to_string(&pr.arquivo).map_err(|e| format!("Não consegui ler {}: {e}", pr.nome))?;
+        presets.insert(pr.nome.clone(), Value::String(texto));
+    }
+    let v = json!({
+        "ozpack": FORMATO_PACK,
+        "nome": pack.nome,
+        "autor": pack.autor,
+        "versao": pack.versao,
+        "presets": presets,
+    });
+    let tmp = destino.with_extension("ozpack.tmp");
+    std::fs::write(&tmp, serde_json::to_string(&v).unwrap_or_default()).map_err(|e| format!("Não consegui gravar o pack: {e}"))?;
+    std::fs::rename(&tmp, destino).map_err(|e| format!("Não consegui gravar o pack: {e}"))
+}
+
+/// Instala um `.ozpack` na pasta dos packs. Um pack com o mesmo nome é atualizado (presets com o
+/// mesmo nome são trocados, os outros ficam). Presets que não são motion válido são recusados.
+pub fn importar(raiz: &Path, arquivo: &Path) -> Result<Pack, String> {
+    let texto = std::fs::read_to_string(arquivo).map_err(|e| format!("Não consegui ler o pack: {e}"))?;
+    let v: Value = serde_json::from_str(&texto).map_err(|_| "Este arquivo não é um pack do OZ Vídeo.".to_string())?;
+    let formato = v["ozpack"].as_u64().ok_or("Este arquivo não é um pack do OZ Vídeo.")?;
+    if formato > FORMATO_PACK {
+        return Err("Este pack foi feito numa versão mais nova do OZ Vídeo: atualize o app.".into());
+    }
+    let nome = v["nome"].as_str().filter(|n| !n.trim().is_empty()).ok_or("Pack sem nome.")?;
+    let presets = v["presets"].as_object().ok_or("Pack sem presets.")?;
+    // confere tudo antes de gravar qualquer coisa
+    for (n, m) in presets {
+        let ok = m.as_str().is_some_and(|t| oz_ponte::ler_arquivo(t.as_bytes()).is_ok());
+        if !ok {
+            return Err(format!("O preset \"{n}\" está estragado; nada foi instalado."));
+        }
+    }
+    let pasta = criar_pack(raiz, nome, v["autor"].as_str().unwrap_or_default())?;
+    let info = json!({ "nome": nome_limpo(nome), "autor": v["autor"], "versao": v["versao"].as_str().unwrap_or("1.0"), "app": "oz video" });
+    std::fs::write(pasta.join(ARQUIVO_PACK), serde_json::to_string_pretty(&info).unwrap_or_default()).map_err(|e| e.to_string())?;
+    for (n, m) in presets {
+        let destino = pasta.join(format!("{}.ozmotion", nome_limpo(n)));
+        std::fs::write(&destino, m.as_str().unwrap_or_default()).map_err(|e| format!("Não consegui gravar {n}: {e}"))?;
+    }
+    ler_pack(&pasta).ok_or_else(|| "Pack instalado mas não consegui ler de volta.".into())
+}
+
 /// Garante o pack embutido na pasta (recria os arquivos que faltarem).
 pub fn garantir_embutido(raiz: &Path) {
     let pasta = raiz.join(PACK_EMBUTIDO);
@@ -184,6 +236,45 @@ mod tests {
         garantir_embutido(&r);
         assert_eq!(listar(&r)[0].presets.len(), 5);
         let _ = std::fs::remove_dir_all(r);
+    }
+
+    #[test]
+    fn exportar_e_importar_ozpack() {
+        let r = raiz("ozpack");
+        garantir_embutido(&r);
+        let embutido = listar(&r)[0].clone();
+        let pasta = criar_pack(&r, "Títulos", "Valter").unwrap();
+        for pr in embutido.presets.iter().take(3) {
+            salvar_preset(&pasta, &pr.nome, &pr.arquivo).unwrap();
+        }
+        let pack = listar(&r).into_iter().find(|p| p.nome == "Títulos").unwrap();
+        let arq = r.join("Títulos.ozpack");
+        exportar(&pack, &arq).unwrap();
+
+        // em outro computador (outra pasta de packs)
+        let outro = raiz("ozpack-outro");
+        let instalado = importar(&outro, &arq).unwrap();
+        assert_eq!((instalado.nome.as_str(), instalado.autor.as_str()), ("Títulos", "Valter"));
+        assert_eq!(instalado.presets.iter().map(|p| &p.nome).collect::<Vec<_>>(), pack.presets.iter().map(|p| &p.nome).collect::<Vec<_>>());
+        for (a, b) in instalado.presets.iter().zip(&pack.presets) {
+            assert_eq!(std::fs::read(&a.arquivo).unwrap(), std::fs::read(&b.arquivo).unwrap(), "{}", a.nome);
+        }
+        // importar de novo atualiza, não duplica
+        importar(&outro, &arq).unwrap();
+        assert_eq!(listar(&outro).len(), 1);
+        assert_eq!(listar(&outro)[0].presets.len(), 3);
+
+        // arquivos que não são pack, ou com preset estragado, não instalam nada
+        let ruim = r.join("ruim.ozpack");
+        std::fs::write(&ruim, "{}").unwrap();
+        assert!(importar(&outro, &ruim).is_err());
+        std::fs::write(&ruim, r#"{"ozpack":1,"nome":"Quebrado","presets":{"x":"não"}}"#).unwrap();
+        assert!(importar(&outro, &ruim).is_err());
+        assert!(!outro.join("Quebrado").exists(), "nada gravado");
+        std::fs::write(&ruim, r#"{"ozpack":99,"nome":"Futuro","presets":{}}"#).unwrap();
+        assert!(importar(&outro, &ruim).unwrap_err().contains("mais nova"));
+        let _ = std::fs::remove_dir_all(r);
+        let _ = std::fs::remove_dir_all(outro);
     }
 
     #[test]

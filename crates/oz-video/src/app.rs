@@ -272,6 +272,10 @@ impl OzVideo {
         if let Some(arquivo) = args.iter().skip(1).find(|a| a.to_ascii_lowercase().ends_with(&format!(".{}", projeto::EXTENSAO))) {
             app.abrir_projeto(std::path::Path::new(arquivo));
         }
+        // um .ozpack passado ao abrir (duplo clique) é instalado
+        if let Some(arquivo) = args.iter().skip(1).find(|a| a.to_ascii_lowercase().ends_with(&format!(".{}", packs::EXTENSAO_PACK))) {
+            app.importar_pack(std::path::Path::new(arquivo));
+        }
         // `--abrir-motion` (e `--so-motion`) abre direto a timeline do primeiro motion e
         // `--exportar` abre a janela de exportar: usados para conferir a tela sem clicar
         // `--medir-play <video> <resultado.txt> [--sem-gpu]`: abre o vídeo, dá play 5 s e grava
@@ -555,6 +559,10 @@ impl OzVideo {
     fn arquivos_soltos(&mut self, ctx: &egui::Context) {
         let soltos: Vec<String> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_string_lossy().to_string()).filter(|p| !p.is_empty()).collect());
         for caminho in soltos {
+            if caminho.to_ascii_lowercase().ends_with(&format!(".{}", packs::EXTENSAO_PACK)) {
+                self.importar_pack(std::path::Path::new(&caminho));
+                continue;
+            }
             let r = edicao::importar(&mut self.sessao, &caminho, self.cursor);
             if let Err(e) = r {
                 self.aviso = Some(format!("Não consegui importar: {e}"));
@@ -4334,9 +4342,18 @@ impl OzVideo {
         ui.label(egui::RichText::new("Clique para pôr no cursor.").small().color(TEXTO_FRACO));
         ui.add_space(8.0);
         let mut aplicar: Option<packs::Preset> = None;
+        let mut exportar_pack: Option<packs::Pack> = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).max_height(ui.available_height() - 40.0).show(ui, |ui| {
             for pack in &self.packs {
-                rotulo(ui, &format!("{} · {}", pack.nome.to_uppercase(), pack.presets.len()));
+                ui.horizontal(|ui| {
+                    rotulo(ui, &format!("{} · {}", pack.nome.to_uppercase(), pack.presets.len()));
+                    if !pack.embutido()
+                        && !pack.presets.is_empty()
+                        && ui.small_button("Exportar").on_hover_text("Um arquivo .ozpack para distribuir este pack").clicked()
+                    {
+                        exportar_pack = Some(pack.clone());
+                    }
+                });
                 ui.add_space(4.0);
                 if pack.presets.is_empty() {
                     ui.label(egui::RichText::new("Vazio. Abra um motion e use \"Salvar como preset\".").small().color(TEXTO_FRACO));
@@ -4363,8 +4380,36 @@ impl OzVideo {
                 self.recarregar_packs();
             }
         });
+        if ui.small_button("Importar pack (.ozpack)…").clicked()
+            && let Some(arq) = rfd::FileDialog::new().set_title("Importar pack").add_filter("Pack do OZ Vídeo", &[packs::EXTENSAO_PACK]).pick_file()
+        {
+            self.importar_pack(&arq);
+        }
+        if let Some(pack) = exportar_pack
+            && let Some(destino) = rfd::FileDialog::new()
+                .set_title("Exportar pack")
+                .set_file_name(format!("{}.{}", pack.nome, packs::EXTENSAO_PACK))
+                .add_filter("Pack do OZ Vídeo", &[packs::EXTENSAO_PACK])
+                .save_file()
+        {
+            self.aviso = Some(match packs::exportar(&pack, &destino) {
+                Ok(()) => format!("Pack exportado: {}", destino.display()),
+                Err(e) => e,
+            });
+        }
         if let Some(pr) = aplicar {
             self.aplicar_preset(&pr);
+        }
+    }
+
+    fn importar_pack(&mut self, arquivo: &std::path::Path) {
+        match packs::importar(&self.raiz_packs, arquivo) {
+            Ok(p) => {
+                self.aviso = Some(format!("Pack \"{}\" instalado com {} presets.", p.nome, p.presets.len()));
+                self.aba_esquerda = AbaEsquerda::Presets;
+                self.recarregar_packs();
+            }
+            Err(e) => self.aviso = Some(e),
         }
     }
 
