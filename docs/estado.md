@@ -54,6 +54,7 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - Keyframes criados pelo OZ (texto, entradas) caem em quadros inteiros, como no After.
 - **Ajustes do primeiro teste do dono (20/10, noite):** mãozinha na timeline (o Windows desenha "Grab" como setas); caixa de seleção de keyframes no motion (Shift soma, arrastar move o grupo, Delete apaga); exportar com nome editável no topo, pasta, proporção (cria o formato se faltar), tipo de arquivo (MP4, MP4 H.265, MOV ProRes, GIF) e resolução (720p a 4K).
 - **Visor pela placa de vídeo:** play com quadros decodificados à frente e montados na GPU (39% menos processador no exemplo).
+- **Nada pesado na thread da tela:** visor (GPU ou processador) e miniaturas da timeline saem de um servidor de quadros único, com threads próprias e o cache da memória escolhida; a tela mostra o quadro pronto mais perto e redesenha quando o pedido chega. Play no processador: ~23 de 24 quadros/s no exemplo.
 - **Configurações** (botão no topo e na tela inicial): pasta de cache (com tamanho e "Limpar"), memória RAM (0,5 GB até metade da RAM do PC) e renderização Placa de vídeo / Processador.
 - 123 testes automáticos passando (`cargo test --workspace`), 15 deles simulando mouse e teclado na tela (egui_kittest), mais 1 manual na placa de som (`-- --ignored`).
 - Bugs: BUG-0001 (motion offline ao reabrir) encontrado por teste e corrigido.

@@ -26,6 +26,7 @@ use crate::exportar;
 use crate::formatos;
 use crate::configuracoes;
 use crate::previa_gpu;
+use crate::quadros;
 use crate::projeto;
 use crate::propriedades_clipe;
 use crate::som;
@@ -129,6 +130,8 @@ pub struct OzVideo {
     render_state: Option<eframe::egui_wgpu::RenderState>,
     /// Prévia pela placa de vídeo (`None` sem GPU: o visor monta no processador).
     previa: Option<previa_gpu::PreviaGpu>,
+    /// Quadros prontos montados fora da tela (visor e miniaturas).
+    quadros: quadros::Quadros,
     /// Textura de GPU mostrada no visor (quando a prévia de GPU está em uso).
     visor_gpu: Option<(egui::TextureId, (u32, u32))>,
     /// `--medir-play`: (início, quadros diferentes mostrados, último quadro, arquivo do resultado).
@@ -170,6 +173,7 @@ impl OzVideo {
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
         let aviso = if exemplo { abrir_exemplo(&mut sessao, &config.pasta_cache()).err() } else { None };
+        let quadros = quadros::Quadros::novo(&sessao, config.bytes_cache_quadros());
         let mut app = Self {
             sessao,
             trilhas: Vec::new(),
@@ -215,6 +219,7 @@ impl OzVideo {
             janela_config: None,
             render_state: cc.wgpu_render_state.clone(),
             previa: None,
+            quadros,
             visor_gpu: None,
             medicao: None,
             quadro_mostrado: -1,
@@ -258,9 +263,7 @@ impl OzVideo {
                     let _ = edicao::importar(&mut s, video, Tick::ZERO);
                 }
                 app.trocar_sessao(s, None, "Medição".into());
-                if let Some(p) = &mut app.previa {
-                    p.acompanhar(&app.sessao, &cc.egui_ctx);
-                }
+                app.acompanhar_quadros(&cc.egui_ctx);
                 app.alternar_play();
                 app.medicao = Some((Instant::now(), 0, -1, std::path::PathBuf::from(saida)));
             }
@@ -416,7 +419,7 @@ impl OzVideo {
                 let revisao = self.sessao.revision.wrapping_add(self.revisao_motion << 32);
                 // tocando: meia resolução (fluido); parado: resolução cheia (nítido para conferir)
                 let escala = if self.tocando.is_some() { 0.5 } else { 1.0 };
-                match p.quadro(&self.sessao, seq, self.cursor, escala, revisao, self.tocando.is_some()) {
+                match p.quadro(&self.quadros.servidor, &self.sessao, seq, self.cursor, escala, revisao, self.tocando.is_some()) {
                     Some(t) => {
                         self.visor_gpu = Some(t);
                         self.quadro_mostrado = p.quadro_na_tela().unwrap_or(-1);
@@ -438,14 +441,32 @@ impl OzVideo {
             let m = self.motion.as_ref().expect("motion aberto");
             let t = m.mapa.video_para_motion(self.cursor);
             Some(visor::do_motion_sobre_xadrez(&m.fonte.quadro(t, 0.5)))
-        } else {
-            match self.sessao.try_render_program_with_offline_at(0.5, self.cursor) {
-                Ok((img, _)) => Some(visor::do_programa(&img)),
-                Err(e) => {
-                    self.aviso = Some(e.to_string());
-                    None
+        } else if let Some(seq) = self.sessao.state.active_sequence {
+            // montado nas threads do servidor de quadros: a tela mostra o pronto mais perto e
+            // redesenha quando o pedido chegar
+            let revisao = self.sessao.revision.wrapping_add(self.revisao_motion << 32);
+            let escala = if self.tocando.is_some() { 0.5 } else { 1.0 };
+            match self.quadros.imagem(&self.sessao, seq, self.cursor, escala, revisao, self.tocando.is_some()) {
+                Some((k, img)) => {
+                    let exato = k.frame >= 0;
+                    if exato {
+                        self.quadro_mostrado = k.frame;
+                    } else {
+                        ctx.request_repaint_after(std::time::Duration::from_millis(16));
+                    }
+                    let imagem = quadros::para_tela(&img);
+                    match &mut self.visor {
+                        Some(t) => t.set(imagem, TextureOptions::LINEAR),
+                        None => self.visor = Some(ctx.load_texture("visor", imagem, TextureOptions::LINEAR)),
+                    }
+                    // só guarda a chave quando chegou o quadro pedido (senão tenta de novo)
+                    self.visor_chave = exato.then_some(chave);
                 }
+                None => ctx.request_repaint_after(std::time::Duration::from_millis(16)),
             }
+            return;
+        } else {
+            None
         };
         if let Some(img) = imagem {
             match &mut self.visor {
@@ -457,23 +478,37 @@ impl OzVideo {
         self.quadro_mostrado = (regua::seg(self.cursor) * self.fps).floor() as i64;
     }
 
-    /// Gera aos poucos (duas por quadro) as miniaturas da faixa "vídeo completo".
+    /// Miniaturas da faixa "vídeo completo": pedidas ao servidor de quadros (montadas fora da
+    /// tela) e mostradas conforme ficam prontas.
     fn gerar_miniaturas(&mut self, ctx: &egui::Context) {
+        let Some(seq) = self.sessao.state.active_sequence else { return };
+        let revisao = self.sessao.revision.wrapping_add(self.revisao_motion << 32);
         let total = (regua::seg(self.duracao) / PASSO_MINIATURA).ceil() as i64;
-        let mut feitas = 0;
+        let mut faltando = false;
         for i in 0..total {
-            if feitas >= 2 {
-                ctx.request_repaint();
-                break;
-            }
             if self.miniaturas.contains_key(&i) {
                 continue;
             }
             let t = regua::tick(i as f64 * PASSO_MINIATURA);
-            if let Ok((img, _)) = self.sessao.try_render_program_with_offline_at(0.0625, t) {
-                self.miniaturas.insert(i, ctx.load_texture(format!("mini{i}"), visor::do_programa(&img), TextureOptions::LINEAR));
+            match self.quadros.miniatura(&self.sessao, seq, t, 0.0625, revisao) {
+                Some(img) => {
+                    self.miniaturas.insert(i, ctx.load_texture(format!("mini{i}"), quadros::para_tela(&img), TextureOptions::LINEAR));
+                }
+                None => faltando = true,
             }
-            feitas += 1;
+        }
+        if faltando {
+            // o servidor redesenha a tela quando um quadro fica pronto; isto é só a garantia
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+    }
+
+    /// Mantém o servidor de quadros na sessão atual (abrir/criar projeto troca as mídias).
+    fn acompanhar_quadros(&mut self, ctx: &egui::Context) {
+        if self.quadros.acompanhar(&self.sessao, ctx)
+            && let Some(p) = &mut self.previa
+        {
+            p.esquecer();
         }
     }
 
@@ -560,9 +595,7 @@ impl OzVideo {
 impl eframe::App for OzVideo {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        if let Some(p) = &mut self.previa {
-            p.acompanhar(&self.sessao, &ctx);
-        }
+        self.acompanhar_quadros(&ctx);
         self.cuidar_do_fechamento(&ctx);
         self.atalhos_de_arquivo(&ctx);
         let titulo = self.titulo();
@@ -3831,7 +3864,7 @@ impl OzVideo {
         if self.config.usa_gpu()
             && let Some(rs) = &self.render_state
         {
-            self.previa = previa_gpu::PreviaGpu::nova(rs, &self.sessao, self.config.bytes_cache_quadros());
+            self.previa = previa_gpu::PreviaGpu::nova(rs);
         }
         self.visor_chave = None;
     }
@@ -3990,8 +4023,7 @@ impl OzVideo {
         aplicar_config_na_sessao(&mut self.sessao, &self.config);
         if antiga.render != self.config.render {
             self.religar_previa();
-        } else if let Some(p) = &mut self.previa {
-            p.mudar_orcamento(self.config.bytes_cache_quadros());
         }
+        self.quadros.mudar_orcamento(self.config.bytes_cache_quadros());
     }
 }

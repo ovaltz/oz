@@ -10,7 +10,17 @@ use super::*;
 fn abrir() -> Harness<'static, OzVideo> {
     let mut h = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_eframe(|cc| OzVideo::new(cc));
     h.run_steps(4);
+    esperar_visor(&mut h);
     h
+}
+
+/// O visor é montado nas threads do servidor de quadros: espera o quadro pedido chegar.
+fn esperar_visor(h: &mut Harness<'_, OzVideo>) {
+    let inicio = std::time::Instant::now();
+    while h.state().visor_chave.is_none() && h.state().visor_gpu.is_none() && inicio.elapsed().as_secs() < 20 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        h.run_steps(1);
+    }
 }
 
 /// Um clipe de vídeo sozinho na V2 e a área dele na tela.

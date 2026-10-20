@@ -10,6 +10,7 @@ mod exportar;
 mod formatos;
 mod previa_gpu;
 mod projeto;
+mod quadros;
 mod propriedades_clipe;
 mod modelo;
 mod regua;

@@ -3,13 +3,7 @@
 
 use egui::ColorImage;
 use filmcraft_color::linear_to_srgb_u8;
-use filmcraft_engine::render::Image;
 use filmcraft_frame::{PixelData, VideoFrame};
-
-/// Quadro do vídeo completo (já opaco: o FilmCraft compõe sobre preto).
-pub fn do_programa(img: &Image) -> ColorImage {
-    ColorImage::from_rgba_unmultiplied([img.w, img.h], &img.over_black_rgba8())
-}
 
 /// Quadro de um motion sozinho, sobre o xadrez que indica transparência.
 pub fn do_motion_sobre_xadrez(f: &VideoFrame) -> ColorImage {
