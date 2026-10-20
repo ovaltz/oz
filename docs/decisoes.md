@@ -3,6 +3,14 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Formato de pack
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Pack = pasta** em `%APPDATA%/oz-video/packs/<nome>/` com `pack.json` (`nome`, `autor`, `versao`, `app`) e um `.ozmotion` por preset (nome do arquivo = nome do preset). Simples de copiar, abrir no Explorer e versionar.
+- Aplicar um preset **copia** o arquivo para a pasta de motions do projeto: o projeto nunca depende do pack (apagar/mudar o pack não estraga projetos).
+- "OZ Básico" vem com o app, gerado pelo código, é só leitura e volta se apagado. Packs da pessoa são criados no próprio app ("Salvar como preset"), como o dono pediu (criar packs dentro do OZ Vídeo).
+- Distribuir packs (arquivo único) fica para depois do lançamento com packs gratuitos.
+
 ## 2026-10-20 — Configurações: pasta de cache, memória e GPU/CPU
 
 ### Decidido pelo dono

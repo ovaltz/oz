@@ -57,6 +57,7 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - **Nada pesado na thread da tela:** visor (GPU ou processador) e miniaturas da timeline saem de um servidor de quadros único, com threads próprias e o cache da memória escolhida; a tela mostra o quadro pronto mais perto e redesenha quando o pedido chega. Play no processador: ~23 de 24 quadros/s no exemplo.
 - **Estilo de texto no painel:** fonte (qualquer uma instalada no Windows, com busca) e estilo, alinhamento, contorno (atrás da letra, acompanha o destaque da legenda) e sombra (Drop Shadow, vai para o pacote do After com a mesma ordem de parâmetros).
 - **Importar vídeo traz imagem e som ligados** (BUG-0005).
+- **Packs de presets:** aba "Presets" no painel da esquerda (miniaturas feitas numa thread; clique põe no cursor, como cópia na pasta do projeto). Pack "OZ Básico" com 5 presets vem com o app (recriado se faltar). "Salvar como preset" (topo do motion aberto ou painel do clipe) guarda o motion num pack existente ou cria um novo.
 - **Configurações** (botão no topo e na tela inicial): pasta de cache (com tamanho e "Limpar"), memória RAM (0,5 GB até metade da RAM do PC) e renderização Placa de vídeo / Processador.
 - 123 testes automáticos passando (`cargo test --workspace`), 15 deles simulando mouse e teclado na tela (egui_kittest), mais 1 manual na placa de som (`-- --ignored`).
 - Bugs: BUG-0001 (motion offline ao reabrir) encontrado por teste e corrigido.
@@ -82,7 +83,7 @@ Nada pela metade.
 5. Análise: vícios de linguagem ("né", "tipo", "éé"), saltos de volume, música brigando com a voz, legenda rápida demais/em cima do rosto.
 6. Formato duplo: ajustes por formato de cada elemento (posição/tamanho de uma legenda só no 9:16), botão "ajustar" nos avisos e crop automático seguindo o rosto (precisa de modelo de rastreamento: pedir autorização para baixar).
 7. Pacote para o After: render ProRes 4444 com transparência de cada precomp (o plano pede; hoje formas, mídia e efeitos ficam só listados no relatório). Testar num After de verdade.
-8. Formato de pack (presets em arquivos, para os packs futuros) e mais presets de texto (títulos, vinhetas).
+8. Packs: exportar/importar pack como arquivo único (.ozpack) para distribuir; adaptar o preset ao formato (9:16) ao aplicar; mais presets no OZ Básico (vinhetas, tarjas).
 
 ## Dúvidas abertas para o dono
 

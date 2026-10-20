@@ -9,6 +9,7 @@ mod edicao;
 mod exportar;
 mod formatos;
 mod previa_gpu;
+mod packs;
 mod projeto;
 mod quadros;
 mod propriedades_clipe;

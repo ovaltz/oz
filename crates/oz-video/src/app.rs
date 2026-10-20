@@ -25,6 +25,7 @@ use crate::edicao;
 use crate::exportar;
 use crate::formatos;
 use crate::configuracoes;
+use crate::packs;
 use crate::previa_gpu;
 use crate::quadros;
 use crate::projeto;
@@ -122,6 +123,16 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Aba do painel da esquerda na timeline.
+    aba_esquerda: AbaEsquerda,
+    /// Pasta dos packs e os packs lidos dela.
+    raiz_packs: std::path::PathBuf,
+    packs: Vec<packs::Pack>,
+    /// Miniaturas dos presets (feitas numa thread) e as que estão chegando.
+    miniaturas_presets: HashMap<std::path::PathBuf, TextureHandle>,
+    miniaturas_presets_chegando: Option<std::sync::mpsc::Receiver<(std::path::PathBuf, egui::ColorImage)>>,
+    /// Janela "Salvar como preset".
+    janela_preset: Option<JanelaPreset>,
     /// Fontes instaladas (família, estilos), lidas em segundo plano ao abrir o app.
     fontes: ListaFontes,
     /// Busca na lista de fontes do painel de texto.
@@ -172,7 +183,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets"));
         let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
@@ -219,6 +230,12 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            aba_esquerda: AbaEsquerda::Camadas,
+            raiz_packs: if cfg!(test) { std::env::temp_dir().join(format!("oz-video-packs-tela-{}", std::process::id())) } else { packs::pasta_packs() },
+            packs: Vec::new(),
+            miniaturas_presets: HashMap::new(),
+            miniaturas_presets_chegando: None,
+            janela_preset: None,
             fontes: carregar_fontes(),
             busca_fonte: String::new(),
             config,
@@ -243,7 +260,11 @@ impl OzVideo {
             transcritor_teste: None,
         };
         app.religar_previa();
+        app.recarregar_packs();
         app.recarregar();
+        if args.iter().any(|a| a == "--presets") {
+            app.aba_esquerda = AbaEsquerda::Presets;
+        }
         if args.iter().any(|a| a == "--configuracoes") {
             app.abrir_configuracoes();
         }
@@ -629,7 +650,7 @@ impl eframe::App for OzVideo {
             return;
         }
         self.arquivos_soltos(&ctx);
-        let janelas_fechadas = self.exportacao.is_none() && self.pendente.is_none() && self.legendas.is_none() && self.analise.is_none() && self.janela_config.is_none();
+        let janelas_fechadas = self.exportacao.is_none() && self.pendente.is_none() && self.legendas.is_none() && self.analise.is_none() && self.janela_config.is_none() && self.janela_preset.is_none();
         if janelas_fechadas {
             self.cuidar_da_roda(&ctx);
         }
@@ -685,6 +706,7 @@ impl eframe::App for OzVideo {
         self.desenhar_roda(&ctx);
         self.janela_salvar_antes(&ctx);
         self.janela_configuracoes(&ctx);
+        self.janela_salvar_preset(&ctx);
     }
 }
 
@@ -747,6 +769,12 @@ impl OzVideo {
                 if self.motion.is_some() && ui.button("Voltar à timeline").clicked() {
                     self.fechar_motion();
                 }
+                if let Some(m) = &self.motion
+                    && ui.button("Salvar como preset").on_hover_text("Guarda este motion num pack, para usar em outros projetos").clicked()
+                {
+                    let (arquivo, nome) = (m.arquivo.clone(), m.nome.clone());
+                    self.abrir_salvar_preset(arquivo, nome);
+                }
                 ui.label(egui::RichText::new(format!("PLACA DE VÍDEO: {}", resumo_hardware(&self.hardware))).font(tema::mono(10.5)).color(ROTULO));
             });
         });
@@ -769,6 +797,20 @@ impl OzVideo {
             }
             ui.add_space(12.0);
             ui.label(egui::RichText::new("O tempo da régua é o do vídeo inteiro: o motion começa onde o clipe está.").small().color(TEXTO_FRACO));
+            return;
+        }
+        ui.horizontal(|ui| {
+            for (a, nome) in [(AbaEsquerda::Camadas, "Camadas"), (AbaEsquerda::Presets, "Presets")] {
+                if aba(ui, nome, self.aba_esquerda == a).clicked() {
+                    self.aba_esquerda = a;
+                }
+            }
+        });
+        ui.add_space(10.0);
+        if self.aba_esquerda == AbaEsquerda::Presets {
+            self.painel_presets(ui);
+            let r = ui.max_rect().expand(14.0);
+            ui.painter().vline(r.right(), r.y_range(), Stroke::new(1.0, DIVISOR));
             return;
         }
         rotulo(ui, "CAMADAS NO CURSOR");
@@ -824,6 +866,11 @@ impl OzVideo {
             ui.add_space(8.0);
             if ui.button("Pacote para o After").on_hover_text("Script .jsx que recria este motion no After Effects, mais um relatório").clicked() {
                 self.pacote_after(&c);
+            }
+            if let Some(arq) = c.arquivo_motion.clone()
+                && ui.button("Salvar como preset").on_hover_text("Guarda este motion num pack, para usar em outros projetos").clicked()
+            {
+                self.abrir_salvar_preset(arq, c.nome.trim_end_matches(".ozmotion").to_string());
             }
         }
     }
@@ -4215,3 +4262,223 @@ fn botao_alinhar(ui: &mut Ui, a: oz_ponte::criar::Alinhamento, ativo: bool) -> e
 
 /// Fontes instaladas (família, estilos), preenchidas por uma thread.
 type ListaFontes = std::sync::Arc<std::sync::OnceLock<Vec<(String, Vec<String>)>>>;
+
+// ---------------------------------------------------------------------------------------------
+// Packs de presets
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AbaEsquerda {
+    Camadas,
+    Presets,
+}
+
+#[derive(Clone)]
+struct JanelaPreset {
+    /// O `.ozmotion` que vira preset.
+    arquivo: String,
+    nome: String,
+    /// Pack escolhido (`None` = criar um novo com `novo_pack`).
+    pack: Option<std::path::PathBuf>,
+    novo_pack: String,
+    erro: Option<String>,
+}
+
+impl OzVideo {
+    fn recarregar_packs(&mut self) {
+        packs::garantir_embutido(&self.raiz_packs);
+        self.packs = packs::listar(&self.raiz_packs);
+        // miniaturas das que faltam, numa thread
+        let faltam: Vec<std::path::PathBuf> = self.packs.iter().flat_map(|p| &p.presets).map(|p| p.arquivo.clone()).filter(|a| !self.miniaturas_presets.contains_key(a)).collect();
+        if faltam.is_empty() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for a in faltam {
+                let Ok(bytes) = std::fs::read(&a) else { continue };
+                let Ok(f) = oz_ponte::FonteMotion::from_bytes("preset", &bytes) else { continue };
+                // um pouco depois da entrada, quando o texto já está inteiro
+                let dur = f.projeto().comp(f.comp()).map(|c| c.duration.0).unwrap_or(0);
+                let q = f.quadro(Tick((dur as f64 * 0.45) as i64), 0.2);
+                if tx.send((a, visor::do_motion_sobre_xadrez(&q))).is_err() {
+                    return;
+                }
+            }
+        });
+        self.miniaturas_presets_chegando = Some(rx);
+    }
+
+    fn painel_presets(&mut self, ui: &mut Ui) {
+        if let Some(rx) = &self.miniaturas_presets_chegando {
+            let mut acabou = false;
+            loop {
+                match rx.try_recv() {
+                    Ok((a, img)) => {
+                        let tex = ui.ctx().load_texture(format!("preset-{}", a.display()), img, TextureOptions::LINEAR);
+                        self.miniaturas_presets.insert(a, tex);
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        acabou = true;
+                        break;
+                    }
+                }
+            }
+            if acabou {
+                self.miniaturas_presets_chegando = None;
+            } else {
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(60));
+            }
+        }
+        ui.label(egui::RichText::new("Clique para pôr no cursor.").small().color(TEXTO_FRACO));
+        ui.add_space(8.0);
+        let mut aplicar: Option<packs::Preset> = None;
+        egui::ScrollArea::vertical().auto_shrink([false, false]).max_height(ui.available_height() - 40.0).show(ui, |ui| {
+            for pack in &self.packs {
+                rotulo(ui, &format!("{} · {}", pack.nome.to_uppercase(), pack.presets.len()));
+                ui.add_space(4.0);
+                if pack.presets.is_empty() {
+                    ui.label(egui::RichText::new("Vazio. Abra um motion e use \"Salvar como preset\".").small().color(TEXTO_FRACO));
+                }
+                for linha in pack.presets.chunks(2) {
+                    ui.horizontal(|ui| {
+                        for pr in linha {
+                            if cartao_pack(ui, &pr.nome, self.miniaturas_presets.get(&pr.arquivo)).clicked() {
+                                aplicar = Some(pr.clone());
+                            }
+                        }
+                    });
+                    ui.add_space(4.0);
+                }
+                ui.add_space(10.0);
+            }
+        });
+        ui.horizontal(|ui| {
+            if ui.small_button("Abrir pasta dos packs").clicked() {
+                let _ = std::fs::create_dir_all(&self.raiz_packs);
+                let _ = std::process::Command::new("explorer").arg(&self.raiz_packs).spawn();
+            }
+            if ui.small_button("Atualizar").on_hover_text("Lê de novo a pasta (packs copiados de fora)").clicked() {
+                self.recarregar_packs();
+            }
+        });
+        if let Some(pr) = aplicar {
+            self.aplicar_preset(&pr);
+        }
+    }
+
+    /// Põe o preset no cursor (uma cópia na pasta de motions do projeto) e seleciona.
+    fn aplicar_preset(&mut self, preset: &packs::Preset) {
+        let pasta = self.pasta_de_motions_novos();
+        let r = packs::copia_para_projeto(preset, &pasta).and_then(|arq| self.sessao.execute("graphics.newFromFile", json!({"path": arq.to_string_lossy(), "time": self.cursor.0})).map_err(|e| e.to_string()));
+        match r {
+            Ok(v) => {
+                self.recarregar();
+                if let Some(clip) = v["clip"].as_u64().map(ClipId) {
+                    self.selecionar(clip);
+                }
+            }
+            Err(e) => self.aviso = Some(format!("Não consegui pôr o preset: {e}")),
+        }
+    }
+
+    fn abrir_salvar_preset(&mut self, arquivo: String, nome: String) {
+        let pack = self.packs.iter().find(|p| !p.embutido()).map(|p| p.pasta.clone());
+        let novo_pack = if pack.is_none() { "Meu pack".to_string() } else { String::new() };
+        self.janela_preset = Some(JanelaPreset { arquivo, nome, pack, novo_pack, erro: None });
+    }
+
+    fn janela_salvar_preset(&mut self, ctx: &egui::Context) {
+        let Some(mut j) = self.janela_preset.take() else { return };
+        let (mut salvar, mut fechar) = (false, false);
+        let quadro = egui::Frame::new().fill(SUPERFICIE).stroke(Stroke::new(1.0, BORDA)).corner_radius(14).inner_margin(egui::Margin::same(22));
+        egui::Modal::new(egui::Id::new("salvar-preset")).frame(quadro).backdrop_color(Color32::from_black_alpha(170)).show(ctx, |ui| {
+            ui.set_width(460.0);
+            rotulo(ui, "SALVAR COMO PRESET");
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Nome").color(TEXTO_FRACO));
+                ui.add(egui::TextEdit::singleline(&mut j.nome).desired_width(320.0));
+            });
+            ui.add_space(12.0);
+            rotulo(ui, "PACK");
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                for p in self.packs.iter().filter(|p| !p.embutido()) {
+                    if aba(ui, &p.nome, j.pack.as_ref() == Some(&p.pasta)).clicked() {
+                        j.pack = Some(p.pasta.clone());
+                    }
+                }
+                if aba(ui, "+ Novo pack", j.pack.is_none()).clicked() {
+                    j.pack = None;
+                }
+            });
+            if j.pack.is_none() {
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("Nome do pack").color(TEXTO_FRACO));
+                    ui.add(egui::TextEdit::singleline(&mut j.novo_pack).desired_width(260.0));
+                });
+            }
+            if let Some(e) = &j.erro {
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new(e).small().color(Color32::from_rgb(0xF2, 0x6D, 0x6D)));
+            }
+            ui.add_space(18.0);
+            ui.horizontal(|ui| {
+                let pode = !j.nome.trim().is_empty() && (j.pack.is_some() || !j.novo_pack.trim().is_empty());
+                if ui.add_enabled(pode, egui::Button::new(egui::RichText::new("Salvar preset").color(FUNDO)).fill(DESTAQUE)).clicked() {
+                    salvar = true;
+                }
+                if ui.button("Cancelar").clicked() {
+                    fechar = true;
+                }
+            });
+        });
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            fechar = true;
+        }
+        if salvar {
+            let feito = match &j.pack {
+                Some(p) => Ok(p.clone()),
+                None => packs::criar_pack(&self.raiz_packs, &j.novo_pack, ""),
+            }
+            .and_then(|pack| packs::salvar_preset(&pack, &j.nome, std::path::Path::new(&j.arquivo)));
+            match feito {
+                Ok(_) => {
+                    self.recarregar_packs();
+                    self.aviso = Some(format!("Preset \"{}\" salvo. Ele aparece na aba Presets.", j.nome.trim()));
+                    fechar = true;
+                }
+                Err(e) => j.erro = Some(e),
+            }
+        }
+        if !fechar {
+            self.janela_preset = Some(j);
+        }
+    }
+}
+
+/// Cartão de preset: miniatura (ou um quadro vazio enquanto ela é feita) e o nome.
+fn cartao_pack(ui: &mut Ui, nome: &str, mini: Option<&TextureHandle>) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(112.0, 86.0), Sense::click());
+    let img = Rect::from_min_size(r.min, vec2(112.0, 63.0));
+    let borda = if resp.hovered() { DESTAQUE } else { BORDA };
+    match mini {
+        Some(t) => {
+            // o centro do quadro (onde fica o texto), ampliado
+            ui.painter().image(t.id(), img, Rect::from_min_max(Pos2::new(0.25, 0.25), Pos2::new(0.75, 0.75)), Color32::WHITE);
+        }
+        None => {
+            ui.painter().rect_filled(img, 6.0, SUPERFICIE);
+        }
+    }
+    ui.painter().rect_stroke(img, 6.0, Stroke::new(1.0, borda), StrokeKind::Inside);
+    ui.painter().text(Pos2::new(r.left() + 2.0, img.bottom() + 5.0), Align2::LEFT_TOP, cortar(nome, 17), egui::FontId::proportional(11.5), if resp.hovered() { TEXTO } else { TEXTO_FRACO });
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, nome));
+    resp.on_hover_text(nome)
+}

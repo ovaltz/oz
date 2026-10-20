@@ -764,3 +764,38 @@ fn painel_de_texto_liga_contorno_sombra_e_alinha() {
     h.run_steps(2);
     assert!(texto_aberto(&h).1.is_none(), "Ctrl+Z tira a sombra");
 }
+
+#[test]
+fn preset_entra_pela_aba_e_motion_vira_preset_de_pack_novo() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    let _ = std::fs::remove_dir_all(&h.state().raiz_packs);
+    h.state_mut().recarregar_packs();
+    let motions_antes = h.state().trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.tipo == Tipo::Motion).count();
+    h.get_by_label("Presets").click();
+    h.run_steps(2);
+    h.get_by_label("Título com contorno").click();
+    h.run_steps(3);
+    let app = h.state();
+    let motions: Vec<&Clipe> = app.trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.tipo == Tipo::Motion).collect();
+    assert_eq!(motions.len(), motions_antes + 1, "o preset entrou na timeline");
+    let novo = motions.iter().find(|c| app.selecionado == Some(c.id)).expect("o preset entra selecionado");
+    assert!((regua::seg(novo.inicio) - regua::seg(app.cursor)).abs() <= 1.0 / app.fps, "no cursor (encaixado no quadro)");
+    let arq = novo.arquivo_motion.clone().unwrap();
+    assert!(!arq.contains("oz-video-packs-tela"), "o projeto usa uma cópia, não o arquivo do pack");
+
+    // salvar esse motion num pack novo
+    h.state_mut().abrir_salvar_preset(arq, "Meu título".into());
+    h.run_steps(2);
+    if let Some(j) = &mut h.state_mut().janela_preset {
+        j.novo_pack = "Pack do teste".into();
+    }
+    h.run_steps(1);
+    h.get_by_label("Salvar preset").click();
+    h.run_steps(2);
+    let app = h.state();
+    assert!(app.janela_preset.is_none());
+    let meu = app.packs.iter().find(|p| p.nome == "Pack do teste").expect("pack criado");
+    assert_eq!(meu.presets.iter().map(|p| p.nome.as_str()).collect::<Vec<_>>(), ["Meu título"]);
+    let _ = std::fs::remove_dir_all(&app.raiz_packs);
+}
