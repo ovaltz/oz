@@ -14,6 +14,8 @@
 //! Os dois motores contam o tempo na mesma unidade (254.016.000.000 ticks por
 //! segundo), então a conversão de tempo é direta.
 
+pub mod timeline_motion;
+
 use std::sync::Arc;
 
 use effectcraft_project::{ItemId as EcItemId, Project as EcProject};
@@ -58,6 +60,16 @@ impl FonteMotion {
             file_size: None,
         };
         Ok(Self { projeto, comp, info })
+    }
+
+    /// O projeto do EffectCraft que guarda o motion.
+    pub fn projeto(&self) -> &EcProject {
+        &self.projeto
+    }
+
+    /// A composição do projeto que é o motion.
+    pub fn comp(&self) -> EcItemId {
+        self.comp
     }
 
     /// Lê um arquivo `.ozmotion`.

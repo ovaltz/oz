@@ -1,15 +1,15 @@
 //! Demonstração da junção: abre a demo do FilmCraft, coloca a tarja animada da demo do
 //! EffectCraft por cima (como clipe de motion) e exporta em H.264.
 //!
-//! Uso: `cargo run --release -p oz-ponte --example juncao -- <saida.mp4> [auto|off] [auto|off]`
+//! Uso: `cargo run --release -p oz-motor --example juncao -- <saida.mp4> [auto|off] [auto|off] [video.mp4]`
 //! O segundo argumento escolhe o encoder: `auto` usa o da placa de vídeo quando houver,
 //! `off` usa o encoder próprio (só processador). O terceiro liga (`auto`) ou desliga (`off`)
-//! a montagem das imagens pela placa de vídeo.
+//! a montagem das imagens pela placa de vídeo. O quarto, opcional, troca a demo do FilmCraft
+//! (cenas geradas por cálculo) por um vídeo de verdade.
 
 use std::time::Instant;
 
 use effectcraft_engine::demo::demo_project;
-use filmcraft_engine::Session;
 use filmcraft_time::TICKS_PER_SECOND;
 use serde_json::json;
 
@@ -18,12 +18,19 @@ fn main() {
     let saida = args.next().expect("uso: juncao <saida.mp4> [auto|off]");
     let hardware = args.next().unwrap_or_else(|| "auto".into());
     let gpu = args.next().unwrap_or_else(|| "auto".into());
+    let video = args.next();
 
-    // liga decodificação e codificação pela placa de vídeo / Windows (NVENC, Media Foundation)
-    println!("hardware: {:?}", filmcraft_platform::register());
-    let mut s = Session::default();
-    s.media.register_opener(oz_ponte::abridor);
-    s.execute("file.openDemoProject", json!({})).expect("demo do FilmCraft");
+    println!("hardware: {:?}", oz_motor::ligar_hardware());
+    let mut s = oz_motor::nova_sessao();
+    match &video {
+        None => {
+            s.execute("file.openDemoProject", json!({})).expect("demo do FilmCraft");
+        }
+        Some(v) => {
+            s.execute("file.newSequence", json!({"width": 1920, "height": 1080})).expect("sequência");
+            s.execute("graphics.newFromFile", json!({"path": v, "time": 0})).expect("vídeo");
+        }
+    }
 
     let p = demo_project();
     let comp = p.items.values().find(|i| i.name == "Lower Third" && p.comp(i.id).is_some()).map(|i| i.id).expect("tarja");

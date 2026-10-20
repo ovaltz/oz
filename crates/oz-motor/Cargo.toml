@@ -1,0 +1,22 @@
+[package]
+name = "oz-motor"
+description = "Monta a sessão do FilmCraft pronta para o OZ Vídeo: placa de vídeo, encoders do Windows e motions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+oz-ponte = { workspace = true }
+filmcraft-engine = { workspace = true }
+filmcraft-export = { workspace = true }
+filmcraft-render = { workspace = true }
+filmcraft-project = { workspace = true }
+filmcraft-time = { workspace = true }
+filmcraft-gpu = { workspace = true }
+filmcraft-platform = { workspace = true }
+
+[dev-dependencies]
+effectcraft-engine = { workspace = true }
+serde_json = { workspace = true }

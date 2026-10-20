@@ -3,6 +3,18 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Fase 1: junção dos motores e primeira interface
+
+### Produto (pedido do dono nesta sessão)
+- **Motion como precomp na timeline principal; dois cliques abrem a timeline do motion "numa subcamada".** Na timeline do motion, a régua fica no tempo do vídeo inteiro, o vídeo completo aparece embaixo como uma faixa única de referência, e as camadas do motion começam no ponto onde o clipe está. · O usuário se guia pelo tempo do vídeo enquanto anima.
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Junção pelo `MediaSource` do FilmCraft.** O motion vira uma fonte de mídia com transparência, aberta de um arquivo `.ozmotion` por um abridor registrado no `MediaPool`. · Não precisa mexer no código dos motores: o FilmCraft trata o motion como um clipe qualquer (corte, posição, exportação).
+- **Formato `.ozmotion` v1:** JSON com `ozMotion` (versão), `comp` (id da composição) e `projeto` (projeto do EffectCraft inteiro). · Simples, legível e já serve para reaproveitar o mesmo motion em vários clipes.
+- **Crates `oz-ponte` (junção, testável sem tela), `oz-motor` (liga placa de vídeo e encoders) e `oz-video` (o app).** Detalhes em `docs/arquitetura.md`.
+- **Exportação pela placa de vídeo (NVENC) como padrão.** · Medido no PC do dono (RTX 3060), vídeo real de 26,8 s + motion: 7,6 s com NVENC contra 26,8 s com o encoder próprio. Também resolve a questão das patentes de H.264.
+- **Fontes da interface: Inter e JetBrains Mono (OFL), embutidas no app.** · Suíte offline-first. A Unbounded do protótipo não está nos motores; o wordmark usa Inter SemiBold por enquanto.
+
 ## 2026-10-20 — Versões do ArtCraft usadas como referência
 
 - **FilmCraft `fb4cbda4` (2026-10-19, v0.9.0)** e **EffectCraft `ef74d829` (2026-10-18, v0.12.0)**, clonados em `Downloads\oz-studio\referencias\` (fora deste repositório). · Primeira compilação no PC do dono; base para o teste de junção da Fase 1.

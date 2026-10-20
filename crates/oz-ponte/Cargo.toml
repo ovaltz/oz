@@ -20,4 +20,3 @@ serde_json = { workspace = true }
 [dev-dependencies]
 filmcraft-engine = { workspace = true }
 effectcraft-engine = { workspace = true }
-filmcraft-platform = { workspace = true }

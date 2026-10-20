@@ -1,0 +1,25 @@
+# 2026-10-20 — Fase 1: junção dos motores e primeira interface
+
+**Onde:** Claude Code no PC do dono (dono fora de casa, acompanhando pelo celular).
+
+## O que foi feito
+- Estudo do código: ponto de encaixe é o `MediaSource` do FilmCraft; os dois motores usam as mesmas versões de wgpu e egui e a mesma unidade de tempo.
+- Crate `oz-ponte`: motion do EffectCraft como fonte de mídia do FilmCraft (`.ozmotion`), conversão de cor, conta de tempo da timeline de motion.
+- Crate `oz-motor`: liga placa de vídeo, Media Foundation/NVENC e o abridor de motion.
+- Teste de junção passou; vídeo de prova exportado.
+- Medição de exportação: NVENC 3,5× mais rápido que o tempo real com vídeo real.
+- Crate `oz-video`: primeira interface (timeline de edição, visor, timeline de motion como o dono pediu).
+
+## Decisões
+Em `docs/decisoes.md`, bloco "Fase 1: junção dos motores e primeira interface".
+
+## Problemas encontrados e resolvidos
+- `craft-pdf` não compilava: faltava repetir o `[patch]` do `hayro-syntax` e usar o `Cargo.lock` do EffectCraft.
+- Placa de vídeo não era usada na exportação: faltava registrar o hardware (agora em `oz_motor::ligar_hardware`).
+- Miniaturas invadiam a coluna dos nomes das trilhas: desenho limitado à área de clipes.
+
+## Bugs abertos
+Nenhum.
+
+## Próximo passo
+Ver `docs/estado.md`.

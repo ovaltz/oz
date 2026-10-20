@@ -20,12 +20,20 @@ filmcraft-frame = { git = "https://github.com/storytold/filmcraft", rev = "fb4cb
 filmcraft-time = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
 filmcraft-color = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
 filmcraft-platform = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
+filmcraft-export = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
+filmcraft-render = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
+filmcraft-gpu = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
+filmcraft-project = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
 # EffectCraft ef74d829 (2026-10-18)
 effectcraft-engine = { git = "https://github.com/storytold/effectcraft", rev = "ef74d82902ba486891b02afa87e42963cc9b84cc" }
 effectcraft-project = { git = "https://github.com/storytold/effectcraft", rev = "ef74d82902ba486891b02afa87e42963cc9b84cc" }
 effectcraft-render = { git = "https://github.com/storytold/effectcraft", rev = "ef74d82902ba486891b02afa87e42963cc9b84cc" }
 effectcraft-time = { git = "https://github.com/storytold/effectcraft", rev = "ef74d82902ba486891b02afa87e42963cc9b84cc" }
 serde_json = "1"
+oz-ponte = { path = "crates/oz-ponte" }
+oz-motor = { path = "crates/oz-motor" }
+egui = "0.36"
+eframe = { version = "0.36", default-features = false }
 
 # Mesmo perfil dos motores: dependências otimizadas mesmo em modo de teste,
 # senão os codecs deixam os testes lentos demais.

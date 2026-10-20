@@ -20,15 +20,33 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - Teste sem interface (linha de comando), os dois funcionando:
   - EffectCraft renderizou a demo (10 s, 1080p, H.264) em 13,9 s.
   - FilmCraft exportou a demo (26,8 s, 1080p, H.264 + AAC) em 56 s, a 11,4 quadros/s, mais lento que o tempo real. Exportação por encoder de software; vale medir com o encoder da placa (NVENC) na Fase 1.
+- **Fase 1, teste de junção: passou.** Um motion do EffectCraft entra como clipe na timeline do FilmCraft, aparece por cima do vídeo com transparência e é exportado junto. Arquitetura em `docs/arquitetura.md`.
+- Exportação medida: vídeo real de 26,8 s + motion em 7,6 s com NVENC (placa de vídeo); 26,8 s com o encoder próprio.
+- **Primeira interface do OZ Vídeo** (`crates/oz-video`), com a identidade do protótipo:
+  - timeline de edição com as trilhas reais do FilmCraft, motion em roxo, zoom (Ctrl + roda), rolagem, cursor;
+  - visor com play manual (Espaço), quadro a quadro (setas);
+  - **timeline de motion** (dois cliques no clipe ou "Abrir motion"): camadas e keyframes alinhados ao tempo do vídeo, vídeo completo embaixo como faixa de miniaturas, área fora do clipe escurecida, "Vídeo completo / Só motion";
+  - arrastar vídeos ou `.ozmotion` para a janela importa no cursor.
+- 15 testes automáticos passando (`cargo test --workspace`).
 
 ## Em andamento
 
-Nada.
+Nada pela metade.
+
+## Limitações conhecidas (ainda não é editor)
+
+- Abre sempre com o projeto de exemplo (demo do FilmCraft + tarja da demo do EffectCraft). Não há "novo projeto", salvar nem abrir.
+- Timeline e motion só mostram; ainda não dá para mover clipes, cortar nem editar keyframes.
+- Sem som no play.
+- Play é renderizado no processador; na demo do FilmCraft (cenas geradas por cálculo) não chega ao tempo real.
 
 ## Próximo passo
 
-1. Com o dono na frente do PC: abrir as janelas do FilmCraft e do EffectCraft (`cargo run --release -p filmcraft` e `-p effectcraft -- --demo`) e confirmar que abrem.
-2. Começar a **Fase 1**: o teste de junção entre timeline (FilmCraft) e motion (EffectCraft), que é o maior risco técnico. Na mesma fase, decidir o caminho de exportação (ver risco de patentes em `docs/plano.md`).
+1. Com o dono na frente do PC: abrir o OZ Vídeo (`target
+elease\oz-video.exe`), testar dois cliques no motion, zoom e play, e dar opinião sobre a timeline de motion.
+2. Edição básica na timeline principal (mover, cortar, aparar) usando os comandos do FilmCraft, com teste para cada um.
+3. Edição de keyframes na timeline de motion, gravando de volta no `.ozmotion` e atualizando o visor.
+4. Tela de entrada (novo projeto / abrir) e salvar.
 
 ## Dúvidas abertas para o dono
 
@@ -39,3 +57,5 @@ Nada.
 - Qual fonte larga a identidade OZ usa de fato (o protótipo usou Unbounded).
 - Como o arquivo do corte chega do OZ Clips (abrir direto no OZ Vídeo?).
 - Pasta local onde ficam os vídeos de teste.
+- Na timeline de motion: o vídeo completo embaixo deve mostrar só as miniaturas (como agora) ou também a forma de onda do áudio?
+- A tela inteira muda ao abrir o motion (como agora) ou o motion abre num painel por cima da timeline principal?

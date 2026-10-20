@@ -1,0 +1,26 @@
+[package]
+name = "oz-video"
+description = "OZ Vídeo: editor de vídeo do OZ Suite Studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "oz-video"
+path = "src/main.rs"
+
+[dependencies]
+oz-ponte = { workspace = true }
+oz-motor = { workspace = true }
+filmcraft-engine = { workspace = true }
+filmcraft-project = { workspace = true }
+filmcraft-time = { workspace = true }
+filmcraft-color = { workspace = true }
+filmcraft-frame = { workspace = true }
+effectcraft-project = { workspace = true }
+effectcraft-engine = { workspace = true }
+egui = { workspace = true }
+eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
+serde_json = { workspace = true }

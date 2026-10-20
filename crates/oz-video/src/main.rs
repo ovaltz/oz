@@ -1,0 +1,16 @@
+//! OZ Vídeo: editor de vídeo do OZ Suite Studio (Windows).
+#![cfg_attr(not(test), windows_subsystem = "windows")]
+
+mod app;
+mod modelo;
+mod regua;
+mod tema;
+mod visor;
+
+fn main() -> eframe::Result {
+    let opcoes = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default().with_title("oz vídeo").with_inner_size([1440.0, 900.0]).with_min_inner_size([1100.0, 680.0]).with_drag_and_drop(true),
+        ..Default::default()
+    };
+    eframe::run_native("oz vídeo", opcoes, Box::new(|cc| Ok(Box::new(app::OzVideo::new(cc)))))
+}
