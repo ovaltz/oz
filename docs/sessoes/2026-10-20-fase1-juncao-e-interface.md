@@ -23,3 +23,10 @@ Nenhum.
 
 ## Próximo passo
 Ver `docs/estado.md`.
+
+## Continuação: faixa de áudio e edição básica
+- Timeline de motion ganhou a faixa de áudio (onda do som mixado, calculada numa thread).
+- Edição básica na timeline principal (mover, aparar, navalha, apagar, desfazer, ímã) e arrastar keyframes no motion, gravando o `.ozmotion`.
+- Testes de tela com mouse e teclado simulados (egui_kittest). 29 testes no total.
+- Problema resolvido: `timeline.move` exige a trilha de destino mesmo sem trocar de trilha.
+- Roteiro de teste manual: `docs/testes/roteiro-edicao-basica.md`.

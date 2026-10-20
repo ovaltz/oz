@@ -3,6 +3,16 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Edição básica
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Toda edição da timeline principal passa pelos comandos do FilmCraft** (`timeline.move`, `timeline.trim`, `timeline.razor`, `edit.clear`, `edit.rippleDelete`, `edit.undo/redo`). · Desfazer, clipes ligados e regras de trilha travada vêm prontos e testados pelo FilmCraft.
+- **Arraste mostra prévia e só manda o comando ao soltar.** · Um passo de desfazer por gesto, e o FilmCraft não recalcula a cada pixel.
+- **Keyframe arrastado move o instante inteiro da camada** (todas as propriedades com keyframe naquele tempo), como o losango único que a timeline mostra. Edição em propriedade isolada fica para o painel de propriedades.
+- **Desfazer do motion é próprio do OZ Vídeo** (pilha de versões do projeto do EffectCraft enquanto o motion está aberto); fora do motion, Ctrl+Z é o do FilmCraft.
+- **Atalhos iniciais:** V seleção, C navalha, Ctrl+K cortar no cursor, Delete/Backspace apagar, Shift+Delete apagar fechando o buraco, Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y. · Padrões conhecidos de editores; podem mudar quando a roda de ferramentas existir.
+- **Testes de tela com egui_kittest** (mouse e teclado simulados, sem abrir janela).
+
 ## 2026-10-20 — Fase 1: junção dos motores e primeira interface
 
 ### Produto (pedido do dono nesta sessão)

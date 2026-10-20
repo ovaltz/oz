@@ -24,6 +24,8 @@ impl Tipo {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Clipe {
     pub id: ClipId,
+    /// O item do projeto (a mídia) que o clipe mostra.
+    pub item: filmcraft_project::ItemId,
     pub nome: String,
     pub tipo: Tipo,
     pub inicio: Tick,
@@ -63,6 +65,7 @@ pub fn trilhas(projeto: &Project, seq: &Sequence) -> Vec<Trilha> {
                     };
                     Clipe {
                         id: c.id,
+                        item: c.item,
                         nome: c.name.clone(),
                         tipo,
                         inicio: c.start,

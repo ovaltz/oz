@@ -27,7 +27,14 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
   - visor com play manual (Espaço), quadro a quadro (setas);
   - **timeline de motion** (dois cliques no clipe ou "Abrir motion"): camadas e keyframes alinhados ao tempo do vídeo, vídeo completo embaixo como faixa de miniaturas e faixa de áudio com a onda do som, área fora do clipe escurecida, "Vídeo completo / Só motion";
   - arrastar vídeos ou `.ozmotion` para a janela importa no cursor.
-- 16 testes automáticos passando (`cargo test --workspace`).
+- **Edição básica** (pelos comandos do FilmCraft, entra no desfazer):
+  - arrastar o meio do clipe move (também para outra trilha do mesmo tipo); arrastar a borda apara;
+  - navalha (tecla C) corta onde clica; Ctrl+K corta no cursor; Delete apaga, Shift+Delete apaga e fecha o buraco;
+  - Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y; clipes ligados (vídeo + áudio) andam juntos;
+  - ímã: gruda no cursor e nas bordas, com guia amarela; o ponteiro do mouse muda conforme a ação;
+  - **no motion:** arrastar o losango move o keyframe (em todas as propriedades daquele instante), grava o `.ozmotion` e atualiza o visor; Ctrl+Z desfaz.
+- 29 testes automáticos passando (`cargo test --workspace`), 5 deles simulando mouse e teclado na tela (egui_kittest).
+- Roteiro de teste manual: `docs/testes/roteiro-edicao-basica.md`.
 
 ## Em andamento
 
@@ -36,16 +43,19 @@ Nada pela metade.
 ## Limitações conhecidas (ainda não é editor)
 
 - Abre sempre com o projeto de exemplo (demo do FilmCraft + tarja da demo do EffectCraft). Não há "novo projeto", salvar nem abrir.
-- Timeline e motion só mostram; ainda não dá para mover clipes, cortar nem editar keyframes.
+- Ainda não dá para criar ou apagar keyframes, nem mudar valores (posição, escala…) pelo painel.
+- Sem botão de exportar na tela (exportação existe no motor; falta a janela).
+- Na prévia do arraste só o clipe arrastado aparece se mexendo; o parceiro ligado (áudio) só pula para o lugar ao soltar.
 - Sem som no play.
 - Play é renderizado no processador; na demo do FilmCraft (cenas geradas por cálculo) não chega ao tempo real.
 
 ## Próximo passo
 
 1. Com o dono na frente do PC: abrir o OZ Vídeo (`target/release/oz-video.exe`), testar dois cliques no motion, zoom e play, e dar opinião sobre a timeline de motion.
-2. Edição básica na timeline principal (mover, cortar, aparar) usando os comandos do FilmCraft, com teste para cada um.
-3. Edição de keyframes na timeline de motion, gravando de volta no `.ozmotion` e atualizando o visor.
-4. Tela de entrada (novo projeto / abrir) e salvar.
+2. Dono segue `docs/testes/roteiro-edicao-basica.md`.
+3. Painel de propriedades editável (posição, escala, rotação, opacidade) com criação de keyframe.
+4. Botão e janela de exportar (NVENC por padrão).
+5. Tela de entrada (novo projeto / abrir) e salvar.
 
 ## Dúvidas abertas para o dono
 

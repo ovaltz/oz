@@ -18,6 +18,8 @@ pub const TEXTO_FRACO: Color32 = Color32::from_rgb(0xA3, 0xA3, 0xA3);
 pub const ROTULO: Color32 = Color32::from_rgb(0x8C, 0x8C, 0x8C);
 pub const DESTAQUE: Color32 = Color32::from_rgb(0xF2, 0xF2, 0xF2);
 pub const CURSOR: Color32 = Color32::WHITE;
+/// Guia do ímã (cor de status, não de enfeite).
+pub const GUIA: Color32 = Color32::from_rgb(0xF5, 0xD9, 0x0A);
 
 /// Cor de cada tipo de clipe na timeline (trocável pelo usuário no futuro).
 pub const COR_VIDEO: Color32 = Color32::from_rgb(0x4E, 0x79, 0xAD);

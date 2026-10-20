@@ -13,10 +13,12 @@ use egui::{Align2, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind,
 use filmcraft_engine::Session;
 use filmcraft_project::ClipId;
 use filmcraft_time::Tick;
+use effectcraft_project::{ItemId as EcItemId, Project as EcProject};
 use oz_ponte::FonteMotion;
 use oz_ponte::timeline_motion::{FaixaCamada, MapaTempo, faixas};
 use serde_json::json;
 
+use crate::edicao;
 use crate::modelo::{self, Clipe, Tipo, Trilha};
 use crate::regua::{self, Regua};
 use crate::tema::{self, *};
@@ -32,6 +34,9 @@ const PASSO_MINIATURA: f64 = 1.0;
 
 struct MotionAberto {
     clip: ClipId,
+    /// O item de mídia do FilmCraft (para pedir que ele reabra o arquivo depois de editar).
+    item: filmcraft_project::ItemId,
+    arquivo: String,
     nome: String,
     mapa: MapaTempo,
     fonte: FonteMotion,
@@ -66,6 +71,15 @@ pub struct OzVideo {
     onda_chegando: Option<std::sync::mpsc::Receiver<Vec<f32>>>,
     aviso: Option<String>,
     hardware: String,
+    ferramenta: Ferramenta,
+    arraste: Option<Arraste>,
+    /// Versões anteriores do motion aberto (Ctrl+Z dentro do motion).
+    desfazer_motion: Vec<EcProject>,
+    /// Muda a cada edição de motion, para o visor redesenhar.
+    revisao_motion: u64,
+    /// Onde as trilhas (ou as camadas do motion) foram desenhadas no último quadro.
+    linhas_tela: Vec<(String, Rect)>,
+    camadas_tela: Vec<Rect>,
 }
 
 impl OzVideo {
@@ -94,6 +108,12 @@ impl OzVideo {
             onda_chegando: None,
             aviso,
             hardware,
+            ferramenta: Ferramenta::Selecao,
+            arraste: None,
+            desfazer_motion: Vec::new(),
+            revisao_motion: 0,
+            linhas_tela: Vec::new(),
+            camadas_tela: Vec::new(),
         };
         app.recarregar();
         // `--abrir-motion` (e `--so-motion`) abre direto a timeline do primeiro motion: usado nos
@@ -153,7 +173,8 @@ impl OzVideo {
                     self.cursor = c.inicio;
                 }
                 let nome = c.nome.strip_suffix(".ozmotion").unwrap_or(&c.nome).to_string();
-                self.motion = Some(MotionAberto { clip: id, nome, mapa, fonte, faixas });
+                self.motion = Some(MotionAberto { clip: id, item: c.item, arquivo: arquivo.clone(), nome, mapa, fonte, faixas });
+                self.desfazer_motion.clear();
                 self.vista = Vista::VideoCompleto;
                 self.visor_chave = None;
             }
@@ -169,7 +190,7 @@ impl OzVideo {
 
     fn atualizar_visor(&mut self, ctx: &egui::Context) {
         let so_motion = self.motion.is_some() && self.vista == Vista::SoMotion;
-        let chave = (self.cursor.0, so_motion, self.sessao.revision);
+        let chave = (self.cursor.0, so_motion, self.sessao.revision + self.revisao_motion);
         if self.visor_chave == Some(chave) && self.visor.is_some() {
             return;
         }
@@ -275,6 +296,7 @@ impl eframe::App for OzVideo {
         let ctx = ui.ctx().clone();
         self.arquivos_soltos(&ctx);
         self.teclado(&ctx);
+        self.atalhos_de_edicao(&ctx);
         self.avancar_play(&ctx);
         self.atualizar_visor(&ctx);
         if let Some(rx) = &self.onda_chegando {
@@ -299,6 +321,10 @@ impl eframe::App for OzVideo {
         egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO_VISOR)).show(ui, |ui| self.area_visor(ui));
     }
 }
+
+#[cfg(test)]
+#[path = "testes_tela.rs"]
+mod testes_tela;
 
 // ---------------------------------------------------------------------------------------------
 // Partes da tela
@@ -443,6 +469,20 @@ impl OzVideo {
             Some(m) => format!("TIMELINE DO MOTION · {} · RÉGUA NO TEMPO DO VÍDEO", m.nome.to_uppercase()),
         };
         ui.painter().text(cabecalho.left_center() + vec2(16.0, 0.0), Align2::LEFT_CENTER, titulo, tema::mono(10.5), ROTULO);
+        if self.motion.is_none() {
+            let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 420.0, cabecalho.top()), Pos2::new(cabecalho.right() - 16.0, cabecalho.bottom()));
+            let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra).layout(egui::Layout::right_to_left(egui::Align::Center)));
+            b.label(egui::RichText::new("CTRL+K CORTA NO CURSOR · DEL APAGA · CTRL+Z").font(tema::mono(10.0)).color(ROTULO));
+            for (f, nome) in [(Ferramenta::Navalha, "Navalha  C"), (Ferramenta::Selecao, "Seleção  V")] {
+                if aba(&mut b, nome, self.ferramenta == f).clicked() {
+                    self.ferramenta = f;
+                }
+            }
+        } else {
+            let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 420.0, cabecalho.top()), Pos2::new(cabecalho.right() - 16.0, cabecalho.bottom()));
+            let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra).layout(egui::Layout::right_to_left(egui::Align::Center)));
+            b.label(egui::RichText::new("ARRASTE OS LOSANGOS · CTRL+Z DESFAZ").font(tema::mono(10.0)).color(ROTULO));
+        }
         ui.painter().hline(area.x_range(), cabecalho.bottom(), Stroke::new(1.0, DIVISOR_FRACO));
 
         let cabecas = Rect::from_min_max(corpo.min, Pos2::new(corpo.left() + LARGURA_CABECA, corpo.bottom()));
@@ -475,49 +515,109 @@ impl OzVideo {
         self.desenhar_regua(&p, regua_r);
         let mut y = regua_r.bottom();
 
-        let mut clique_duplo: Option<ClipId> = None;
-        let mut clique: Option<ClipId> = None;
         let ponteiro = resp.interact_pointer_pos();
+        let origem = ui.input(|i| i.pointer.press_origin());
+        let tolerancia_ima = Tick(self.regua.tempo(self.regua.x0 + 8.0).0 - self.regua.tempo(self.regua.x0).0);
 
         match &self.motion {
             None => {
+                // 1) onde cada trilha está na tela
+                let mut linhas: Vec<(String, Rect)> = Vec::new();
                 for tr in &self.trilhas {
-                    let linha = Rect::from_min_size(Pos2::new(pista.left(), y), vec2(pista.width(), ALTURA_TRILHA));
-                    cab.text(Pos2::new(cabecas.left() + 16.0, linha.center().y), Align2::LEFT_CENTER, &tr.sigla, tema::mono(11.0), TEXTO_FRACO);
+                    linhas.push((tr.sigla.clone(), Rect::from_min_size(Pos2::new(pista.left(), y), vec2(pista.width(), ALTURA_TRILHA))));
+                    y += ALTURA_TRILHA;
+                }
+                // 2) mouse
+                if resp.drag_started() {
+                    self.arraste = origem.map(|o| self.comecar_arraste(o, &linhas, regua_r));
+                }
+                if resp.dragged()
+                    && let Some(pt) = ponteiro {
+                        self.continuar_arraste(pt, &linhas, tolerancia_ima);
+                    }
+                if resp.drag_stopped() {
+                    self.terminar_arraste();
+                }
+                if (resp.clicked() || resp.double_clicked())
+                    && let Some(pt) = ponteiro {
+                        self.clique_timeline(pt, &linhas, regua_r, resp.double_clicked(), tolerancia_ima);
+                    }
+                self.linhas_tela = linhas.clone();
+                // o ponteiro mostra o que vai acontecer: aparar na borda, mover no meio, cortar com a navalha
+                if let Some(pt) = resp.hover_pos() {
+                    let icone = match (&self.arraste, self.clipe_em(pt, &linhas)) {
+                        (Some(Arraste::Clipe { .. }), _) => Some(egui::CursorIcon::Grabbing),
+                        (Some(Arraste::Borda { .. }), _) => Some(egui::CursorIcon::ResizeHorizontal),
+                        (_, Some(_)) if self.ferramenta == Ferramenta::Navalha => Some(egui::CursorIcon::Crosshair),
+                        (_, Some((c, _))) => {
+                            let (xi, xf) = (self.regua.x(c.inicio), self.regua.x(c.fim));
+                            let pega = PEGA_BORDA.min((xf - xi) / 4.0);
+                            Some(if (pt.x - xi).abs() <= pega || (xf - pt.x).abs() <= pega { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::Grab })
+                        }
+                        _ => None,
+                    };
+                    if let Some(i) = icone {
+                        ui.ctx().set_cursor_icon(i);
+                    }
+                }
+                // 3) desenho
+                for (tr, (sigla, linha)) in self.trilhas.iter().zip(&linhas) {
+                    cab.text(Pos2::new(cabecas.left() + 16.0, linha.center().y), Align2::LEFT_CENTER, sigla, tema::mono(11.0), TEXTO_FRACO);
                     linhas_h.hline(corpo.x_range(), linha.top(), Stroke::new(1.0, DIVISOR_FRACO));
                     for c in &tr.clipes {
-                        let r = Rect::from_x_y_ranges(self.regua.x(c.inicio)..=self.regua.x(c.fim), (linha.top() + 5.0)..=(linha.bottom() - 5.0));
-                        let sel = self.selecionado == Some(c.id);
-                        desenhar_clipe(&p, r, cor_tipo(c.tipo), &c.nome, sel);
-                        if let Some(pt) = ponteiro {
-                            if r.contains(pt) {
-                                if resp.double_clicked() {
-                                    clique_duplo = Some(c.id);
-                                } else if resp.clicked() {
-                                    clique = Some(c.id);
-                                }
+                        let (mut ini, mut fim, mut destino) = (c.inicio, c.fim, *linha);
+                        let mut fantasma = false;
+                        match &self.arraste {
+                            Some(Arraste::Clipe { id, novo_inicio, trilha, .. }) if *id == c.id => {
+                                fim = Tick(novo_inicio.0 + (c.fim.0 - c.inicio.0));
+                                ini = *novo_inicio;
+                                destino = linhas.iter().find(|(s, _)| s == trilha).map_or(*linha, |(_, r)| *r);
+                                fantasma = true;
                             }
+                            Some(Arraste::Borda { id, borda, nova, .. }) if *id == c.id => {
+                                if *borda == edicao::Borda::Inicio {
+                                    ini = *nova;
+                                } else {
+                                    fim = *nova;
+                                }
+                                fantasma = true;
+                            }
+                            _ => {}
                         }
+                        if fantasma {
+                            // onde o clipe estava, só o contorno
+                            let r0 = Rect::from_x_y_ranges(self.regua.x(c.inicio)..=self.regua.x(c.fim), (linha.top() + 5.0)..=(linha.bottom() - 5.0));
+                            p.rect_stroke(r0, 5.0, Stroke::new(1.0, BORDA_FORTE), StrokeKind::Inside);
+                        }
+                        let r = Rect::from_x_y_ranges(self.regua.x(ini)..=self.regua.x(fim), (destino.top() + 5.0)..=(destino.bottom() - 5.0));
+                        desenhar_clipe(&p, r, cor_tipo(c.tipo), &c.nome, self.selecionado == Some(c.id) || fantasma);
                     }
-                    y += ALTURA_TRILHA;
                 }
             }
             Some(m) => {
                 // fora do clipe o motion não aparece: área escurecida
                 let ini = self.regua.x(m.mapa.inicio_clipe).max(pista.left());
                 let fim = self.regua.x(m.mapa.fim_clipe()).min(pista.right());
-                for f in &m.faixas {
+                let mut linhas_camadas: Vec<Rect> = Vec::new();
+                for (i, f) in m.faixas.iter().enumerate() {
                     let linha = Rect::from_min_size(Pos2::new(pista.left(), y), vec2(pista.width(), 32.0));
+                    linhas_camadas.push(linha);
                     cab.text(Pos2::new(cabecas.left() + 16.0, linha.center().y), Align2::LEFT_CENTER, cortar(&f.nome, 16), tema::mono(11.0), TEXTO_2);
                     linhas_h.hline(corpo.x_range(), linha.top(), Stroke::new(1.0, DIVISOR_FRACO));
                     let r = Rect::from_x_y_ranges(self.regua.x(f.inicio)..=self.regua.x(f.fim), (linha.top() + 7.0)..=(linha.bottom() - 7.0));
                     p.rect(r, 5.0, MOTION_BARRA, Stroke::new(1.0, MOTION_BORDA), StrokeKind::Inside);
                     for k in &f.keyframes {
-                        let c = Pos2::new(self.regua.x(*k), linha.center().y);
-                        p.add(egui::Shape::convex_polygon(vec![c + vec2(0.0, -5.0), c + vec2(5.0, 0.0), c + vec2(0.0, 5.0), c + vec2(-5.0, 0.0)], DESTAQUE, Stroke::NONE));
+                        let mut t = *k;
+                        if let Some(Arraste::Keyframe { camada, de, para, .. }) = &self.arraste
+                            && *camada == i && de == k {
+                                t = *para;
+                                p.circle_stroke(Pos2::new(self.regua.x(*k), linha.center().y), 4.0, Stroke::new(1.0, BORDA_FORTE));
+                            }
+                        losango(&p, Pos2::new(self.regua.x(t), linha.center().y), DESTAQUE);
                     }
                     y += 32.0;
                 }
+                let camadas_tela = linhas_camadas.clone();
                 // faixa de referência: o vídeo inteiro numa linha só
                 let linha = Rect::from_min_size(Pos2::new(pista.left(), y + 6.0), vec2(pista.width(), 44.0));
                 cab.text(Pos2::new(cabecas.left() + 16.0, linha.center().y), Align2::LEFT_CENTER, "VÍDEO", tema::mono(11.0), TEXTO_FRACO);
@@ -554,29 +654,34 @@ impl OzVideo {
                     p.vline(x, regua_r.top()..=audio.bottom(), Stroke::new(1.0, COR_MOTION));
                 }
                 p.rect_stroke(referencia, 4.0, Stroke::new(1.5, COR_MOTION), StrokeKind::Outside);
+
+                self.camadas_tela = camadas_tela;
+                // mouse: arrastar o losango move o keyframe; o resto move o cursor
+                if resp.drag_started() {
+                    self.arraste = Some(origem.and_then(|o| self.comecar_arraste_keyframe(o, &linhas_camadas)).unwrap_or(Arraste::Cursor));
+                }
+                if resp.dragged()
+                    && let Some(pt) = ponteiro {
+                        self.continuar_arraste(pt, &[], tolerancia_ima);
+                    }
+                if resp.drag_stopped() {
+                    self.terminar_arraste();
+                }
+                if resp.clicked()
+                    && let Some(pt) = ponteiro {
+                        self.cursor = Tick(self.regua.tempo(pt.x).0.clamp(0, self.duracao.0));
+                    }
             }
         }
 
-        // clique/arraste na pista move o cursor
-        if let Some(pt) = ponteiro {
-            if resp.dragged() || resp.clicked() {
-                let t = self.regua.tempo(pt.x);
-                self.cursor = Tick(t.0.clamp(0, self.duracao.0));
-            }
-        }
-        if let Some(id) = clique {
-            self.selecionado = Some(id);
-        }
-        if let Some(id) = clique_duplo {
-            self.selecionado = Some(id);
-            if self.clipe(id).is_some_and(|c| c.tipo == Tipo::Motion) {
-                self.abrir_motion(id);
-            }
-        }
-        if let Some(m) = &self.motion {
-            if !self.trilhas.iter().flat_map(|t| &t.clipes).any(|c| c.id == m.clip) {
+        if let Some(m) = &self.motion
+            && !self.trilhas.iter().flat_map(|t| &t.clipes).any(|c| c.id == m.clip) {
                 self.fechar_motion();
             }
+
+        // guia do ímã
+        if let Some(g) = self.arraste.as_ref().and_then(Arraste::guia) {
+            p.vline(self.regua.x(g), regua_r.top()..=corpo.bottom(), Stroke::new(1.0, GUIA));
         }
 
         // cursor
@@ -713,8 +818,295 @@ fn abrir_exemplo(s: &mut Session) -> Result<(), String> {
     let comp = p.items.values().find(|i| i.name == "Lower Third" && p.comp(i.id).is_some()).map(|i| i.id).ok_or("demo sem tarja")?;
     let pasta = std::env::temp_dir().join("oz-video");
     std::fs::create_dir_all(&pasta).map_err(|e| e.to_string())?;
-    let arq = pasta.join("Tarja.ozmotion");
+    static CONTADOR: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = CONTADOR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let arq = if n == 0 && !cfg!(test) { pasta.join("Tarja.ozmotion") } else { pasta.join(format!("Tarja-{}-{n}.ozmotion", std::process::id())) };
     std::fs::write(&arq, oz_ponte::escrever_arquivo(&p, comp)).map_err(|e| e.to_string())?;
     s.execute("graphics.newFromFile", json!({"path": arq.to_string_lossy(), "time": regua::tick(3.0).0})).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Edição com o mouse e o teclado
+// ---------------------------------------------------------------------------------------------
+
+/// Distância, em pixels, da borda de um clipe que conta como "pegar a borda" (aparar).
+const PEGA_BORDA: f32 = 6.0;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Ferramenta {
+    Selecao,
+    Navalha,
+}
+
+/// O que está sendo arrastado agora. O comando só vai para o FilmCraft quando o mouse solta;
+/// até lá a timeline só mostra a prévia.
+enum Arraste {
+    Cursor,
+    Clipe { id: ClipId, desloc: Tick, novo_inicio: Tick, trilha: String, guia: Option<Tick> },
+    Borda { id: ClipId, borda: edicao::Borda, original: Tick, nova: Tick, guia: Option<Tick> },
+    Keyframe { camada: usize, de: Tick, para: Tick, guia: Option<Tick> },
+}
+
+impl Arraste {
+    fn guia(&self) -> Option<Tick> {
+        match self {
+            Arraste::Clipe { guia, .. } | Arraste::Borda { guia, .. } | Arraste::Keyframe { guia, .. } => *guia,
+            Arraste::Cursor => None,
+        }
+    }
+}
+
+impl OzVideo {
+    /// Clipe (e trilha) sob um ponto da tela.
+    fn clipe_em(&self, pt: Pos2, linhas: &[(String, Rect)]) -> Option<(Clipe, Rect)> {
+        let (sigla, linha) = linhas.iter().find(|(_, r)| r.y_range().contains(pt.y))?;
+        let tr = self.trilhas.iter().find(|t| &t.sigla == sigla)?;
+        tr.clipes.iter().find(|c| (self.regua.x(c.inicio)..=self.regua.x(c.fim)).contains(&pt.x)).map(|c| (c.clone(), *linha))
+    }
+
+    /// Bordas de todos os clipes (menos `exceto`), o cursor e o começo do vídeo: os alvos do ímã.
+    fn alvos_ima(&self, exceto: Option<ClipId>) -> Vec<Tick> {
+        let mut v = vec![Tick::ZERO, self.cursor];
+        for c in self.trilhas.iter().flat_map(|t| &t.clipes).filter(|c| Some(c.id) != exceto) {
+            v.push(c.inicio);
+            v.push(c.fim);
+        }
+        v
+    }
+
+    fn comecar_arraste(&mut self, o: Pos2, linhas: &[(String, Rect)], regua_r: Rect) -> Arraste {
+        if o.y <= regua_r.bottom() || self.ferramenta == Ferramenta::Navalha {
+            return Arraste::Cursor;
+        }
+        let Some((c, _)) = self.clipe_em(o, linhas) else { return Arraste::Cursor };
+        self.selecionar(c.id);
+        let (xi, xf) = (self.regua.x(c.inicio), self.regua.x(c.fim));
+        // clipe curto na tela: o meio sempre move, para não virar só borda
+        let pega = PEGA_BORDA.min((xf - xi) / 4.0);
+        if (o.x - xi).abs() <= pega {
+            return Arraste::Borda { id: c.id, borda: edicao::Borda::Inicio, original: c.inicio, nova: c.inicio, guia: None };
+        }
+        if (xf - o.x).abs() <= pega {
+            return Arraste::Borda { id: c.id, borda: edicao::Borda::Fim, original: c.fim, nova: c.fim, guia: None };
+        }
+        let trilha = linhas.iter().find(|(_, r)| r.y_range().contains(o.y)).map(|(s, _)| s.clone()).unwrap_or_default();
+        Arraste::Clipe { id: c.id, desloc: Tick(self.regua.tempo(o.x).0 - c.inicio.0), novo_inicio: c.inicio, trilha, guia: None }
+    }
+
+    fn comecar_arraste_keyframe(&self, o: Pos2, linhas: &[Rect]) -> Option<Arraste> {
+        let m = self.motion.as_ref()?;
+        let camada = linhas.iter().position(|r| r.y_range().contains(o.y))?;
+        let k = m.faixas.get(camada)?.keyframes.iter().copied().find(|k| (self.regua.x(*k) - o.x).abs() <= 6.0)?;
+        Some(Arraste::Keyframe { camada, de: k, para: k, guia: None })
+    }
+
+    fn continuar_arraste(&mut self, pt: Pos2, linhas: &[(String, Rect)], tolerancia: Tick) {
+        let t = self.regua.tempo(pt.x);
+        let alvos_keyframe = self.alvos_keyframe();
+        match self.arraste.take() {
+            Some(Arraste::Cursor) | None => {
+                self.cursor = Tick(t.0.clamp(0, self.duracao.0));
+                self.arraste = Some(Arraste::Cursor);
+            }
+            Some(Arraste::Clipe { id, desloc, trilha, .. }) => {
+                let dur = self.clipe(id).map_or(0, |c| c.fim.0 - c.inicio.0);
+                let bruto = Tick((t.0 - desloc.0).max(0));
+                let alvos = self.alvos_ima(Some(id));
+                // gruda pelo começo; se o começo não grudar, tenta pelo fim
+                let (ini, guia) = match edicao::imantar(bruto, &alvos, tolerancia) {
+                    (i, Some(g)) => (i, Some(g)),
+                    _ => match edicao::imantar(Tick(bruto.0 + dur), &alvos, tolerancia) {
+                        (f, Some(g)) => (Tick((f.0 - dur).max(0)), Some(g)),
+                        _ => (bruto, None),
+                    },
+                };
+                // troca de trilha só entre trilhas do mesmo tipo (vídeo com vídeo, áudio com áudio)
+                let sob = linhas.iter().find(|(_, r)| r.y_range().contains(pt.y)).map(|(s, _)| s.clone());
+                let trilha = match sob {
+                    Some(s) if s.chars().next() == trilha.chars().next() => s,
+                    _ => trilha,
+                };
+                self.arraste = Some(Arraste::Clipe { id, desloc, novo_inicio: ini, trilha, guia });
+            }
+            Some(Arraste::Borda { id, borda, original, .. }) => {
+                let (nova, guia) = edicao::imantar(Tick(t.0.max(0)), &self.alvos_ima(Some(id)), tolerancia);
+                let c = self.clipe(id).cloned();
+                // não deixa o clipe virar do avesso
+                let nova = match (borda, c) {
+                    (edicao::Borda::Inicio, Some(c)) => Tick(nova.0.min(c.fim.0 - regua::tick(1.0 / self.fps).0)),
+                    (edicao::Borda::Fim, Some(c)) => Tick(nova.0.max(c.inicio.0 + regua::tick(1.0 / self.fps).0)),
+                    _ => nova,
+                };
+                self.arraste = Some(Arraste::Borda { id, borda, original, nova, guia });
+            }
+            Some(Arraste::Keyframe { camada, de, .. }) => {
+                let (para, guia) = edicao::imantar(t, &alvos_keyframe, tolerancia);
+                self.arraste = Some(Arraste::Keyframe { camada, de, para, guia });
+            }
+        }
+    }
+
+    /// No motion, o keyframe gruda no cursor, no começo/fim do clipe e nos outros keyframes.
+    fn alvos_keyframe(&self) -> Vec<Tick> {
+        let Some(m) = &self.motion else { return Vec::new() };
+        let mut v = vec![self.cursor, m.mapa.inicio_clipe, m.mapa.fim_clipe()];
+        for f in &m.faixas {
+            v.extend(f.keyframes.iter().copied());
+        }
+        v
+    }
+
+    fn terminar_arraste(&mut self) {
+        let resultado = match self.arraste.take() {
+            Some(Arraste::Clipe { id, novo_inicio, trilha, .. }) => {
+                let c = self.clipe(id).cloned();
+                let mesma_trilha = c.as_ref().and_then(|_| edicao::trilha_do_clipe(&self.sessao, id)).is_some_and(|t| t == trilha);
+                if c.is_some_and(|c| c.inicio == novo_inicio) && mesma_trilha {
+                    Ok(())
+                } else {
+                    edicao::mover(&mut self.sessao, id, novo_inicio, Some(&trilha))
+                }
+            }
+            Some(Arraste::Borda { id, borda, original, nova, .. }) => edicao::aparar(&mut self.sessao, id, borda, Tick(nova.0 - original.0)),
+            Some(Arraste::Keyframe { camada, de, para, .. }) => {
+                self.editar_motion(|projeto, comp, mapa| oz_ponte::timeline_motion::mover_keyframes(projeto, comp, camada, mapa, de, para) > 0);
+                return;
+            }
+            Some(Arraste::Cursor) | None => return,
+        };
+        self.depois_de_editar(resultado);
+    }
+
+    fn clique_timeline(&mut self, pt: Pos2, linhas: &[(String, Rect)], regua_r: Rect, duplo: bool, tolerancia: Tick) {
+        if pt.y <= regua_r.bottom() {
+            self.cursor = Tick(self.regua.tempo(pt.x).0.clamp(0, self.duracao.0));
+            return;
+        }
+        let Some((c, _)) = self.clipe_em(pt, linhas) else {
+            self.selecionado = None;
+            self.cursor = Tick(self.regua.tempo(pt.x).0.clamp(0, self.duracao.0));
+            return;
+        };
+        if duplo {
+            self.selecionar(c.id);
+            if c.tipo == Tipo::Motion {
+                self.abrir_motion(c.id);
+            }
+            return;
+        }
+        match self.ferramenta {
+            Ferramenta::Selecao => self.selecionar(c.id),
+            Ferramenta::Navalha => {
+                // a navalha também gruda no cursor e nas bordas
+                let (t, _) = edicao::imantar(self.regua.tempo(pt.x), &self.alvos_ima(Some(c.id)), tolerancia);
+                let r = edicao::cortar(&mut self.sessao, t, Some(c.id));
+                self.depois_de_editar(r);
+            }
+        }
+    }
+
+    fn selecionar(&mut self, id: ClipId) {
+        self.selecionado = Some(id);
+        let _ = edicao::selecionar(&mut self.sessao, &[id]);
+    }
+
+    fn depois_de_editar(&mut self, r: edicao::Resultado) {
+        match r {
+            Ok(()) => self.aviso = None,
+            Err(e) => self.aviso = Some(e),
+        }
+        self.recarregar();
+        if self.selecionado.is_some_and(|id| self.clipe(id).is_none()) {
+            self.selecionado = None;
+        }
+    }
+
+    /// Muda o motion aberto: guarda a versão anterior para desfazer, grava o `.ozmotion` e pede ao
+    /// FilmCraft para reabrir o arquivo (o visor e a exportação passam a mostrar a mudança).
+    fn editar_motion(&mut self, mudar: impl FnOnce(&mut EcProject, EcItemId, &MapaTempo) -> bool) {
+        let Some(m) = &self.motion else { return };
+        let mut projeto = m.fonte.projeto().clone();
+        if !mudar(&mut projeto, m.fonte.comp(), &m.mapa) {
+            return;
+        }
+        let anterior = m.fonte.projeto().clone();
+        if let Err(e) = self.gravar_motion(projeto) {
+            self.aviso = Some(e);
+            return;
+        }
+        self.desfazer_motion.push(anterior);
+    }
+
+    fn gravar_motion(&mut self, projeto: EcProject) -> Result<(), String> {
+        let m = self.motion.as_mut().ok_or("nenhum motion aberto")?;
+        std::fs::write(&m.arquivo, oz_ponte::escrever_arquivo(&projeto, m.fonte.comp())).map_err(|e| format!("Não consegui gravar o motion: {e}"))?;
+        let comp = m.fonte.comp();
+        m.fonte = FonteMotion::new(&m.nome, std::sync::Arc::new(projeto), comp).map_err(|e| e.to_string())?;
+        m.faixas = faixas(m.fonte.projeto(), comp, &m.mapa);
+        self.sessao.media.remove(m.item);
+        self.revisao_motion += 1;
+        self.miniaturas.clear();
+        Ok(())
+    }
+
+    /// Ctrl+Z: dentro do motion desfaz a última mudança do motion; fora, o FilmCraft desfaz.
+    fn desfazer(&mut self) {
+        if self.motion.is_some() {
+            if let Some(p) = self.desfazer_motion.pop()
+                && let Err(e) = self.gravar_motion(p) {
+                    self.aviso = Some(e);
+                }
+            return;
+        }
+        let r = edicao::desfazer(&mut self.sessao);
+        self.depois_de_editar(r);
+    }
+
+    fn refazer(&mut self) {
+        if self.motion.is_none() {
+            let r = edicao::refazer(&mut self.sessao);
+            self.depois_de_editar(r);
+        }
+    }
+
+    fn atalhos_de_edicao(&mut self, ctx: &egui::Context) {
+        // texto sendo digitado em algum campo: atalhos de uma letra ficam desligados
+        if ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        let (ctrl, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
+        let tecla = |k: egui::Key| ctx.input(|i| i.key_pressed(k));
+        if ctrl && tecla(egui::Key::Z) {
+            if shift { self.refazer() } else { self.desfazer() }
+            return;
+        }
+        if ctrl && tecla(egui::Key::Y) {
+            self.refazer();
+            return;
+        }
+        if self.motion.is_some() {
+            return;
+        }
+        if ctrl && tecla(egui::Key::K) {
+            let r = edicao::cortar(&mut self.sessao, self.cursor, self.selecionado);
+            self.depois_de_editar(r);
+            return;
+        }
+        if !ctrl && tecla(egui::Key::V) {
+            self.ferramenta = Ferramenta::Selecao;
+        }
+        if !ctrl && tecla(egui::Key::C) {
+            self.ferramenta = Ferramenta::Navalha;
+        }
+        if (tecla(egui::Key::Delete) || tecla(egui::Key::Backspace))
+            && let Some(id) = self.selecionado {
+                let r = edicao::apagar(&mut self.sessao, &[id], shift);
+                self.depois_de_editar(r);
+            }
+    }
+}
+
+fn losango(p: &egui::Painter, c: Pos2, cor: Color32) {
+    p.add(egui::Shape::convex_polygon(vec![c + vec2(0.0, -5.0), c + vec2(5.0, 0.0), c + vec2(0.0, 5.0), c + vec2(-5.0, 0.0)], cor, Stroke::NONE));
 }
