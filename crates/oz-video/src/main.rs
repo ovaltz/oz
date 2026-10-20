@@ -6,6 +6,7 @@ mod analise;
 mod app;
 mod edicao;
 mod exportar;
+mod formatos;
 mod projeto;
 mod propriedades_clipe;
 mod modelo;

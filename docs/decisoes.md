@@ -3,6 +3,14 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Formato duplo (primeira versão)
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Formato extra = sequência que contém a principal aninhada** (`timeline.place` com `sequence.nestSequences`), escala que preenche o quadro novo. · Conteúdo compartilhado de verdade (uma edição, todos os formatos) usando só recursos do FilmCraft; a janela do formato é a posição do clipe aninhado, animável.
+- **Leitura da janela direto dos dados** (sem abrir a sequência do formato), porque é desenhada a cada quadro; escrita abre o formato, grava e volta.
+- **Avisos:** elemento visível no cursor que atravessa a borda da janela; o que cobre a janela de lado a lado (vídeo de fundo) não conta. Calculados só quando algo muda.
+- Ainda não há "conteúdo compartilhado, ajustes por formato" para elementos individuais (o plano pede: posição e tamanho de cada elemento por formato). Fica para a próxima etapa.
+
 ## 2026-10-20 — Roda de ferramentas (primeira versão)
 
 ### Técnico (a IA decidiu; impacto registrado — atalho e posições a confirmar com o dono)

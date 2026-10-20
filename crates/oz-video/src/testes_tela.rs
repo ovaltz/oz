@@ -537,3 +537,52 @@ fn mostrar_o_painel_nao_cria_keyframe() {
     assert_eq!(e.quantos_keys, 4, "a opacidade do texto tem só os 4 keyframes de entrada e saída");
     assert!(app.desfazer_motion.is_empty(), "nada foi editado");
 }
+
+#[test]
+fn formato_9_16_cria_mostra_a_janela_arrasta_e_abre() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    let principal = h.state().sessao.state.active_sequence.unwrap();
+    h.get_by_label("+ 9:16").click();
+    h.run_steps(3);
+    let vertical = h.state().formatos_derivados().first().map(|f| f.seq).expect("formato 9:16 criado");
+    assert!(h.state().janela_formato, "já mostra a janela");
+    assert_eq!(h.state().sessao.state.active_sequence, Some(principal), "continua na principal");
+
+    // arrasta a janela no visor
+    let t = h.state().cursor;
+    let antes = formatos::janela(&h.state().sessao, vertical, t).unwrap();
+    let r = h.state().visor_tela.unwrap();
+    let seq_w = f64::from(h.state().sessao.active_sequence().unwrap().settings.width);
+    let centro_x = r.left() + ((antes[0] + antes[2]) / 2.0 / seq_w) as f32 * r.width();
+    let de = Pos2::new(centro_x, r.center().y);
+    arrastar(&mut h, de, de + egui::vec2(-120.0, 0.0));
+    let depois = formatos::janela(&h.state().sessao, vertical, t).unwrap();
+    assert!(depois[0] < antes[0] - 100.0, "a janela foi para a esquerda: {} -> {}", antes[0], depois[0]);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    let desfeito = formatos::janela(&h.state().sessao, vertical, t).unwrap();
+    assert!((desfeito[0] - antes[0]).abs() < 2.0, "Ctrl+Z volta a janela: {} vs {}", desfeito[0], antes[0]);
+
+    // abre o 9:16
+    h.get_by_label("9:16").click();
+    h.run_steps(3);
+    assert_eq!(h.state().sessao.state.active_sequence, Some(vertical));
+    let seq = h.state().sessao.active_sequence().unwrap();
+    assert_eq!((seq.settings.width, seq.settings.height), (1080, 1920));
+}
+
+#[test]
+fn aviso_quando_a_tarja_sai_do_9_16() {
+    let mut h = abrir();
+    // cursor onde a tarja da demo aparece (ela fica à esquerda, metade fora do 9:16 central)
+    h.state_mut().cursor = regua::tick(6.0);
+    h.state_mut().criar_formato(projeto::Formato::Vertical);
+    h.run_steps(3);
+    let app = h.state();
+    let v = app.formatos_derivados()[0].seq;
+    let j = formatos::janela(&app.sessao, v, app.cursor).unwrap();
+    let avisos = app.avisos_de_formato(j);
+    assert!(avisos.iter().any(|a| a.starts_with("Tarja")), "{avisos:?}");
+    assert!(!avisos.iter().any(|a| a.starts_with("Aurora")), "o vídeo de fundo não conta: {avisos:?}");
+}

@@ -84,6 +84,13 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 59. Com o cursor em cima de um keyframe, segure Q. Esperado: aparecem as curvas (Linear, Ease…).
 - [ ] 60. Diga se Q é uma boa tecla e se mudaria alguma posição: ____
 
+## Formato duplo
+- [ ] 61. Num projeto 16:9, clique em "+ 9:16". Esperado: aparece a janela 9:16 no visor, fora dela escurecido.
+- [ ] 62. Arraste a janela para enquadrar o rosto. Esperado: anda junto; Ctrl+Z volta.
+- [ ] 63. Se uma legenda ou webcam ficar cortada, aparece o aviso amarelo embaixo do visor.
+- [ ] 64. Clique na aba "9:16". Esperado: o visor fica em pé com o enquadramento escolhido. Mude algo na 16:9 e veja que muda no 9:16 também.
+- [ ] 65. Exportar com o formato 9:16 escolhido. Esperado: vídeo vertical.
+
 ## Som
 - [ ] 44. Dê play (Espaço). Esperado: o som toca junto com a imagem.
 - [ ] 45. Durante o play, clique em outro ponto da régua. Esperado: imagem e som continuam dali.

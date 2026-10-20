@@ -23,6 +23,7 @@ use crate::alcas;
 use crate::analise;
 use crate::edicao;
 use crate::exportar;
+use crate::formatos;
 use crate::projeto;
 use crate::propriedades_clipe;
 use crate::som;
@@ -118,6 +119,12 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Mostrar a janela do formato derivado (ex.: 9:16) sobre a principal.
+    janela_formato: bool,
+    primeiro_passo_janela: bool,
+    /// Último cálculo dos avisos do formato (cursor, revisões, janela) → avisos.
+    #[allow(clippy::type_complexity)]
+    avisos_cache: std::cell::RefCell<Option<((i64, u64, u64, [i64; 4]), Vec<String>)>>,
     /// A roda fica aberta sem segurar a tecla (só para conferir a tela).
     roda_presa: bool,
     /// O som tocando junto com o play.
@@ -140,7 +147,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16"));
         let mut sessao = oz_motor::nova_sessao();
         let aviso = if exemplo { abrir_exemplo(&mut sessao).err() } else { None };
         let mut app = Self {
@@ -184,6 +191,9 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            janela_formato: false,
+            primeiro_passo_janela: false,
+            avisos_cache: std::cell::RefCell::new(None),
             roda_presa: false,
             som: None,
             cursor_do_play: Tick::ZERO,
@@ -206,6 +216,9 @@ impl OzVideo {
                 app.cursor = meio;
                 app.selecionar(id);
             }
+        }
+        if args.iter().any(|a| a == "--formato-9-16") {
+            app.criar_formato(projeto::Formato::Vertical);
         }
         if args.iter().any(|a| a == "--roda") {
             let (itens, contexto) = app.itens_da_roda();
@@ -542,6 +555,8 @@ impl OzVideo {
             match &self.motion {
                 None => {
                     ui.label(egui::RichText::new(nome_seq).color(TEXTO));
+                    ui.add_space(10.0);
+                    self.abas_de_formato(ui);
                 }
                 Some(m) => {
                     if ui.link(egui::RichText::new(nome_seq).color(TEXTO_FRACO)).clicked() {
@@ -666,6 +681,13 @@ impl OzVideo {
             }
         } else {
             rotulo(&mut b, "VISOR");
+            let principal_aberta = self.sessao.state.active_sequence.is_some_and(|a| formatos::clipe_aninhado(&self.sessao, a).is_none());
+            if principal_aberta && let Some(f) = self.formatos_derivados().into_iter().next() {
+                b.add_space(12.0);
+                if aba(&mut b, &format!("Janela {}", f.rotulo()), self.janela_formato).on_hover_text("Mostra onde o formato corta; arraste a janela para enquadrar").clicked() {
+                    self.janela_formato = !self.janela_formato;
+                }
+            }
         }
 
         let mut imagem: Option<Rect> = None;
@@ -678,7 +700,10 @@ impl OzVideo {
         }
         if let Some(r) = imagem {
             if self.motion.is_none() {
-                self.alcas_no_visor(ui, r);
+                self.visor_tela = Some(r);
+                if !self.janela_de_formato_no_visor(ui, r) {
+                    self.alcas_no_visor(ui, r);
+                }
             } else {
                 self.visor_tela = Some(r);
                 self.alcas_no_motion(ui, r);
@@ -1245,6 +1270,9 @@ impl OzVideo {
             self.selecionar(c.id);
             if c.tipo == Tipo::Motion {
                 self.abrir_motion(c.id);
+            } else if matches!(self.sessao.project.item(c.item).map(|i| &i.kind), Some(filmcraft_project::ItemKind::Sequence(_))) {
+                // o vídeo principal dentro de um formato: dois cliques abrem a principal
+                self.abrir_formato(c.item);
             }
             return;
         }
@@ -1473,6 +1501,23 @@ impl OzVideo {
             match &estado {
                 JanelaExport::Configurando { caminho, placa } => {
                     let (mut caminho, mut placa) = (caminho.clone(), *placa);
+                    let lista = {
+                        let mut l: Vec<formatos::InfoFormato> = self.principal().map(|p| formatos::formatos(&self.sessao).into_iter().filter(|f| f.seq == p).collect()).unwrap_or_default();
+                        l.extend(self.formatos_derivados());
+                        l
+                    };
+                    if lista.len() > 1 {
+                        rotulo(ui, "FORMATO");
+                        ui.horizontal(|ui| {
+                            for f in &lista {
+                                let ativo = self.sessao.state.active_sequence == Some(f.seq);
+                                if aba(ui, &f.rotulo(), ativo).clicked() && !ativo {
+                                    self.abrir_formato(f.seq);
+                                }
+                            }
+                        });
+                        ui.add_space(8.0);
+                    }
                     rotulo(ui, "ARQUIVO");
                     ui.add(egui::TextEdit::singleline(&mut caminho).desired_width(f32::INFINITY));
                     ui.add_space(10.0);
@@ -3137,5 +3182,192 @@ impl OzVideo {
             p.text(centro, Align2::CENTER_CENTER, *nome, fonte, cor);
         }
         p.text(c, Align2::CENTER_CENTER, roda.contexto, tema::mono(8.5), ROTULO);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Formato duplo
+// ---------------------------------------------------------------------------------------------
+
+impl OzVideo {
+    /// A sequência principal (o conteúdo): a aberta, ou a que está aninhada nela se a aberta for
+    /// um formato derivado.
+    fn principal(&self) -> Option<filmcraft_project::ItemId> {
+        let ativa = self.sessao.state.active_sequence?;
+        Some(formatos::clipe_aninhado(&self.sessao, ativa).map_or(ativa, |(_, p)| p))
+    }
+
+    /// Formatos derivados da principal (os que a contêm aninhada).
+    fn formatos_derivados(&self) -> Vec<formatos::InfoFormato> {
+        let Some(p) = self.principal() else { return Vec::new() };
+        formatos::formatos(&self.sessao).into_iter().filter(|f| formatos::clipe_aninhado(&self.sessao, f.seq).is_some_and(|(_, q)| q == p)).collect()
+    }
+
+    fn abrir_formato(&mut self, seq: filmcraft_project::ItemId) {
+        self.fechar_motion();
+        if let Err(e) = self.sessao.execute("sequence.open", json!({"item": seq.0})) {
+            self.aviso = Some(e.to_string());
+        }
+        self.selecionado = None;
+        self.regua_ajustada = false;
+        self.recarregar();
+    }
+
+    fn criar_formato(&mut self, f: projeto::Formato) {
+        let Some(p) = self.principal() else { return };
+        match formatos::criar(&mut self.sessao, p, f) {
+            Ok(_) => {
+                self.janela_formato = true;
+                self.recarregar();
+            }
+            Err(e) => self.aviso = Some(format!("Não consegui criar o formato: {e}")),
+        }
+    }
+
+    /// Abas de formato no topo: principal + derivados, e "+" para criar.
+    fn abas_de_formato(&mut self, ui: &mut Ui) {
+        let Some(p) = self.principal() else { return };
+        let ativa = self.sessao.state.active_sequence;
+        let mut lista: Vec<formatos::InfoFormato> = formatos::formatos(&self.sessao).into_iter().filter(|f| f.seq == p).collect();
+        lista.extend(self.formatos_derivados());
+        let mut abrir = None;
+        for f in &lista {
+            if aba(ui, &f.rotulo(), ativa == Some(f.seq)).on_hover_text(&f.nome).clicked() && ativa != Some(f.seq) {
+                abrir = Some(f.seq);
+            }
+        }
+        let tem = |r: &str| lista.iter().any(|f| f.rotulo() == r);
+        let mut criar = None;
+        for (f, r) in [(projeto::Formato::Vertical, "9:16"), (projeto::Formato::Quadrado, "1:1")] {
+            if !tem(r) && ui.button(format!("+ {r}")).on_hover_text("Cria este formato com o mesmo conteúdo (o que mudar na principal muda aqui)").clicked() {
+                criar = Some(f);
+            }
+        }
+        if let Some(s) = abrir {
+            self.abrir_formato(s);
+        }
+        if let Some(f) = criar {
+            self.criar_formato(f);
+        }
+    }
+
+    /// Na principal: mostra a janela do primeiro formato derivado, escurece o que fica de fora e
+    /// deixa arrastar a janela. Devolve `true` se cuidou do mouse (as alças ficam de fora).
+    fn janela_de_formato_no_visor(&mut self, ui: &mut Ui, r: Rect) -> bool {
+        if !self.janela_formato || self.motion.is_some() {
+            return false;
+        }
+        let Some(ativa) = self.sessao.state.active_sequence else { return false };
+        if formatos::clipe_aninhado(&self.sessao, ativa).is_some() {
+            return false; // já está num formato derivado
+        }
+        let Some(f) = self.formatos_derivados().into_iter().next() else { return false };
+        let Some(seq) = self.sessao.active_sequence() else { return false };
+        let (sw, sh) = (f64::from(seq.settings.width), f64::from(seq.settings.height));
+        let t = self.cursor;
+        let Some([x0, y0, x1, y1]) = formatos::janela(&self.sessao, f.seq, t) else { return false };
+        let tela = |x: f64, y: f64| Pos2::new(r.left() + (x / sw) as f32 * r.width(), r.top() + (y / sh) as f32 * r.height());
+        let j = Rect::from_min_max(tela(x0, y0), tela(x1, y1));
+        let p = ui.painter_at(r);
+        // o que fica de fora do formato, escurecido
+        let sombra = Color32::from_black_alpha(160);
+        p.rect_filled(Rect::from_min_max(r.min, Pos2::new(j.left(), r.bottom())), 0.0, sombra);
+        p.rect_filled(Rect::from_min_max(Pos2::new(j.right(), r.top()), r.max), 0.0, sombra);
+        p.rect_filled(Rect::from_min_max(Pos2::new(j.left(), r.top()), Pos2::new(j.right(), j.top())), 0.0, sombra);
+        p.rect_filled(Rect::from_min_max(Pos2::new(j.left(), j.bottom()), Pos2::new(j.right(), r.bottom())), 0.0, sombra);
+        p.rect_stroke(j, 0.0, Stroke::new(1.5, DESTAQUE), StrokeKind::Outside);
+        p.text(j.left_top() + vec2(8.0, 8.0), Align2::LEFT_TOP, f.rotulo(), tema::mono(11.0), DESTAQUE);
+        // avisos: o que fica cortado pelo formato neste ponto
+        // recalcula só quando algo muda (lê os arquivos dos motions)
+        let chave = (self.cursor.0, self.sessao.revision, self.revisao_motion, [x0, y0, x1, y1].map(|v| v.round() as i64));
+        let avisos = match self.avisos_cache.borrow().as_ref() {
+            Some((k, v)) if *k == chave => Some(v.clone()),
+            _ => None,
+        };
+        let avisos = avisos.unwrap_or_else(|| {
+            let v = self.avisos_de_formato([x0, y0, x1, y1]);
+            *self.avisos_cache.borrow_mut() = Some((chave, v.clone()));
+            v
+        });
+        if !avisos.is_empty() {
+            let texto = format!("CORTADO NO {}: {}", f.rotulo(), avisos.join(" · "));
+            let pos = Pos2::new(r.center().x, r.bottom() - 18.0);
+            let galeria = ui.fonts_mut(|fo| fo.layout_no_wrap(texto, tema::mono(10.5), FUNDO));
+            let caixa = Rect::from_center_size(pos, galeria.size() + vec2(20.0, 10.0));
+            p.rect_filled(caixa, 255.0, Color32::from_rgb(0xF5, 0xD9, 0x0A));
+            p.galley(caixa.min + vec2(10.0, 5.0), galeria, FUNDO);
+        }
+
+        let resp = ui.interact(j, ui.id().with("janela-formato"), Sense::click_and_drag());
+        if resp.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+        }
+        if resp.drag_started() {
+            soltar_foco(ui.ctx());
+            self.primeiro_passo_janela = true;
+        }
+        if resp.dragged() {
+            let d = resp.drag_delta();
+            let (dx, dy) = (f64::from(d.x / r.width()) * sw, f64::from(d.y / r.height()) * sh);
+            let comeco = std::mem::replace(&mut self.primeiro_passo_janela, false);
+            if let Err(e) = formatos::mover_janela(&mut self.sessao, f.seq, t, dx, dy, comeco) {
+                self.aviso = Some(e);
+            }
+        }
+        true
+    }
+}
+
+impl OzVideo {
+    /// Avisos do formato duplo: o que aparece no cursor e fica cortado pela janela do formato
+    /// (por exemplo, uma tarja ou legenda passando da largura do 9:16).
+    fn avisos_de_formato(&self, j: [f64; 4]) -> Vec<String> {
+        let mut out = Vec::new();
+        let t = self.cursor;
+        let cortada = |cantos: &[[f64; 2]; 4]| {
+            let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+            for c in cantos {
+                x0 = x0.min(c[0]);
+                y0 = y0.min(c[1]);
+                x1 = x1.max(c[0]);
+                y1 = y1.max(c[1]);
+            }
+            let dentro = x0 >= j[0] - 1.0 && x1 <= j[2] + 1.0 && y0 >= j[1] - 1.0 && y1 <= j[3] + 1.0;
+            let toca = x1 > j[0] && x0 < j[2] && y1 > j[1] && y0 < j[3];
+            // o que cobre a janela de lado a lado (um vídeo de fundo) é cortado de propósito
+            let fundo = x0 <= j[0] + 1.0 && x1 >= j[2] - 1.0;
+            toca && !dentro && !fundo
+        };
+        for tr in self.trilhas.iter().filter(|t| t.sigla.starts_with('V')) {
+            for c in tr.clipes.iter().filter(|c| c.inicio <= t && t < c.fim) {
+                match &c.arquivo_motion {
+                    // motion: confere cada camada (o clipe em si ocupa o quadro todo, transparente)
+                    Some(arquivo) => {
+                        let Some((mat, _)) = alcas::matriz_do_clipe(&self.sessao, c.id, t) else { continue };
+                        let Ok(bytes) = std::fs::read(arquivo) else { continue };
+                        let Ok((proj, comp)) = oz_ponte::ler_arquivo(&bytes) else { continue };
+                        let tm = effectcraft_time::Tick(t.0 - c.inicio.0 + c.corte_inicio.0);
+                        for (i, cantos) in oz_ponte::timeline_motion::caixas_camadas(&proj, comp, tm) {
+                            let m = cantos.map(|k| {
+                                let v = mat.apply(filmcraft_geom::Vec2::new(k[0], k[1]));
+                                [v.x, v.y]
+                            });
+                            if cortada(&m) {
+                                let nome = proj.comp(comp).and_then(|cc| cc.layers.get(i)).map(|l| l.name.clone()).unwrap_or_default();
+                                out.push(format!("{} › {}", c.nome.trim_end_matches(".ozmotion"), nome));
+                            }
+                        }
+                    }
+                    None => {
+                        if let Some(cx) = alcas::caixas(&self.sessao, &self.trilhas, t).into_iter().find(|k| k.clip == c.id)
+                            && cortada(&cx.cantos)
+                        {
+                            out.push(c.nome.clone());
+                        }
+                    }
+                }
+            }
+        }
+        out
     }
 }
