@@ -42,8 +42,7 @@ Nada pela metade.
 
 ## Próximo passo
 
-1. Com o dono na frente do PC: abrir o OZ Vídeo (`target
-elease\oz-video.exe`), testar dois cliques no motion, zoom e play, e dar opinião sobre a timeline de motion.
+1. Com o dono na frente do PC: abrir o OZ Vídeo (`target/release/oz-video.exe`), testar dois cliques no motion, zoom e play, e dar opinião sobre a timeline de motion.
 2. Edição básica na timeline principal (mover, cortar, aparar) usando os comandos do FilmCraft, com teste para cada um.
 3. Edição de keyframes na timeline de motion, gravando de volta no `.ozmotion` e atualizando o visor.
 4. Tela de entrada (novo projeto / abrir) e salvar.
