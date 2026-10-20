@@ -20,6 +20,7 @@ use oz_ponte::timeline_motion::{FaixaCamada, MapaTempo, faixas};
 use serde_json::json;
 
 use crate::alcas;
+use crate::analise;
 use crate::edicao;
 use crate::exportar;
 use crate::projeto;
@@ -114,6 +115,7 @@ pub struct OzVideo {
     /// Digitando na caixa de texto (para o Ctrl+Z desfazer a digitação inteira de uma vez).
     gesto_texto: bool,
     legendas: Option<JanelaLegendas>,
+    analise: Option<JanelaAnalise>,
     /// O som tocando junto com o play.
     som: Option<som::Reproducao>,
     /// Onde o play deixou o cursor no último quadro (para perceber quando a pessoa o mudou).
@@ -134,7 +136,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise"));
         let mut sessao = oz_motor::nova_sessao();
         let aviso = if exemplo { abrir_exemplo(&mut sessao).err() } else { None };
         let mut app = Self {
@@ -176,6 +178,7 @@ impl OzVideo {
             focar_texto: false,
             gesto_texto: false,
             legendas: None,
+            analise: None,
             som: None,
             cursor_do_play: Tick::ZERO,
             arraste_visor: None,
@@ -197,6 +200,9 @@ impl OzVideo {
                 app.cursor = meio;
                 app.selecionar(id);
             }
+        }
+        if args.iter().any(|a| a == "--analise") {
+            app.abrir_analise();
         }
         if args.iter().any(|a| a == "--legendas") {
             app.abrir_legendas();
@@ -460,7 +466,7 @@ impl eframe::App for OzVideo {
             return;
         }
         self.arquivos_soltos(&ctx);
-        if self.exportacao.is_none() && self.pendente.is_none() && self.legendas.is_none() {
+        if self.exportacao.is_none() && self.pendente.is_none() && self.legendas.is_none() && self.analise.is_none() {
             self.teclado(&ctx);
             self.atalhos_de_edicao(&ctx);
         }
@@ -492,6 +498,7 @@ impl eframe::App for OzVideo {
         egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO_VISOR)).show(ui, |ui| self.area_visor(ui));
         self.janela_exportar(&ctx);
         self.janela_legendas(&ctx);
+        self.janela_analise(&ctx);
         self.janela_salvar_antes(&ctx);
     }
 }
@@ -534,6 +541,9 @@ impl OzVideo {
                 let exportar = egui::Button::new(egui::RichText::new("Exportar").color(FUNDO).font(tema::forte(13.0))).fill(DESTAQUE);
                 if ui.add(exportar).on_hover_text("Ctrl+M").clicked() {
                     self.abrir_exportar();
+                }
+                if ui.button("Análise").on_hover_text("Nota de áudio, falas vazias, ritmo e legendas, com correções").clicked() {
+                    self.abrir_analise();
                 }
                 if ui.button("Salvar").on_hover_text("Ctrl+S · Ctrl+Shift+S salva como").clicked() {
                     self.salvar();
@@ -2699,4 +2709,237 @@ impl OzVideo {
         }
         ui.add_space(14.0);
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Análise de qualidade
+// ---------------------------------------------------------------------------------------------
+
+enum EstadoAnalise {
+    Parada,
+    Medindo(std::sync::mpsc::Receiver<analise::Medicao>),
+    Pronta(analise::Relatorio),
+}
+
+struct JanelaAnalise {
+    destino: analise::Destino,
+    estado: EstadoAnalise,
+}
+
+impl OzVideo {
+    fn abrir_analise(&mut self) {
+        if self.analise.is_none() {
+            let destino = match self.sessao.active_sequence() {
+                Some(q) if q.settings.height > q.settings.width => analise::Destino::Curto,
+                _ => analise::Destino::Longo,
+            };
+            self.analise = Some(JanelaAnalise { destino, estado: EstadoAnalise::Parada });
+            self.analisar();
+        }
+    }
+
+    /// Começa a medição do áudio numa thread.
+    fn analisar(&mut self) {
+        let Some(j) = &mut self.analise else { return };
+        let Some(fonte) = som::FonteSom::da_sessao(&self.sessao) else { return };
+        let (dur, pausa) = (self.duracao, j.destino.pausa_max());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(analise::medir(&fonte, dur, pausa));
+        });
+        j.estado = EstadoAnalise::Medindo(rx);
+    }
+
+    /// Trechos da timeline cobertos por motions de legenda.
+    fn trechos_com_legenda(&self) -> Vec<(Tick, Tick)> {
+        self.trilhas
+            .iter()
+            .flat_map(|t| &t.clipes)
+            .filter(|c| {
+                c.arquivo_motion
+                    .as_ref()
+                    .and_then(|a| std::fs::read(a).ok())
+                    .and_then(|b| oz_ponte::ler_extras(&b))
+                    .is_some_and(|e| e.get(oz_ponte::legendas::CHAVE_EXTRA).is_some())
+            })
+            .map(|c| (c.inicio, c.fim))
+            .collect()
+    }
+
+    fn clipes_de_audio(&self) -> Vec<ClipId> {
+        self.trilhas.iter().filter(|t| t.sigla.starts_with('A')).flat_map(|t| t.clipes.iter().map(|c| c.id)).collect()
+    }
+
+    fn corrigir_problema(&mut self, c: &analise::Correcao) {
+        if *c == analise::Correcao::GerarLegendas {
+            self.analise = None;
+            self.abrir_legendas();
+            return;
+        }
+        let audio = self.clipes_de_audio();
+        let r = analise::corrigir(&mut self.sessao, c, &audio);
+        self.depois_de_editar(r);
+        // a timeline mudou: mede de novo
+        self.analisar();
+    }
+
+    /// Corta todos os silêncios de uma vez (do último para o primeiro, para os tempos não mudarem).
+    fn cortar_todos_os_silencios(&mut self, problemas: &[analise::Problema]) {
+        let mut cortes: Vec<(Tick, Tick)> = problemas
+            .iter()
+            .filter_map(|p| match p.correcao {
+                Some(analise::Correcao::CortarTrecho(a, b)) => Some((a, b)),
+                _ => None,
+            })
+            .collect();
+        cortes.sort_by_key(|(a, _)| std::cmp::Reverse(a.0));
+        for (a, b) in cortes {
+            if let Err(e) = analise::corrigir(&mut self.sessao, &analise::Correcao::CortarTrecho(a, b), &[]) {
+                self.aviso = Some(e);
+                break;
+            }
+        }
+        self.depois_de_editar(Ok(()));
+        self.analisar();
+    }
+
+    fn janela_analise(&mut self, ctx: &egui::Context) {
+        let Some(mut j) = self.analise.take() else { return };
+        // chegou a medição: monta o relatório
+        if let EstadoAnalise::Medindo(rx) = &j.estado {
+            match rx.try_recv() {
+                Ok(m) => {
+                    let palavras = transcricao::palavras(&mut self.sessao);
+                    j.estado = EstadoAnalise::Pronta(analise::avaliar(&m, &palavras, &self.trechos_com_legenda(), j.destino));
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(100)),
+                Err(_) => j.estado = EstadoAnalise::Parada,
+            }
+        }
+        let mut fechar = false;
+        let mut acao: Option<analise::Correcao> = None;
+        let mut cortar_todos: Option<Vec<analise::Problema>> = None;
+        let mut reanalisar = false;
+        let mut ir: Option<Tick> = None;
+        let quadro = egui::Frame::new().fill(SUPERFICIE).stroke(Stroke::new(1.0, BORDA)).corner_radius(14).inner_margin(egui::Margin::same(22));
+        egui::Modal::new(egui::Id::new("analise")).frame(quadro).backdrop_color(Color32::from_black_alpha(170)).show(ctx, |ui| {
+            ui.set_width(620.0);
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Análise de qualidade").font(tema::forte(17.0)));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Fechar").clicked() {
+                        fechar = true;
+                    }
+                });
+            });
+            ui.label(egui::RichText::new("Só o que dá para medir: áudio, falas vazias, ritmo e legendas. Sem nota de viralidade.").small().color(TEXTO_FRACO));
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                rotulo(ui, "DESTINO");
+                for d in [analise::Destino::Curto, analise::Destino::Longo] {
+                    if aba(ui, d.nome(), j.destino == d).clicked() && j.destino != d {
+                        j.destino = d;
+                        reanalisar = true;
+                    }
+                }
+            });
+            ui.add_space(12.0);
+            match &j.estado {
+                EstadoAnalise::Parada => {
+                    if ui.button("Analisar").clicked() {
+                        reanalisar = true;
+                    }
+                }
+                EstadoAnalise::Medindo(_) => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("Ouvindo o vídeo inteiro…");
+                    });
+                }
+                EstadoAnalise::Pronta(rel) => {
+                    ui.horizontal(|ui| {
+                        for (cat, nota) in &rel.notas {
+                            cartao_nota(ui, cat.nome(), *nota);
+                        }
+                    });
+                    ui.add_space(12.0);
+                    if rel.problemas.is_empty() {
+                        ui.label(egui::RichText::new("Nada para corrigir.").color(TEXTO));
+                    } else {
+                        ui.horizontal(|ui| {
+                            rotulo(ui, &format!("PROBLEMAS · {}", rel.problemas.len()));
+                            let n_silencios = rel.problemas.iter().filter(|p| matches!(p.correcao, Some(analise::Correcao::CortarTrecho(..)))).count();
+                            if n_silencios > 1 {
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.button(format!("Cortar os {n_silencios} silêncios")).clicked() {
+                                        cortar_todos = Some(rel.problemas.clone());
+                                    }
+                                });
+                            }
+                        });
+                        ui.add_space(4.0);
+                        egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+                            for p in &rel.problemas {
+                                ui.horizontal(|ui| {
+                                    ui.label(egui::RichText::new(p.categoria.nome().to_uppercase()).font(tema::mono(10.0)).color(ROTULO));
+                                    ui.label(egui::RichText::new(regua::rotulo(regua::seg(p.inicio))).font(tema::mono(11.0)).color(TEXTO_FRACO));
+                                    ui.label(&p.texto);
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        if let Some(c) = &p.correcao {
+                                            let nome = match c {
+                                                analise::Correcao::CortarTrecho(..) => "Cortar",
+                                                analise::Correcao::AjustarVolume(db) if *db > 0.0 => "Subir volume",
+                                                analise::Correcao::AjustarVolume(_) => "Baixar volume",
+                                                analise::Correcao::GerarLegendas => "Gerar legendas",
+                                            };
+                                            if ui.button(nome).clicked() {
+                                                acao = Some(c.clone());
+                                            }
+                                        }
+                                        if ui.button("Ir").clicked() {
+                                            ir = Some(p.inicio);
+                                        }
+                                    });
+                                });
+                            }
+                        });
+                    }
+                }
+            }
+        });
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            fechar = true;
+        }
+        if let Some(t) = ir {
+            self.cursor = t;
+        }
+        if fechar {
+            return;
+        }
+        self.analise = Some(j);
+        if reanalisar {
+            self.analisar();
+        }
+        if let Some(c) = acao {
+            self.corrigir_problema(&c);
+        }
+        if let Some(p) = cortar_todos {
+            self.cortar_todos_os_silencios(&p);
+        }
+    }
+}
+
+/// Cartão de nota: o número grande, a categoria embaixo. Sem nota = "—" (nada para medir).
+fn cartao_nota(ui: &mut Ui, nome: &str, nota: Option<u8>) {
+    let (r, _) = ui.allocate_exact_size(vec2(140.0, 76.0), Sense::hover());
+    let p = ui.painter();
+    p.rect(r, 12.0, FUNDO, Stroke::new(1.0, BORDA), StrokeKind::Inside);
+    let (texto, cor) = match nota {
+        Some(n) if n >= 85 => (n.to_string(), TEXTO),
+        Some(n) if n >= 60 => (n.to_string(), Color32::from_rgb(0xF5, 0xD9, 0x0A)),
+        Some(n) => (n.to_string(), Color32::from_rgb(0xE5, 0x8A, 0x6A)),
+        None => ("—".into(), ROTULO),
+    };
+    p.text(Pos2::new(r.center().x, r.top() + 30.0), Align2::CENTER_CENTER, texto, tema::forte(26.0), cor);
+    p.text(Pos2::new(r.center().x, r.bottom() - 16.0), Align2::CENTER_CENTER, nome.to_uppercase(), tema::mono(10.0), ROTULO);
 }

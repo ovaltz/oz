@@ -2,6 +2,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod alcas;
+mod analise;
 mod app;
 mod edicao;
 mod exportar;

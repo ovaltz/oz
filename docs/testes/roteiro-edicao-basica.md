@@ -73,6 +73,11 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 52. Num bloco de legenda, corrija uma palavra na caixa TEXTO. Esperado: a palavra falada continua destacada certa.
 - [ ] 53. Num texto (T), clique em Escala / Deslizar / Aparecer. Esperado: muda só a entrada.
 
+## Análise
+- [ ] 54. Num vídeo seu com fala, clique em **Análise**. Esperado: 4 notas e a lista de problemas.
+- [ ] 55. Clique em "Ir" num silêncio. Esperado: o cursor vai para lá. "Cortar": o silêncio some e a análise roda de novo.
+- [ ] 56. Se aparecer "Subir volume", clique. Esperado: a nota de Áudio sobe; exporte e confira que não estoura.
+
 ## Som
 - [ ] 44. Dê play (Espaço). Esperado: o som toca junto com a imagem.
 - [ ] 45. Durante o play, clique em outro ponto da régua. Esperado: imagem e som continuam dali.

@@ -3,6 +3,15 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Análise de qualidade (primeira versão)
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Medidor EBU R128 do FilmCraft** (LUFS integrado, pico real) sobre a mesma mixagem da exportação, numa thread.
+- **Réguas por destino:** volume alvo -14 LUFS nos dois; silêncio máximo 0,7 s (curto) / 1,5 s (longo); primeira fala até 1,5 s (curto) / 6 s (longo). · Valores de mercado para cortes e YouTube; ajustáveis depois.
+- **Silêncios pela transcrição quando existe** (entre palavras), senão pelo áudio (abaixo de -45 dBFS). Corte deixa 0,15 s de respiro de cada lado.
+- **Correções pelos comandos do FilmCraft:** corte = marcar entrada/saída + `sequence.extract` (fecha o buraco em todas as trilhas); volume = `clip.audioGain` relativo em todos os clipes de áudio, limitado para o pico não passar de -1 dBTP.
+- Notas sem dado para medir aparecem como "—" (não inventa nota).
+
 ## 2026-10-20 — Presets de legenda e entradas de texto
 
 ### Técnico (a IA decidiu; impacto registrado)

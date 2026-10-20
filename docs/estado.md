@@ -46,7 +46,8 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - **Presets de legenda** (pack "Essenciais", grátis): Clássico, Pop (palavra falada maior), Neon, Uma palavra, Karaokê, Minimalista. Galeria com amostra na janela de legendas e no painel do motion de legenda: trocar o preset refaz a legenda na hora (Ctrl+Z volta). O `.ozmotion` de legenda guarda as palavras e o estilo.
 - **Entradas prontas do texto:** Subir, Escala, Deslizar, Aparecer (refazem só o começo; a saída fica).
 - Corrigir o texto de um bloco de legenda mantém o destaque certo (BUG-0002). Painel da direita com rolagem (BUG-0003).
-- 87 testes automáticos passando (`cargo test --workspace`), 15 deles simulando mouse e teclado na tela (egui_kittest), mais 1 manual na placa de som (`-- --ignored`).
+- **Análise de qualidade (primeira versão):** botão "Análise" no topo. Destino (Shorts/Reels/TikTok ou vídeo longo; o padrão segue o formato do projeto). Notas por categoria: Áudio (LUFS integrado contra -14 e pico acima de -1 dBTP), Falas vazias (silêncios acima de 0,7 s / 1,5 s, pela transcrição ou pelo próprio áudio), Ritmo (demora até a primeira fala), Legendas (quanto da fala tem legenda). Cada problema tem "Ir" e, quando dá, "Corrigir": cortar o silêncio (fechando o buraco, com respiro de 0,15 s), subir/baixar volume (sem passar de -1 dBTP), gerar legendas. "Cortar os N silêncios" de uma vez. Mede de novo depois de cada correção.
+- 95 testes automáticos passando (`cargo test --workspace`), 15 deles simulando mouse e teclado na tela (egui_kittest), mais 1 manual na placa de som (`-- --ignored`).
 - Bugs: BUG-0001 (motion offline ao reabrir) encontrado por teste e corrigido.
 - Roteiro de teste manual: `docs/testes/roteiro-edicao-basica.md`.
 
@@ -72,7 +73,8 @@ Nada pela metade.
 2. Dono segue `docs/testes/roteiro-edicao-basica.md` (21 passos).
 3. **Dono autorizar o download do modelo de transcrição** para o teste de ponta a ponta com um vídeo real com fala (só os testes com falas fixas rodaram até agora).
 4. Mais presets de legenda (o "nível rápido" depois de criada, sem gerar de novo) e animação de entrada por palavra.
-5. Formato de pack (presets em arquivos, para os packs futuros) e mais presets de texto (títulos, vinhetas).
+5. Análise: vícios de linguagem ("né", "tipo", "éé"), saltos de volume, música brigando com a voz, legenda rápida demais/em cima do rosto.
+6. Formato de pack (presets em arquivos, para os packs futuros) e mais presets de texto (títulos, vinhetas).
 
 ## Dúvidas abertas para o dono
 

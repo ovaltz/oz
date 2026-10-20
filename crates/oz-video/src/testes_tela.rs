@@ -453,3 +453,31 @@ fn botao_de_entrada_escala_muda_a_animacao_do_texto() {
     let escala_no_comeco = l.props.prop("transform/scale").unwrap().value_at(l.layer_time(l.in_point));
     assert_eq!(escala_no_comeco, effectcraft_keyframe::Value::Vec3([0.0, 0.0, 100.0]), "começa do zero");
 }
+
+#[test]
+fn analise_mede_e_mostra_as_quatro_notas() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    // com falas (transcritor de teste) para ter ritmo e legendas
+    let feitos = {
+        let t = crate::transcricao::tests::transcritor_fixo(&[("Oi", 3.0, 3.3), ("gente", 3.35, 3.8), ("tudo", 6.0, 6.3), ("bem", 6.35, 6.6)]);
+        crate::transcricao::transcrever(&h.state().sessao, t, None).unwrap().resultado.recv().unwrap().unwrap()
+    };
+    crate::transcricao::aplicar(&mut h.state_mut().sessao, &feitos).unwrap();
+    h.get_by_label("Análise").click();
+    let inicio = std::time::Instant::now();
+    loop {
+        h.run_steps(1);
+        if matches!(h.state().analise.as_ref().map(|j| &j.estado), Some(EstadoAnalise::Pronta(_))) {
+            break;
+        }
+        assert!(inicio.elapsed().as_secs() < 120, "a análise não terminou");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let Some(EstadoAnalise::Pronta(rel)) = h.state().analise.as_ref().map(|j| &j.estado) else { unreachable!() };
+    assert_eq!(rel.notas.len(), 4);
+    assert!(rel.notas.iter().all(|(_, n)| n.is_some()), "{:?}", rel.notas);
+    assert!(rel.problemas.iter().any(|p| p.categoria == analise::Categoria::Legendas), "fala sem legenda");
+    h.run_steps(1);
+    let _ = h.get_by_label("Análise de qualidade");
+}
