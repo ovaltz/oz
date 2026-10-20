@@ -1,0 +1,41 @@
+# Workspace do OZ Studio.
+# Os motores do FilmCraft e do EffectCraft (ArtCraft, MIT OU Apache-2.0) entram
+# como bibliotecas, presos a um commit: atualizar é decisão registrada em
+# docs/decisoes.md.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "LicenseRef-Proprietario"
+rust-version = "1.95"
+
+[workspace.dependencies]
+# FilmCraft fb4cbda4 (2026-10-19)
+filmcraft-engine = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
+filmcraft-media = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
+filmcraft-frame = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
+filmcraft-time = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
+filmcraft-color = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
+filmcraft-platform = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
+# EffectCraft ef74d829 (2026-10-18)
+effectcraft-engine = { git = "https://github.com/storytold/effectcraft", rev = "ef74d82902ba486891b02afa87e42963cc9b84cc" }
+effectcraft-project = { git = "https://github.com/storytold/effectcraft", rev = "ef74d82902ba486891b02afa87e42963cc9b84cc" }
+effectcraft-render = { git = "https://github.com/storytold/effectcraft", rev = "ef74d82902ba486891b02afa87e42963cc9b84cc" }
+effectcraft-time = { git = "https://github.com/storytold/effectcraft", rev = "ef74d82902ba486891b02afa87e42963cc9b84cc" }
+serde_json = "1"
+
+# Mesmo perfil dos motores: dependências otimizadas mesmo em modo de teste,
+# senão os codecs deixam os testes lentos demais.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.dev]
+opt-level = 1
+
+# O EffectCraft usa uma versão própria do hayro-syntax (leitura de PDF). Substituições
+# ([patch]) não passam de um projeto para outro: precisam ser repetidas aqui.
+[patch.crates-io]
+hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "ca50d63b773c99f96e75c77ce5a1d21e7c9cda0d", version = "=0.7.2" }

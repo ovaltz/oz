@@ -1,0 +1,23 @@
+[package]
+name = "oz-ponte"
+description = "Ponte entre os motores: um motion (composição do EffectCraft) vira um clipe na timeline do FilmCraft"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+filmcraft-media = { workspace = true }
+filmcraft-frame = { workspace = true }
+filmcraft-time = { workspace = true }
+filmcraft-color = { workspace = true }
+effectcraft-project = { workspace = true }
+effectcraft-render = { workspace = true }
+effectcraft-time = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+filmcraft-engine = { workspace = true }
+effectcraft-engine = { workspace = true }
+filmcraft-platform = { workspace = true }
