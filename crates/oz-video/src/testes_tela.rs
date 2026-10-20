@@ -268,3 +268,28 @@ fn tecla_t_cria_texto_digitar_troca_e_ctrl_z_volta() {
     h.run_steps(2);
     assert_eq!(texto_da_camada(&h), "Seu texto", "um Ctrl+Z desfaz a digitação inteira");
 }
+
+#[test]
+fn painel_do_clipe_anima_a_opacidade() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    // um clipe da V1 sob o cursor, selecionado clicando nele
+    let (c, linha) = {
+        let app = h.state();
+        let (_, linha) = app.linhas_tela.iter().find(|(s, _)| s == "V1").unwrap();
+        let c = app.trilhas.iter().find(|t| t.sigla == "V1").unwrap().clipes.iter().find(|c| c.inicio <= app.cursor && app.cursor < c.fim).unwrap().clone();
+        (c, *linha)
+    };
+    let x = h.state().regua.x(Tick((c.inicio.0 + c.fim.0) / 2));
+    clicar(&mut h, Pos2::new(x, linha.center().y));
+    assert_eq!(h.state().selecionado, Some(c.id));
+    let _ = h.get_by_label_contains("TRANSFORMAÇÃO");
+    let t = h.state().cursor;
+    assert!(!propriedades_clipe::ler(&h.state().sessao, c.id, Prop::Opacidade, t).unwrap().animada);
+    h.get_all_by_label("ANIMAR").nth(3).expect("botão da opacidade").click();
+    h.run_steps(2);
+    assert!(propriedades_clipe::ler(&h.state().sessao, c.id, Prop::Opacidade, t).unwrap().animada, "cronômetro ligado no clipe");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    assert!(!propriedades_clipe::ler(&h.state().sessao, c.id, Prop::Opacidade, t).unwrap().animada, "Ctrl+Z desliga");
+}

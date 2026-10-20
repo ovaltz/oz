@@ -45,5 +45,10 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 31. Mude tamanho e cor. Esperado: muda na hora. Dê play: o texto entra subindo e sai sumindo.
 - [ ] 32. Volte à timeline. Esperado: um clipe roxo "Texto.ozmotion" no cursor; dá para mover, aparar e cortar como os outros.
 
+## Transformação de clipes
+- [ ] 33. Clique num clipe de vídeo com o cursor em cima dele. Esperado: TRANSFORMAÇÃO no painel com Posição, Escala, Rotação, Opacidade.
+- [ ] 34. Arraste a Escala para 50%. Esperado: o vídeo encolhe no visor; um Ctrl+Z volta.
+- [ ] 35. ANIMAR na Opacidade, mude o valor em dois pontos diferentes. Esperado: o vídeo aparece aos poucos ao dar play; o resultado sai igual na exportação.
+
 ## Observações livres
 -

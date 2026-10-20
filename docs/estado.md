@@ -37,7 +37,8 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - **Exportar:** botão no topo (ou Ctrl+M), janela com arquivo (Vídeos, "oz video N.mp4"), opção da placa de vídeo, barra de progresso em segundo plano, cancelar, "Mostrar na pasta".
 - **Projeto:** tela de entrada (novo projeto Horizontal 16:9 / Vertical 9:16 / Quadrado 1:1, 30 ou 60 FPS; abrir; recentes; exemplo). Arquivo `.ozvideo`; ao salvar, os motions vão para a pasta "<nome> motions" ao lado. Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+I (importar), Ctrl+N (início). Título da janela com "•" quando há mudanças; pergunta "Salvar as mudanças?" antes de sair, abrir outro ou fechar a janela.
 - **Texto do zero:** botão "+ Texto" (tecla T) cria no cursor um motion de texto centralizado, com entrada (aparece e sobe) e saída (some), tamanho proporcional ao formato, e já abre para editar com a caixa focada e tudo selecionado. Seção TEXTO no painel: conteúdo, tamanho e cor. A camada ganha o nome do texto.
-- 51 testes automáticos passando (`cargo test --workspace`), 11 deles simulando mouse e teclado na tela (egui_kittest).
+- **Transformação de clipes comuns** (vídeo, imagem, motion inteiro): Posição, Escala, Rotação e Opacidade no painel, com ANIMAR, keyframe e arraste como um passo só no Ctrl+Z (pelos efeitos fixos "Motion" e "Opacity" do FilmCraft).
+- 56 testes automáticos passando (`cargo test --workspace`), 12 deles simulando mouse e teclado na tela (egui_kittest).
 - Bugs: BUG-0001 (motion offline ao reabrir) encontrado por teste e corrigido.
 - Roteiro de teste manual: `docs/testes/roteiro-edicao-basica.md`.
 
@@ -48,7 +49,7 @@ Nada pela metade.
 ## Limitações conhecidas (ainda não é editor)
 
 - Mudanças feitas dentro do motion são gravadas na hora no `.ozmotion` (não entram no "•" de não salvo).
-- Propriedades editáveis só nas camadas do motion; clipes de vídeo comuns ainda não têm posição/escala/opacidade no painel.
+- Sem alças no visor ainda (mover/redimensionar arrastando direto na imagem, o "feeling do Illustrator").
 - Exportação só em MP4/H.264, no tamanho da sequência (sem escolher formato vertical ou outra resolução).
 - Texto usa a fonte padrão do EffectCraft (Inter Bold); ainda não dá para escolher fonte nem adicionar contorno/sombra pelo painel.
 - Na prévia do arraste só o clipe arrastado aparece se mexendo; o parceiro ligado (áudio) só pula para o lugar ao soltar.
@@ -59,8 +60,8 @@ Nada pela metade.
 
 1. Com o dono na frente do PC: abrir o OZ Vídeo (`target/release/oz-video.exe`), testar dois cliques no motion, zoom e play, e dar opinião sobre a timeline de motion.
 2. Dono segue `docs/testes/roteiro-edicao-basica.md` (21 passos).
-3. Propriedades dos clipes de vídeo comuns (posição, escala, opacidade).
-4. Fase 2: legenda automática (Whisper do FilmCraft, palavra por palavra) e primeiros presets de legenda.
+3. Fase 2: legenda automática (Whisper do FilmCraft, palavra por palavra) e primeiros presets de legenda.
+4. Alças no visor (selecionar e arrastar direto na imagem).
 
 ## Dúvidas abertas para o dono
 

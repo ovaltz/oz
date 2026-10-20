@@ -3,6 +3,13 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Transformação dos clipes comuns
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Clipe comum usa os efeitos fixos "Motion" e "Opacity" do FilmCraft**, pelos comandos `effects.setParam`, `effects.toggleAnimation` e `effects.addKeyframe`. · Entra no desfazer e na exportação sem código novo de renderização.
+- **Mesmo desenho de painel para camada de motion e clipe comum** (função única `linha_propriedade`). · A pessoa aprende uma vez.
+- Armadilha registrada: esses comandos precisam de `"mask": null` explícito; sem isso o FilmCraft procura o parâmetro numa máscara e não faz nada, sem erro.
+
 ## 2026-10-20 — Texto do zero
 
 ### Técnico (a IA decidiu; impacto registrado)

@@ -22,6 +22,7 @@ use serde_json::json;
 use crate::edicao;
 use crate::exportar;
 use crate::projeto;
+use crate::propriedades_clipe;
 use crate::modelo::{self, Clipe, Tipo, Trilha};
 use crate::regua::{self, Regua};
 use crate::tema::{self, *};
@@ -108,7 +109,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe"));
         let mut sessao = oz_motor::nova_sessao();
         let aviso = if exemplo { abrir_exemplo(&mut sessao).err() } else { None };
         let mut app = Self {
@@ -157,6 +158,12 @@ impl OzVideo {
         }
         // `--abrir-motion` (e `--so-motion`) abre direto a timeline do primeiro motion e
         // `--exportar` abre a janela de exportar: usados para conferir a tela sem clicar
+        if args.iter().any(|a| a == "--selecionar-clipe") {
+            let no_cursor = app.trilhas.iter().find(|t| t.sigla == "V1").and_then(|t| t.clipes.iter().find(|c| c.inicio <= app.cursor && app.cursor < c.fim)).map(|c| c.id);
+            if let Some(id) = no_cursor {
+                app.selecionar(id);
+            }
+        }
         if args.iter().any(|a| a == "--novo-texto") {
             app.cursor = regua::tick(12.0);
             app.criar_texto();
@@ -502,6 +509,10 @@ impl OzVideo {
             campo(ui, "Fim", &regua::timecode(c.fim, self.fps));
             campo(ui, "Duração", &regua::timecode(Tick(c.fim.0 - c.inicio.0), self.fps));
         });
+        if c.tipo != Tipo::Audio {
+            ui.add_space(14.0);
+            self.painel_transformacao_clipe(ui, &c);
+        }
         if c.tipo == Tipo::Motion {
             ui.add_space(14.0);
             if ui.button("Abrir motion").clicked() {
@@ -1258,44 +1269,15 @@ impl OzVideo {
         let algum_key_no_cursor = estados.iter().any(|(_, e)| e.key_no_cursor);
 
         for (prop, e) in estados {
-            ui.horizontal(|ui| {
-                // cronômetro: liga/desliga a animação da propriedade
-                if botao_pequeno(ui, if e.animada { "ANIMADO" } else { "ANIMAR" }, e.animada).on_hover_text("Liga ou desliga a animação desta propriedade").clicked() {
+            match linha_propriedade(ui, prop, e.valor, e.animada, e.key_no_cursor) {
+                AcaoProp::Nada => {}
+                AcaoProp::Animar => {
                     let ligar = !e.animada;
                     self.editar_motion(true, move |p, c, mp| propriedades::animar(p, c, i, prop, mp, t, ligar));
                 }
-                ui.label(egui::RichText::new(prop.nome()).color(TEXTO_2));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if e.animada && botao_losango(ui, e.key_no_cursor).on_hover_text(if e.key_no_cursor { "Apagar o keyframe do cursor" } else { "Criar keyframe no cursor" }).clicked() {
-                        self.editar_motion(true, move |p, c, mp| propriedades::alternar_key(p, c, i, prop, mp, t));
-                    }
-                });
-            });
-            let mut novo = e.valor;
-            let (mudou, passo_novo) = match &mut novo {
-                Valor::XY(x, y) => {
-                    let mut r = (false, false);
-                    ui.horizontal(|ui| {
-                        let a = ui.add(egui::DragValue::new(x).speed(1.0).prefix("X  ").fixed_decimals(0));
-                        let b = ui.add(egui::DragValue::new(y).speed(1.0).prefix("Y  ").fixed_decimals(0));
-                        r = (a.changed() || b.changed(), comeco_de_gesto(&a) || comeco_de_gesto(&b));
-                    });
-                    r
-                }
-                Valor::Um(v) => {
-                    let (sufixo, vel, min, max) = match prop {
-                        Prop::Escala => ("%", 0.5, -10_000.0, 10_000.0),
-                        Prop::Rotacao => ("°", 0.5, -36_000.0, 36_000.0),
-                        _ => ("%", 0.5, 0.0, 100.0),
-                    };
-                    let a = ui.add(egui::DragValue::new(v).speed(vel).range(min..=max).suffix(sufixo).fixed_decimals(1));
-                    (a.changed(), comeco_de_gesto(&a))
-                }
-            };
-            if mudou {
-                self.editar_motion(passo_novo, move |p, c, mp| propriedades::escrever(p, c, i, prop, mp, t, novo));
+                AcaoProp::Key => self.editar_motion(true, move |p, c, mp| propriedades::alternar_key(p, c, i, prop, mp, t)),
+                AcaoProp::Mudar(novo, passo_novo) => self.editar_motion(passo_novo, move |p, c, mp| propriedades::escrever(p, c, i, prop, mp, t, novo)),
             }
-            ui.add_space(10.0);
         }
 
         if algum_key_no_cursor {
@@ -1867,5 +1849,86 @@ impl OzVideo {
             self.editar_motion(passo_novo, move |p, c, _| oz_ponte::criar::escrever_texto(p, c, i, &novo));
         }
         ui.add_space(14.0);
+    }
+}
+
+/// O que a pessoa fez numa linha de propriedade do painel.
+enum AcaoProp {
+    Nada,
+    /// Clicou no cronômetro (ANIMAR / ANIMADO).
+    Animar,
+    /// Clicou no losango (criar/apagar keyframe no cursor).
+    Key,
+    /// Mudou o valor; o `bool` diz se é o começo de um gesto (passo novo no desfazer).
+    Mudar(Valor, bool),
+}
+
+/// Uma propriedade no painel: cronômetro, nome, losango e o(s) número(s). Igual para camada de
+/// motion e para clipe comum.
+fn linha_propriedade(ui: &mut Ui, prop: Prop, valor: Valor, animada: bool, key_no_cursor: bool) -> AcaoProp {
+    let mut acao = AcaoProp::Nada;
+    ui.horizontal(|ui| {
+        if botao_pequeno(ui, if animada { "ANIMADO" } else { "ANIMAR" }, animada).on_hover_text("Liga ou desliga a animação desta propriedade").clicked() {
+            acao = AcaoProp::Animar;
+        }
+        ui.label(egui::RichText::new(prop.nome()).color(TEXTO_2));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if animada && botao_losango(ui, key_no_cursor).on_hover_text(if key_no_cursor { "Apagar o keyframe do cursor" } else { "Criar keyframe no cursor" }).clicked() {
+                acao = AcaoProp::Key;
+            }
+        });
+    });
+    let mut novo = valor;
+    let (mudou, comeco) = match &mut novo {
+        Valor::XY(x, y) => {
+            let mut r = (false, false);
+            ui.horizontal(|ui| {
+                let a = ui.add(egui::DragValue::new(x).speed(1.0).prefix("X  ").fixed_decimals(0));
+                let b = ui.add(egui::DragValue::new(y).speed(1.0).prefix("Y  ").fixed_decimals(0));
+                r = (a.changed() || b.changed(), comeco_de_gesto(&a) || comeco_de_gesto(&b));
+            });
+            r
+        }
+        Valor::Um(v) => {
+            let (sufixo, vel, min, max) = match prop {
+                Prop::Escala => ("%", 0.5, -10_000.0, 10_000.0),
+                Prop::Rotacao => ("°", 0.5, -36_000.0, 36_000.0),
+                _ => ("%", 0.5, 0.0, 100.0),
+            };
+            let a = ui.add(egui::DragValue::new(v).speed(vel).range(min..=max).suffix(sufixo).fixed_decimals(1));
+            (a.changed(), comeco_de_gesto(&a))
+        }
+    };
+    if mudou {
+        acao = AcaoProp::Mudar(novo, comeco);
+    }
+    ui.add_space(10.0);
+    acao
+}
+
+impl OzVideo {
+    /// Transformação de um clipe comum, no instante do cursor.
+    fn painel_transformacao_clipe(&mut self, ui: &mut Ui, c: &Clipe) {
+        if !(c.inicio <= self.cursor && self.cursor < c.fim) {
+            ui.label(egui::RichText::new("Leve o cursor para dentro do clipe para mudar posição, escala, rotação e opacidade.").small().color(TEXTO_FRACO));
+            return;
+        }
+        rotulo(ui, &format!("TRANSFORMAÇÃO · NO CURSOR {}", regua::timecode(self.cursor, self.fps)));
+        ui.add_space(6.0);
+        let t = self.cursor;
+        for prop in Prop::TODAS {
+            let Some(e) = propriedades_clipe::ler(&self.sessao, c.id, prop, t) else { continue };
+            let r = match linha_propriedade(ui, prop, e.valor, e.animada, e.key_no_cursor) {
+                AcaoProp::Nada => continue,
+                AcaoProp::Animar => propriedades_clipe::animar(&mut self.sessao, c.id, prop, t),
+                AcaoProp::Key => propriedades_clipe::alternar_key(&mut self.sessao, c.id, prop, t),
+                AcaoProp::Mudar(v, comeco) => propriedades_clipe::escrever(&mut self.sessao, c.id, prop, t, v, comeco),
+            };
+            if let Err(e) = r {
+                self.aviso = Some(e);
+            }
+            // o visor redesenha pela revisão da sessão; a timeline não muda
+            self.visor_chave = None;
+        }
     }
 }

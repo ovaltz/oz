@@ -5,6 +5,7 @@ mod app;
 mod edicao;
 mod exportar;
 mod projeto;
+mod propriedades_clipe;
 mod modelo;
 mod regua;
 mod tema;
