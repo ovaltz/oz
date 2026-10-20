@@ -3,6 +3,7 @@
 
 mod app;
 mod edicao;
+mod exportar;
 mod modelo;
 mod regua;
 mod tema;

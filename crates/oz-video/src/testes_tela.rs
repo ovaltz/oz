@@ -3,6 +3,7 @@
 
 use egui::{Key, Modifiers, Pos2};
 use egui_kittest::Harness;
+use filmcraft_time::Tick;
 
 use super::*;
 
@@ -129,4 +130,73 @@ fn arrastar_keyframe_no_motion_grava_e_ctrl_z_volta() {
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run_steps(2);
     assert!(h.state().motion.as_ref().unwrap().faixas[camada].keyframes.contains(&k), "Ctrl+Z volta o keyframe");
+}
+
+fn abrir_motion(h: &mut Harness<'static, OzVideo>) {
+    let motion = h.state().trilhas.iter().flat_map(|t| &t.clipes).find(|c| c.tipo == Tipo::Motion).unwrap().clone();
+    // o cursor dentro do trecho do motion, para o painel deixar editar
+    h.state_mut().cursor = Tick((motion.inicio.0 + motion.fim.0) / 2);
+    h.state_mut().abrir_motion(motion.id);
+    h.run_steps(3);
+}
+
+fn estado_rotacao(h: &Harness<'_, OzVideo>) -> propriedades::Estado {
+    let app = h.state();
+    let m = app.motion.as_ref().unwrap();
+    propriedades::ler(m.fonte.projeto(), m.fonte.comp(), app.camada_sel.unwrap(), Prop::Rotacao, &m.mapa, app.cursor).unwrap()
+}
+
+#[test]
+fn painel_liga_a_animacao_e_cria_keyframe() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    abrir_motion(&mut h);
+    assert_eq!(h.state().camada_sel, Some(0), "abre com o primeiro elemento escolhido");
+    let antes = estado_rotacao(&h);
+    assert!(!antes.animada);
+    // os botões aparecem na ordem Posição, Escala, Rotação, Opacidade
+    h.get_all_by_label("ANIMAR").nth(2).expect("botão da rotação").click();
+    h.run_steps(3);
+    let depois = estado_rotacao(&h);
+    assert!(depois.animada, "cronômetro ligado");
+    assert!(depois.key_no_cursor, "o primeiro keyframe nasce no cursor");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    assert!(!estado_rotacao(&h).animada, "Ctrl+Z desliga de novo");
+}
+
+#[test]
+fn ctrl_m_abre_a_janela_de_exportar_e_esc_fecha() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::M);
+    h.run_steps(2);
+    assert!(matches!(h.state().exportacao, Some(JanelaExport::Configurando { .. })));
+    let _ = h.get_by_label("Exportar vídeo");
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+    assert!(h.state().exportacao.is_none());
+}
+
+#[test]
+fn botao_exportar_exporta_e_mostra_pronto() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    h.get_by_label("Exportar").click();
+    h.run_steps(2);
+    // trecho curto e pequeno, para o teste ser rápido
+    let saida = std::env::temp_dir().join(format!("oz-video-tela-{}.mp4", std::process::id()));
+    let pedido = exportar::Pedido { caminho: saida.to_string_lossy().to_string(), placa_de_video: false, trecho: Some((0.0, 0.5)), escala: 0.25 };
+    let job = exportar::iniciar(&mut h.state_mut().sessao, &pedido).unwrap();
+    h.state_mut().exportacao = Some(JanelaExport::Andando { job });
+    let inicio = std::time::Instant::now();
+    while matches!(h.state().exportacao, Some(JanelaExport::Andando { .. })) {
+        assert!(inicio.elapsed().as_secs() < 120, "exportação travou");
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+    assert!(matches!(h.state().exportacao, Some(JanelaExport::Pronto { .. })), "termina mostrando Pronto");
+    h.run_steps(2);
+    let _ = h.get_by_label("Mostrar na pasta");
+    let _ = std::fs::remove_file(saida);
 }

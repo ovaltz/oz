@@ -3,6 +3,14 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Painel de propriedades e exportação
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Painel segue a regra do After Effects:** sem cronômetro, mudar o valor muda o valor fixo; com cronômetro (ANIMAR), cria ou atualiza o keyframe no cursor. · Quem vem do After já sabe usar; código vem pronto do EffectCraft (`set_value_at`, `set_animated`, `easy_ease`).
+- **Escala no painel é uniforme** (um número só). · Mais simples para o uso comum; escala separada X/Y fica para o nível motion completo.
+- **Suavizações iniciais: Linear, Ease in, Ease out, Ease in-out**, aplicadas ao keyframe do cursor em todas as propriedades da camada. · Os nomes do protótipo; a roda de curvas (8 posições) vem depois.
+- **Exportação em segundo plano** (`file.exportMedia` com `wait: false`, acompanhando o trabalho do FilmCraft). Placa de vídeo ligada por padrão. Arquivo padrão em Vídeos, "oz video N.mp4". Atalho Ctrl+M (o mesmo do Premiere).
+
 ## 2026-10-20 — Edição básica
 
 ### Técnico (a IA decidiu; impacto registrado)

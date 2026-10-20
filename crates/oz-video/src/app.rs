@@ -15,10 +15,12 @@ use filmcraft_project::ClipId;
 use filmcraft_time::Tick;
 use effectcraft_project::{ItemId as EcItemId, Project as EcProject};
 use oz_ponte::FonteMotion;
+use oz_ponte::propriedades::{self, Prop, Suavizacao, Valor};
 use oz_ponte::timeline_motion::{FaixaCamada, MapaTempo, faixas};
 use serde_json::json;
 
 use crate::edicao;
+use crate::exportar;
 use crate::modelo::{self, Clipe, Tipo, Trilha};
 use crate::regua::{self, Regua};
 use crate::tema::{self, *};
@@ -80,6 +82,9 @@ pub struct OzVideo {
     /// Onde as trilhas (ou as camadas do motion) foram desenhadas no último quadro.
     linhas_tela: Vec<(String, Rect)>,
     camadas_tela: Vec<Rect>,
+    /// Camada do motion escolhida (painel de propriedades).
+    camada_sel: Option<usize>,
+    exportacao: Option<JanelaExport>,
 }
 
 impl OzVideo {
@@ -114,11 +119,16 @@ impl OzVideo {
             revisao_motion: 0,
             linhas_tela: Vec::new(),
             camadas_tela: Vec::new(),
+            camada_sel: None,
+            exportacao: None,
         };
         app.recarregar();
-        // `--abrir-motion` (e `--so-motion`) abre direto a timeline do primeiro motion: usado nos
-        // testes da tela, para não precisar clicar
+        // `--abrir-motion` (e `--so-motion`) abre direto a timeline do primeiro motion e
+        // `--exportar` abre a janela de exportar: usados para conferir a tela sem clicar
         let args: Vec<String> = std::env::args().collect();
+        if args.iter().any(|a| a == "--exportar") {
+            app.abrir_exportar();
+        }
         if args.iter().any(|a| a == "--abrir-motion" || a == "--so-motion") {
             let primeiro = app.trilhas.iter().flat_map(|t| &t.clipes).find(|c| c.tipo == Tipo::Motion).map(|c| c.id);
             if let Some(id) = primeiro {
@@ -175,6 +185,7 @@ impl OzVideo {
                 let nome = c.nome.strip_suffix(".ozmotion").unwrap_or(&c.nome).to_string();
                 self.motion = Some(MotionAberto { clip: id, item: c.item, arquivo: arquivo.clone(), nome, mapa, fonte, faixas });
                 self.desfazer_motion.clear();
+                self.camada_sel = self.motion.as_ref().filter(|m| !m.faixas.is_empty()).map(|_| 0);
                 self.vista = Vista::VideoCompleto;
                 self.visor_chave = None;
             }
@@ -184,6 +195,7 @@ impl OzVideo {
 
     fn fechar_motion(&mut self) {
         self.motion = None;
+        self.camada_sel = None;
         self.visor_chave = None;
         self.regua_ajustada = false;
     }
@@ -295,8 +307,10 @@ impl eframe::App for OzVideo {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.arquivos_soltos(&ctx);
-        self.teclado(&ctx);
-        self.atalhos_de_edicao(&ctx);
+        if self.exportacao.is_none() {
+            self.teclado(&ctx);
+            self.atalhos_de_edicao(&ctx);
+        }
         self.avancar_play(&ctx);
         self.atualizar_visor(&ctx);
         if let Some(rx) = &self.onda_chegando {
@@ -319,6 +333,7 @@ impl eframe::App for OzVideo {
         egui::Panel::left("camadas").exact_size(264.0).frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin::same(14))).show(ui, |ui| self.painel_esquerdo(ui));
         egui::Panel::right("propriedades").exact_size(304.0).frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin::same(16))).show(ui, |ui| self.painel_direito(ui));
         egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO_VISOR)).show(ui, |ui| self.area_visor(ui));
+        self.janela_exportar(&ctx);
     }
 }
 
@@ -355,6 +370,10 @@ impl OzVideo {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let exportar = egui::Button::new(egui::RichText::new("Exportar").color(FUNDO).font(tema::forte(13.0))).fill(DESTAQUE);
+                if ui.add(exportar).on_hover_text("Ctrl+M").clicked() {
+                    self.abrir_exportar();
+                }
                 if self.motion.is_some() && ui.button("Voltar à timeline").clicked() {
                     self.fechar_motion();
                 }
@@ -369,8 +388,14 @@ impl OzVideo {
         if let Some(m) = &self.motion {
             rotulo(ui, &format!("ELEMENTOS DO MOTION · {}", m.faixas.len()));
             ui.add_space(6.0);
-            for f in &m.faixas {
-                linha_lista(ui, COR_MOTION, &f.nome, &format!("{} KEYS", f.keyframes.len()), false);
+            let mut escolhida = None;
+            for (i, f) in m.faixas.iter().enumerate() {
+                if linha_lista(ui, COR_MOTION, &f.nome, &format!("{} KEYS", f.keyframes.len()), self.camada_sel == Some(i)).clicked() {
+                    escolhida = Some(i);
+                }
+            }
+            if escolhida.is_some() {
+                self.camada_sel = escolhida;
             }
             ui.add_space(12.0);
             ui.label(egui::RichText::new("O tempo da régua é o do vídeo inteiro: o motion começa onde o clipe está.").small().color(TEXTO_FRACO));
@@ -401,6 +426,10 @@ impl OzVideo {
         let r = ui.max_rect().expand(16.0);
         ui.painter().vline(r.left(), r.y_range(), Stroke::new(1.0, DIVISOR));
         rotulo(ui, "PROPRIEDADES");
+        if self.motion.is_some() {
+            self.painel_propriedades_motion(ui);
+            return;
+        }
         let Some(c) = self.selecionado.and_then(|id| self.clipe(id)).cloned() else {
             ui.add_space(6.0);
             ui.label(egui::RichText::new("Selecione um clipe.").color(TEXTO_FRACO));
@@ -668,9 +697,13 @@ impl OzVideo {
                     self.terminar_arraste();
                 }
                 if resp.clicked()
-                    && let Some(pt) = ponteiro {
-                        self.cursor = Tick(self.regua.tempo(pt.x).0.clamp(0, self.duracao.0));
+                    && let Some(pt) = ponteiro
+                {
+                    self.cursor = Tick(self.regua.tempo(pt.x).0.clamp(0, self.duracao.0));
+                    if let Some(i) = self.camadas_tela.iter().position(|r| r.y_range().contains(pt.y)) {
+                        self.camada_sel = Some(i);
                     }
+                }
             }
         }
 
@@ -970,7 +1003,7 @@ impl OzVideo {
             }
             Some(Arraste::Borda { id, borda, original, nova, .. }) => edicao::aparar(&mut self.sessao, id, borda, Tick(nova.0 - original.0)),
             Some(Arraste::Keyframe { camada, de, para, .. }) => {
-                self.editar_motion(|projeto, comp, mapa| oz_ponte::timeline_motion::mover_keyframes(projeto, comp, camada, mapa, de, para) > 0);
+                self.editar_motion(true, |projeto, comp, mapa| oz_ponte::timeline_motion::mover_keyframes(projeto, comp, camada, mapa, de, para) > 0);
                 return;
             }
             Some(Arraste::Cursor) | None => return,
@@ -1024,7 +1057,9 @@ impl OzVideo {
 
     /// Muda o motion aberto: guarda a versão anterior para desfazer, grava o `.ozmotion` e pede ao
     /// FilmCraft para reabrir o arquivo (o visor e a exportação passam a mostrar a mudança).
-    fn editar_motion(&mut self, mudar: impl FnOnce(&mut EcProject, EcItemId, &MapaTempo) -> bool) {
+    /// `passo_novo`: entra como um passo separado no Ctrl+Z (falso enquanto um mesmo gesto, como
+    /// arrastar um número, continua mudando o valor).
+    fn editar_motion(&mut self, passo_novo: bool, mudar: impl FnOnce(&mut EcProject, EcItemId, &MapaTempo) -> bool) {
         let Some(m) = &self.motion else { return };
         let mut projeto = m.fonte.projeto().clone();
         if !mudar(&mut projeto, m.fonte.comp(), &m.mapa) {
@@ -1035,7 +1070,9 @@ impl OzVideo {
             self.aviso = Some(e);
             return;
         }
-        self.desfazer_motion.push(anterior);
+        if passo_novo || self.desfazer_motion.is_empty() {
+            self.desfazer_motion.push(anterior);
+        }
     }
 
     fn gravar_motion(&mut self, projeto: EcProject) -> Result<(), String> {
@@ -1081,6 +1118,10 @@ impl OzVideo {
             if shift { self.refazer() } else { self.desfazer() }
             return;
         }
+        if ctrl && tecla(egui::Key::M) {
+            self.abrir_exportar();
+            return;
+        }
         if ctrl && tecla(egui::Key::Y) {
             self.refazer();
             return;
@@ -1109,4 +1150,218 @@ impl OzVideo {
 
 fn losango(p: &egui::Painter, c: Pos2, cor: Color32) {
     p.add(egui::Shape::convex_polygon(vec![c + vec2(0.0, -5.0), c + vec2(5.0, 0.0), c + vec2(0.0, 5.0), c + vec2(-5.0, 0.0)], cor, Stroke::NONE));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Painel de propriedades do motion e janela de exportar
+// ---------------------------------------------------------------------------------------------
+
+/// A janela de exportar, nas suas etapas.
+enum JanelaExport {
+    Configurando { caminho: String, placa: bool },
+    Andando { job: u64 },
+    Pronto { caminho: String, segundos: f64 },
+    Falhou(String),
+}
+
+impl OzVideo {
+    /// Painel da direita quando um motion está aberto: as propriedades da camada escolhida, no
+    /// instante do cursor.
+    fn painel_propriedades_motion(&mut self, ui: &mut Ui) {
+        let Some(m) = &self.motion else { return };
+        let Some(i) = self.camada_sel.filter(|i| *i < m.faixas.len()) else {
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new("Escolha um elemento à esquerda ou na timeline.").color(TEXTO_FRACO));
+            return;
+        };
+        ui.label(egui::RichText::new(&m.faixas[i].nome).font(tema::forte(14.0)));
+        if !m.mapa.visivel_em(self.cursor) {
+            ui.add_space(8.0);
+            ui.label(egui::RichText::new("O cursor está fora do trecho do motion. Leve o cursor para dentro da área roxa para editar.").small().color(TEXTO_FRACO));
+            return;
+        }
+        ui.label(egui::RichText::new(format!("NO CURSOR · {}", regua::timecode(self.cursor, self.fps))).font(tema::mono(10.5)).color(ROTULO));
+        ui.add_space(10.0);
+
+        let (projeto, comp, mapa, t) = (m.fonte.projeto(), m.fonte.comp(), m.mapa, self.cursor);
+        let estados: Vec<(Prop, propriedades::Estado)> = Prop::TODAS.iter().filter_map(|p| propriedades::ler(projeto, comp, i, *p, &mapa, t).map(|e| (*p, e))).collect();
+        let algum_key_no_cursor = estados.iter().any(|(_, e)| e.key_no_cursor);
+
+        for (prop, e) in estados {
+            ui.horizontal(|ui| {
+                // cronômetro: liga/desliga a animação da propriedade
+                if botao_pequeno(ui, if e.animada { "ANIMADO" } else { "ANIMAR" }, e.animada).on_hover_text("Liga ou desliga a animação desta propriedade").clicked() {
+                    let ligar = !e.animada;
+                    self.editar_motion(true, move |p, c, mp| propriedades::animar(p, c, i, prop, mp, t, ligar));
+                }
+                ui.label(egui::RichText::new(prop.nome()).color(TEXTO_2));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if e.animada && botao_losango(ui, e.key_no_cursor).on_hover_text(if e.key_no_cursor { "Apagar o keyframe do cursor" } else { "Criar keyframe no cursor" }).clicked() {
+                        self.editar_motion(true, move |p, c, mp| propriedades::alternar_key(p, c, i, prop, mp, t));
+                    }
+                });
+            });
+            let mut novo = e.valor;
+            let (mudou, passo_novo) = match &mut novo {
+                Valor::XY(x, y) => {
+                    let mut r = (false, false);
+                    ui.horizontal(|ui| {
+                        let a = ui.add(egui::DragValue::new(x).speed(1.0).prefix("X  ").fixed_decimals(0));
+                        let b = ui.add(egui::DragValue::new(y).speed(1.0).prefix("Y  ").fixed_decimals(0));
+                        r = (a.changed() || b.changed(), comeco_de_gesto(&a) || comeco_de_gesto(&b));
+                    });
+                    r
+                }
+                Valor::Um(v) => {
+                    let (sufixo, vel, min, max) = match prop {
+                        Prop::Escala => ("%", 0.5, -10_000.0, 10_000.0),
+                        Prop::Rotacao => ("°", 0.5, -36_000.0, 36_000.0),
+                        _ => ("%", 0.5, 0.0, 100.0),
+                    };
+                    let a = ui.add(egui::DragValue::new(v).speed(vel).range(min..=max).suffix(sufixo).fixed_decimals(1));
+                    (a.changed(), comeco_de_gesto(&a))
+                }
+            };
+            if mudou {
+                self.editar_motion(passo_novo, move |p, c, mp| propriedades::escrever(p, c, i, prop, mp, t, novo));
+            }
+            ui.add_space(10.0);
+        }
+
+        if algum_key_no_cursor {
+            ui.add_space(4.0);
+            rotulo(ui, "SUAVIZAÇÃO DO KEYFRAME");
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                for (s, nome) in [(Suavizacao::Linear, "Linear"), (Suavizacao::Entrada, "Ease in"), (Suavizacao::Saida, "Ease out"), (Suavizacao::EntradaESaida, "Ease in-out")] {
+                    if ui.button(nome).clicked() {
+                        self.editar_motion(true, move |p, c, mp| propriedades::suavizar(p, c, i, mp, t, s) > 0);
+                    }
+                }
+            });
+        } else {
+            ui.label(egui::RichText::new("Com o cronômetro ligado, mudar um valor cria um keyframe no cursor.").small().color(TEXTO_FRACO));
+        }
+    }
+
+    fn abrir_exportar(&mut self) {
+        if matches!(self.exportacao, Some(JanelaExport::Andando { .. })) {
+            return;
+        }
+        self.exportacao = Some(JanelaExport::Configurando { caminho: exportar::caminho_padrao(), placa: true });
+    }
+
+    fn janela_exportar(&mut self, ctx: &egui::Context) {
+        let Some(estado) = self.exportacao.take() else { return };
+        let mut fechar = false;
+        let mut proximo: Option<JanelaExport> = None;
+        let quadro = egui::Frame::new().fill(SUPERFICIE).stroke(Stroke::new(1.0, BORDA)).corner_radius(14).inner_margin(egui::Margin::same(22));
+        egui::Modal::new(egui::Id::new("exportar")).frame(quadro).backdrop_color(Color32::from_black_alpha(170)).show(ctx, |ui| {
+            ui.set_width(460.0);
+            ui.label(egui::RichText::new("Exportar vídeo").font(tema::forte(17.0)));
+            ui.add_space(12.0);
+            match &estado {
+                JanelaExport::Configurando { caminho, placa } => {
+                    let (mut caminho, mut placa) = (caminho.clone(), *placa);
+                    rotulo(ui, "ARQUIVO");
+                    ui.add(egui::TextEdit::singleline(&mut caminho).desired_width(f32::INFINITY));
+                    ui.add_space(10.0);
+                    if let Some(seq) = self.sessao.active_sequence() {
+                        rotulo(ui, &format!("MP4 · H.264 · {}×{} · {:.2} FPS", seq.settings.width, seq.settings.height, self.fps));
+                    }
+                    ui.add_space(8.0);
+                    ui.checkbox(&mut placa, "Usar a placa de vídeo (bem mais rápido)");
+                    ui.add_space(16.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancelar").clicked() {
+                            fechar = true;
+                        }
+                        let botao = egui::Button::new(egui::RichText::new("Exportar").color(FUNDO)).fill(DESTAQUE);
+                        if ui.add(botao).clicked() {
+                            let pedido = exportar::Pedido { caminho: caminho.clone(), placa_de_video: placa, trecho: None, escala: 1.0 };
+                            proximo = Some(match exportar::iniciar(&mut self.sessao, &pedido) {
+                                Ok(job) => JanelaExport::Andando { job },
+                                Err(e) => JanelaExport::Falhou(e),
+                            });
+                        }
+                    });
+                    if proximo.is_none() && !fechar {
+                        proximo = Some(JanelaExport::Configurando { caminho, placa });
+                    }
+                }
+                JanelaExport::Andando { job } => {
+                    match exportar::situacao(&self.sessao, *job) {
+                        exportar::Situacao::Andando(f) => {
+                            ui.add(egui::ProgressBar::new(f).show_percentage());
+                            ui.add_space(12.0);
+                            if ui.button("Cancelar exportação").clicked() {
+                                exportar::cancelar(&mut self.sessao, *job);
+                            }
+                            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                            proximo = Some(JanelaExport::Andando { job: *job });
+                        }
+                        exportar::Situacao::Pronto { caminho, segundos } => proximo = Some(JanelaExport::Pronto { caminho, segundos }),
+                        exportar::Situacao::Falhou(e) => proximo = Some(JanelaExport::Falhou(e)),
+                    }
+                }
+                JanelaExport::Pronto { caminho, segundos } => {
+                    ui.label(format!("Pronto em {segundos:.1} s."));
+                    ui.label(egui::RichText::new(caminho).font(tema::mono(11.0)).color(TEXTO_FRACO));
+                    ui.add_space(14.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Mostrar na pasta").clicked() {
+                            let _ = std::process::Command::new("explorer").arg(format!("/select,{caminho}")).spawn();
+                        }
+                        if ui.button("Fechar").clicked() {
+                            fechar = true;
+                        }
+                    });
+                    if !fechar {
+                        proximo = Some(JanelaExport::Pronto { caminho: caminho.clone(), segundos: *segundos });
+                    }
+                }
+                JanelaExport::Falhou(e) => {
+                    ui.label(egui::RichText::new("A exportação não terminou.").color(Color32::from_rgb(0xE5, 0x8A, 0x6A)));
+                    ui.label(egui::RichText::new(e).small().color(TEXTO_FRACO));
+                    ui.add_space(14.0);
+                    if ui.button("Fechar").clicked() {
+                        fechar = true;
+                    } else {
+                        proximo = Some(JanelaExport::Falhou(e.clone()));
+                    }
+                }
+            }
+        });
+        // Esc ou clique fora fecham a janela, menos durante a exportação
+        let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        if esc && !matches!(proximo, Some(JanelaExport::Andando { .. })) {
+            fechar = true;
+        }
+        self.exportacao = if fechar { None } else { proximo };
+    }
+}
+
+/// Começo de um gesto num campo numérico: um passo novo no desfazer. Durante o arraste, as
+/// mudanças entram no mesmo passo.
+fn comeco_de_gesto(r: &egui::Response) -> bool {
+    r.drag_started() || (r.changed() && !r.dragged())
+}
+
+fn botao_pequeno(ui: &mut Ui, texto: &str, ligado: bool) -> egui::Response {
+    let (fundo, cor) = if ligado { (DESTAQUE, FUNDO) } else { (SUPERFICIE, TEXTO_FRACO) };
+    ui.add(egui::Button::new(egui::RichText::new(texto).font(tema::mono(9.5)).color(cor)).fill(fundo).min_size(vec2(64.0, 20.0)))
+}
+
+/// O losango de keyframe: cheio quando há keyframe no cursor, vazado quando não há.
+fn botao_losango(ui: &mut Ui, cheio: bool) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::click());
+    let c = r.center();
+    let pontos = vec![c + vec2(0.0, -6.0), c + vec2(6.0, 0.0), c + vec2(0.0, 6.0), c + vec2(-6.0, 0.0)];
+    let cor = if resp.hovered() { Color32::WHITE } else { DESTAQUE };
+    if cheio {
+        ui.painter().add(egui::Shape::convex_polygon(pontos, cor, Stroke::NONE));
+    } else {
+        ui.painter().add(egui::Shape::closed_line(pontos, Stroke::new(1.2, cor)));
+    }
+    resp
 }

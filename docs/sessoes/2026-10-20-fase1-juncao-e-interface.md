@@ -30,3 +30,9 @@ Ver `docs/estado.md`.
 - Testes de tela com mouse e teclado simulados (egui_kittest). 29 testes no total.
 - Problema resolvido: `timeline.move` exige a trilha de destino mesmo sem trocar de trilha.
 - Roteiro de teste manual: `docs/testes/roteiro-edicao-basica.md`.
+
+## Continuação: painel de propriedades e exportação
+- `oz_ponte::propriedades`: ler/escrever Posição, Escala, Rotação e Opacidade no tempo do vídeo, cronômetro, keyframe no cursor, suavização. 6 testes.
+- Painel da direita editável no motion; escolher elemento pela lista ou pela timeline.
+- Exportação em segundo plano com janela, progresso, cancelar e "Mostrar na pasta" (`exportar.rs`, testado exportando um trecho de verdade).
+- 40 testes no total, 8 de tela. Roteiro manual ampliado para 21 passos.

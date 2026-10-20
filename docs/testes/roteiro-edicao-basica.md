@@ -18,7 +18,17 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 10. Arraste um losango (keyframe) para os lados. Esperado: ele anda; perto do cursor, do começo/fim do clipe ou de outro keyframe, gruda (linha amarela).
 - [ ] 11. Solte e olhe o visor. Esperado: a animação mudou de tempo.
 - [ ] 12. **Ctrl+Z**. Esperado: o keyframe volta.
-- [ ] 13. Volte à timeline e exporte (ainda não há botão: avisar se sentir falta).
+- [ ] 13. Clique num elemento à esquerda (ou na linha dele na timeline). Esperado: o painel da direita mostra Posição, Escala, Rotação e Opacidade dele no instante do cursor.
+- [ ] 14. Arraste o número da Rotação. Esperado: o elemento gira no visor na hora. Ctrl+Z volta tudo de uma vez (o arraste inteiro é um passo).
+- [ ] 15. Clique em **ANIMAR** na Escala. Esperado: vira **ANIMADO** e aparece um losango cheio (keyframe no cursor).
+- [ ] 16. Ande o cursor (setas ou clique na régua), mude a Escala. Esperado: aparece um keyframe novo na timeline; dando play, a escala anima entre os dois.
+- [ ] 17. Com o cursor em cima de um keyframe, clique em **Ease in-out**. Esperado: o movimento chega e sai suave.
+- [ ] 18. Clique no losango ao lado da propriedade. Esperado: apaga o keyframe do cursor (ou cria, se não houver).
+
+## Exportar
+- [ ] 19. Clique em **Exportar** (ou Ctrl+M). Esperado: janela com o arquivo em Vídeos ("oz video 1.mp4"), formato e "Usar a placa de vídeo" marcado.
+- [ ] 20. Exporte. Esperado: barra de progresso; ao final "Pronto em X s" e "Mostrar na pasta" abre o Explorer no arquivo.
+- [ ] 21. Abra o vídeo exportado. Esperado: igual ao visor, com o motion e as mudanças feitas nele.
 
 ## Observações livres
 -

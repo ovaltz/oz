@@ -33,7 +33,9 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
   - Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y; clipes ligados (vídeo + áudio) andam juntos;
   - ímã: gruda no cursor e nas bordas, com guia amarela; o ponteiro do mouse muda conforme a ação;
   - **no motion:** arrastar o losango move o keyframe (em todas as propriedades daquele instante), grava o `.ozmotion` e atualiza o visor; Ctrl+Z desfaz.
-- 29 testes automáticos passando (`cargo test --workspace`), 5 deles simulando mouse e teclado na tela (egui_kittest).
+- **Painel de propriedades do motion:** escolher o elemento (lista ou timeline) e editar Posição, Escala, Rotação e Opacidade no instante do cursor; botão ANIMAR (cronômetro), losango para criar/apagar keyframe, suavização (Linear, Ease in, Ease out, Ease in-out). Arrastar um número é um passo só no Ctrl+Z.
+- **Exportar:** botão no topo (ou Ctrl+M), janela com arquivo (Vídeos, "oz video N.mp4"), opção da placa de vídeo, barra de progresso em segundo plano, cancelar, "Mostrar na pasta".
+- 40 testes automáticos passando (`cargo test --workspace`), 8 deles simulando mouse e teclado na tela (egui_kittest).
 - Roteiro de teste manual: `docs/testes/roteiro-edicao-basica.md`.
 
 ## Em andamento
@@ -43,8 +45,9 @@ Nada pela metade.
 ## Limitações conhecidas (ainda não é editor)
 
 - Abre sempre com o projeto de exemplo (demo do FilmCraft + tarja da demo do EffectCraft). Não há "novo projeto", salvar nem abrir.
-- Ainda não dá para criar ou apagar keyframes, nem mudar valores (posição, escala…) pelo painel.
-- Sem botão de exportar na tela (exportação existe no motor; falta a janela).
+- Propriedades editáveis só nas camadas do motion; clipes de vídeo comuns ainda não têm posição/escala/opacidade no painel.
+- Exportação só em MP4/H.264, no tamanho da sequência (sem escolher formato vertical ou outra resolução).
+- Não dá para criar motion novo nem adicionar texto: só editar o motion que já existe.
 - Na prévia do arraste só o clipe arrastado aparece se mexendo; o parceiro ligado (áudio) só pula para o lugar ao soltar.
 - Sem som no play.
 - Play é renderizado no processador; na demo do FilmCraft (cenas geradas por cálculo) não chega ao tempo real.
@@ -52,10 +55,10 @@ Nada pela metade.
 ## Próximo passo
 
 1. Com o dono na frente do PC: abrir o OZ Vídeo (`target/release/oz-video.exe`), testar dois cliques no motion, zoom e play, e dar opinião sobre a timeline de motion.
-2. Dono segue `docs/testes/roteiro-edicao-basica.md`.
-3. Painel de propriedades editável (posição, escala, rotação, opacidade) com criação de keyframe.
-4. Botão e janela de exportar (NVENC por padrão).
-5. Tela de entrada (novo projeto / abrir) e salvar.
+2. Dono segue `docs/testes/roteiro-edicao-basica.md` (21 passos).
+3. Tela de entrada (novo projeto / abrir) e salvar o projeto.
+4. Criar motion novo e texto (o começo das legendas e dos presets).
+5. Propriedades dos clipes de vídeo comuns (posição, escala, opacidade).
 
 ## Dúvidas abertas para o dono
 

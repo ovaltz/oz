@@ -3206,6 +3206,7 @@ name = "oz-ponte"
 version = "0.1.0"
 dependencies = [
  "effectcraft-engine",
+ "effectcraft-keyframe",
  "effectcraft-project",
  "effectcraft-render",
  "effectcraft-time",
