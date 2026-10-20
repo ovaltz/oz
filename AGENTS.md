@@ -29,6 +29,15 @@ Se a sessão cair no meio, o máximo que se perde é a tarefa em andamento.
 Se perceber que o contexto está ficando longo, ou antes de qualquer
 compactação, pare e faça o fechamento da seção 5 imediatamente.
 
+## 2b. Regra de qualidade do OZ Suite Studio
+
+Os apps do Studio (OZ Vídeo, OZ Design, OZ Photo) devem ser **otimizados, sem bugs, fluidos,
+fáceis de usar e completos**. A regra de "app extremamente leve" dos apps de live da OZ **não**
+vale aqui (quem edita não está jogando ao mesmo tempo): usar memória, GPU e pré-carga quando
+isso deixa o app mais fluido ou completo. "Otimizado" quer dizer **não travar o computador da
+pessoa**: a tela sempre responde, o trabalho pesado roda fora da thread da interface e nada
+consome memória ou processador a ponto de congelar a máquina.
+
 ## 3. Decisões
 
 - Decisão de produto, design ou escopo é do dono. A IA propõe, discorda quando

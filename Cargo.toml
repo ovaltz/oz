@@ -22,6 +22,7 @@ filmcraft-color = { git = "https://github.com/storytold/filmcraft", rev = "fb4cb
 filmcraft-speech = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
 filmcraft-geom = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
 filmcraft-audio-dsp = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
+filmcraft-ui-egui = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
 filmcraft-platform = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
 filmcraft-export = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }
 filmcraft-render = { git = "https://github.com/storytold/filmcraft", rev = "fb4cbda47a134eedabd89fe02cd59ebc69462737" }

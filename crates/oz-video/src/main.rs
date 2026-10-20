@@ -7,6 +7,7 @@ mod app;
 mod edicao;
 mod exportar;
 mod formatos;
+mod previa_gpu;
 mod projeto;
 mod propriedades_clipe;
 mod modelo;

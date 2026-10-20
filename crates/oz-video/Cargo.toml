@@ -21,6 +21,9 @@ filmcraft-color = { workspace = true }
 filmcraft-frame = { workspace = true }
 filmcraft-media = { workspace = true }
 filmcraft-geom = { workspace = true }
+# prévia pela placa de vídeo: servidor de quadros e compositor de GPU do FilmCraft
+filmcraft-ui-egui = { workspace = true }
+filmcraft-gpu = { workspace = true }
 filmcraft-audio-dsp = { workspace = true }
 # transcrição: Whisper no processador (candle) e download do modelo (rustls)
 filmcraft-speech = { workspace = true, features = ["whisper", "download"] }

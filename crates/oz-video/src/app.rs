@@ -24,6 +24,7 @@ use crate::analise;
 use crate::edicao;
 use crate::exportar;
 use crate::formatos;
+use crate::previa_gpu;
 use crate::projeto;
 use crate::propriedades_clipe;
 use crate::som;
@@ -119,6 +120,14 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Prévia pela placa de vídeo (`None` sem GPU: o visor monta no processador).
+    previa: Option<previa_gpu::PreviaGpu>,
+    /// Textura de GPU mostrada no visor (quando a prévia de GPU está em uso).
+    visor_gpu: Option<(egui::TextureId, (u32, u32))>,
+    /// `--medir-play`: (início, quadros diferentes mostrados, último quadro, arquivo do resultado).
+    medicao: Option<(Instant, u32, i64, std::path::PathBuf)>,
+    /// Quadro (da sequência) que a imagem do visor mostra de fato.
+    quadro_mostrado: i64,
     /// Keyframes selecionados no motion: (camada, instante no tempo do vídeo).
     keys_sel: Vec<(usize, Tick)>,
     /// Mostrar a janela do formato derivado (ex.: 9:16) sobre a principal.
@@ -149,7 +158,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play"));
         let mut sessao = oz_motor::nova_sessao();
         let aviso = if exemplo { abrir_exemplo(&mut sessao).err() } else { None };
         let mut app = Self {
@@ -193,6 +202,10 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            previa: None,
+            visor_gpu: None,
+            medicao: None,
+            quadro_mostrado: -1,
             keys_sel: Vec::new(),
             janela_formato: false,
             primeiro_passo_janela: false,
@@ -206,6 +219,7 @@ impl OzVideo {
             escolha_legendas: EscolhaLegendas::default(),
             transcritor_teste: None,
         };
+        app.previa = cc.wgpu_render_state.as_ref().and_then(|rs| previa_gpu::PreviaGpu::nova(rs, &app.sessao));
         app.recarregar();
         // um .ozvideo passado ao abrir (duplo clique no arquivo) abre direto
         if let Some(arquivo) = args.iter().skip(1).find(|a| a.to_ascii_lowercase().ends_with(&format!(".{}", projeto::EXTENSAO))) {
@@ -213,6 +227,29 @@ impl OzVideo {
         }
         // `--abrir-motion` (e `--so-motion`) abre direto a timeline do primeiro motion e
         // `--exportar` abre a janela de exportar: usados para conferir a tela sem clicar
+        // `--medir-play <video> <resultado.txt> [--sem-gpu]`: abre o vídeo, dá play 5 s e grava
+        // quantos quadros diferentes o visor mostrou (para medir a fluidez do play)
+        if let Some(i) = args.iter().position(|a| a == "--medir-play") {
+            if args.iter().any(|a| a == "--sem-gpu") {
+                app.previa = None;
+            }
+            if let (Some(video), Some(saida)) = (args.get(i + 1), args.get(i + 2))
+                && let Ok(mut s) = projeto::novo("Medição", projeto::Formato::Horizontal, 30.0)
+            {
+                // "exemplo" = o projeto de exemplo (várias camadas + motion)
+                if video == "exemplo" {
+                    let _ = abrir_exemplo(&mut s);
+                } else {
+                    let _ = s.execute("graphics.newFromFile", json!({"path": video, "time": 0}));
+                }
+                app.trocar_sessao(s, None, "Medição".into());
+                if let Some(p) = &mut app.previa {
+                    p.acompanhar(&app.sessao, &cc.egui_ctx);
+                }
+                app.alternar_play();
+                app.medicao = Some((Instant::now(), 0, -1, std::path::PathBuf::from(saida)));
+            }
+        }
         if args.iter().any(|a| a == "--selecionar-pip") {
             let pip = app.trilhas.iter().find(|t| t.sigla == "V2").and_then(|t| t.clipes.first()).map(|c| (c.id, Tick((c.inicio.0 + c.fim.0) / 2)));
             if let Some((id, meio)) = pip {
@@ -352,6 +389,32 @@ impl OzVideo {
 
     fn atualizar_visor(&mut self, ctx: &egui::Context) {
         let so_motion = self.motion.is_some() && self.vista == Vista::SoMotion;
+        // vídeo completo: pela placa de vídeo quando houver (decodifica à frente, play fluido)
+        if !so_motion
+            && let Some(p) = &mut self.previa
+            && let Some(seq) = self.sessao.state.active_sequence
+        {
+            if p.quebrada() {
+                self.previa = None;
+                self.aviso = Some("A placa de vídeo deu erro; o visor passou a usar o processador.".into());
+            } else {
+                let revisao = self.sessao.revision.wrapping_add(self.revisao_motion << 32);
+                // tocando: meia resolução (fluido); parado: resolução cheia (nítido para conferir)
+                let escala = if self.tocando.is_some() { 0.5 } else { 1.0 };
+                match p.quadro(&self.sessao, seq, self.cursor, escala, revisao, self.tocando.is_some()) {
+                    Some(t) => {
+                        self.visor_gpu = Some(t);
+                        self.quadro_mostrado = p.quadro_na_tela().unwrap_or(-1);
+                    }
+                    // ainda decodificando: fica a imagem anterior até chegar
+                    None => ctx.request_repaint_after(std::time::Duration::from_millis(16)),
+                }
+                if self.visor_gpu.is_some() {
+                    return;
+                }
+            }
+        }
+        self.visor_gpu = None;
         let chave = (self.cursor.0, so_motion, self.sessao.revision + self.revisao_motion);
         if self.visor_chave == Some(chave) && self.visor.is_some() {
             return;
@@ -376,6 +439,7 @@ impl OzVideo {
             }
         }
         self.visor_chave = Some(chave);
+        self.quadro_mostrado = (regua::seg(self.cursor) * self.fps).floor() as i64;
     }
 
     /// Gera aos poucos (duas por quadro) as miniaturas da faixa "vídeo completo".
@@ -481,6 +545,9 @@ impl OzVideo {
 impl eframe::App for OzVideo {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if let Some(p) = &mut self.previa {
+            p.acompanhar(&self.sessao, &ctx);
+        }
         self.cuidar_do_fechamento(&ctx);
         self.atalhos_de_arquivo(&ctx);
         let titulo = self.titulo();
@@ -504,6 +571,22 @@ impl eframe::App for OzVideo {
         }
         self.avancar_play(&ctx);
         self.atualizar_visor(&ctx);
+        if let Some((inicio, n, ultimo, saida)) = &mut self.medicao {
+            let quadro = self.quadro_mostrado;
+            if quadro >= 0 && quadro != *ultimo {
+                *n += 1;
+                *ultimo = quadro;
+            }
+            if inicio.elapsed().as_secs_f64() >= 5.0 {
+                let fps_mostrado = *n as f64 / inicio.elapsed().as_secs_f64();
+                let modo = if self.previa.is_some() { "placa de vídeo" } else { "processador" };
+                let _ = std::fs::write(saida.as_path(), format!("{modo}: {fps_mostrado:.1} quadros/s mostrados (vídeo a {:.0} fps)
+", self.fps));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                self.medicao = None;
+                self.pode_fechar = true;
+            }
+        }
         if let Some(rx) = &self.onda_chegando {
             match rx.try_recv() {
                 Ok(onda) => {
@@ -699,11 +782,14 @@ impl OzVideo {
         }
 
         let mut imagem: Option<Rect> = None;
-        if let Some(tex) = &self.visor {
-            let [w, h] = tex.size();
+        let fonte_imagem = match self.visor_gpu {
+            Some((id, (w, h))) => Some((id, [w as usize, h as usize])),
+            None => self.visor.as_ref().map(|t| (t.id(), t.size())),
+        };
+        if let Some((id, [w, h])) = fonte_imagem {
             let escala = (palco.width() / w as f32).min(palco.height() / h as f32) * 0.92;
             let r = Rect::from_center_size(palco.center(), vec2(w as f32, h as f32) * escala);
-            ui.painter().image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+            ui.painter().image(id, r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
             imagem = Some(r);
         }
         if let Some(r) = imagem {

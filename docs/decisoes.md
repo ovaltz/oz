@@ -3,6 +3,17 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Prévia pela placa de vídeo e regra de qualidade do Studio
+
+### Decidido pelo dono
+- **Regra do Studio: otimizado, sem bugs, fluido, fácil de usar e completo.** A regra de "app extremamente leve" não vale para o Studio. (Registrada no AGENTS.md.)
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Visor pelo servidor de quadros + compositor de GPU do FilmCraft** (`filmcraft-ui-egui::frames::FrameServer` e `filmcraft-gpu::GpuCompositor`), mostrando a textura da GPU direto na tela; sem GPU (ou em erro de GPU) volta para a montagem no processador. Cache de quadros de 768 MB (o do FilmCraft).
+- **Meia resolução tocando, resolução cheia parado.**
+- Medido no PC do dono (projeto de exemplo, 5 s de play, meia resolução): mesma fluidez (~23,5 de 24 quadros/s) com **39% menos processador** (17,6 s contra 28,7 s de CPU).
+- `Cargo.lock`: `gpu-allocator` apontado para `windows 0.62.2` (o do FilmCraft); com 0.54 o DirectX 12 do wgpu não compila.
+
 ## 2026-10-20 — Ajustes do primeiro teste do dono
 
 ### Pedidos do dono
