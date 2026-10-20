@@ -62,5 +62,10 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 42. Arraste o vídeo pela imagem. Esperado: ele anda junto com o mouse; os números de Posição no painel acompanham.
 - [ ] 43. Puxe um canto. Esperado: aumenta ou diminui a partir do centro. Ctrl+Z desfaz o arraste inteiro.
 
+## Som
+- [ ] 44. Dê play (Espaço). Esperado: o som toca junto com a imagem.
+- [ ] 45. Durante o play, clique em outro ponto da régua. Esperado: imagem e som continuam dali.
+- [ ] 46. Aperte Espaço várias vezes rápido. Esperado: não trava nem fecha o app.
+
 ## Observações livres
 -

@@ -24,6 +24,7 @@ use crate::edicao;
 use crate::exportar;
 use crate::projeto;
 use crate::propriedades_clipe;
+use crate::som;
 use crate::transcricao;
 use crate::modelo::{self, Clipe, Tipo, Trilha};
 use crate::regua::{self, Regua};
@@ -104,6 +105,10 @@ pub struct OzVideo {
     /// Digitando na caixa de texto (para o Ctrl+Z desfazer a digitação inteira de uma vez).
     gesto_texto: bool,
     legendas: Option<JanelaLegendas>,
+    /// O som tocando junto com o play.
+    som: Option<som::Reproducao>,
+    /// Onde o play deixou o cursor no último quadro (para perceber quando a pessoa o mudou).
+    cursor_do_play: Tick,
     /// Arraste de uma alça no visor.
     arraste_visor: Option<ArrasteVisor>,
     /// Onde a imagem do visor foi desenhada no último quadro (testes).
@@ -161,6 +166,8 @@ impl OzVideo {
             focar_texto: false,
             gesto_texto: false,
             legendas: None,
+            som: None,
+            cursor_do_play: Tick::ZERO,
             arraste_visor: None,
             visor_tela: None,
             escolha_legendas: EscolhaLegendas::default(),
@@ -362,13 +369,37 @@ impl OzVideo {
     }
 
     fn alternar_play(&mut self) {
-        self.tocando = match self.tocando {
-            Some(_) => None,
-            None => Some((Instant::now(), self.cursor)),
-        };
+        if self.tocando.is_some() {
+            self.parar_play();
+            return;
+        }
+        // o som abre primeiro (leva alguns milissegundos); o relógio do vídeo começa depois,
+        // para os dois andarem juntos
+        self.som = None;
+        if !cfg!(test) {
+            match som::FonteSom::da_sessao(&self.sessao).map(|f| som::Reproducao::iniciar(f, self.cursor)) {
+                Some(Ok(r)) => self.som = Some(r),
+                Some(Err(e)) => self.aviso = Some(format!("Tocando sem som: {e}")),
+                None => {}
+            }
+        }
+        self.tocando = Some((Instant::now(), self.cursor));
+        self.cursor_do_play = self.cursor;
+    }
+
+    /// Para o play e o som (esperando a saída de som fechar).
+    fn parar_play(&mut self) {
+        self.tocando = None;
+        self.som = None;
     }
 
     fn avancar_play(&mut self, ctx: &egui::Context) {
+        let Some((_, _)) = self.tocando else { return };
+        // a pessoa levou o cursor para outro ponto durante o play: recomeça dali (com o som)
+        if self.cursor != self.cursor_do_play {
+            self.parar_play();
+            self.alternar_play();
+        }
         let Some((inicio, de)) = self.tocando else { return };
         let mut fim = self.duracao;
         if let Some(m) = &self.motion {
@@ -378,9 +409,10 @@ impl OzVideo {
         let t = Tick(de.0 + regua::tick(inicio.elapsed().as_secs_f64()).0);
         if t >= fim {
             self.cursor = fim;
-            self.tocando = None;
+            self.parar_play();
         } else {
             self.cursor = t;
+            self.cursor_do_play = t;
             ctx.request_repaint();
         }
     }
@@ -1512,7 +1544,7 @@ impl OzVideo {
         self.selecionado = None;
         self.desfazer_motion.clear();
         self.arraste = None;
-        self.tocando = None;
+        self.parar_play();
         self.cursor = Tick::ZERO;
         self.regua_ajustada = false;
         self.aviso = None;

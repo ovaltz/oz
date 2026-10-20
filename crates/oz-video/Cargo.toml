@@ -29,6 +29,8 @@ egui = { workspace = true }
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
 serde_json = { workspace = true }
 rfd = "0.17"
+# som no play (o mesmo do FilmCraft)
+cpal = "0.16"
 
 [dev-dependencies]
 egui_kittest = { version = "0.36", features = ["eframe"] }

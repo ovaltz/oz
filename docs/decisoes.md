@@ -3,6 +3,13 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Som no play
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Saída de som com cpal (a mesma biblioteca do FilmCraft), uma thread por reprodução**; parar sinaliza e espera a thread soltar o dispositivo (`join`). · Regra da suíte: abrir o mesmo dispositivo duas vezes ao mesmo tempo já derrubou o OZ Sound Live.
+- **Mixagem = `mix_sequence` do FilmCraft**, a mesma da exportação. · O que se ouve no play é o que sai no arquivo.
+- O relógio do play continua sendo o do vídeo; o som abre antes do relógio começar para andarem juntos.
+
 ## 2026-10-20 — Alças no visor
 
 ### Técnico (a IA decidiu; impacto registrado)
