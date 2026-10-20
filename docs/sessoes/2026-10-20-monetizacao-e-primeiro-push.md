@@ -18,3 +18,10 @@ Em `docs/decisoes.md`, bloco "2026-10-20 — Monetização". Principais:
 
 ## Próximo passo
 Ver `docs/estado.md`.
+
+## Continuação: ambiente e primeira compilação
+- Rust 1.97, Build Tools 2026 e Windows SDK já estavam instalados.
+- FilmCraft (`fb4cbda4`) e EffectCraft (`ef74d829`) clonados fora do repositório e compilados sem erros.
+- Demos renderizadas pela linha de comando: EffectCraft 10 s em 13,9 s; FilmCraft 26,8 s em 56 s (11,4 quadros/s).
+- Janelas dos apps ainda não abertas (dono fora de casa).
+- Dúvida do dono: o encoder do Windows/placa gera arquivo "pesado" ou incompatível? Resposta: não, gera o mesmo H.264 em .mp4; muda só o programa que monta o arquivo.

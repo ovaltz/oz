@@ -3,6 +3,10 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Versões do ArtCraft usadas como referência
+
+- **FilmCraft `fb4cbda4` (2026-10-19, v0.9.0)** e **EffectCraft `ef74d829` (2026-10-18, v0.12.0)**, clonados em `Downloads\oz-studio\referencias\` (fora deste repositório). · Primeira compilação no PC do dono; base para o teste de junção da Fase 1.
+
 ## 2026-10-20 — Monetização (conversa no Claude Code)
 
 ### Decidido

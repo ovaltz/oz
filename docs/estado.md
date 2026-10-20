@@ -15,6 +15,11 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - Estrutura de documentação e regras (`AGENTS.md`).
 - Código do FilmCraft e do EffectCraft analisado (resumo em `docs/plano.md`, seção Base técnica).
 - Git iniciado e primeiro push feito.
+- Ambiente do PC conferido: Rust 1.97, Visual Studio Build Tools 2026, Windows SDK 10.0.26100, GPU RTX 3060. Nada precisou ser instalado.
+- FilmCraft e EffectCraft clonados em `Downloads\oz-studio\referencias\` e compilados (release, sem erros nem avisos): FilmCraft em 7 min, EffectCraft em 9 min 35 s.
+- Teste sem interface (linha de comando), os dois funcionando:
+  - EffectCraft renderizou a demo (10 s, 1080p, H.264) em 13,9 s.
+  - FilmCraft exportou a demo (26,8 s, 1080p, H.264 + AAC) em 56 s, a 11,4 quadros/s, mais lento que o tempo real. Exportação por encoder de software; vale medir com o encoder da placa (NVENC) na Fase 1.
 
 ## Em andamento
 
@@ -22,9 +27,8 @@ Nada.
 
 ## Próximo passo
 
-1. Verificar se o PC tem Rust (1.95 ou mais novo) e o Visual Studio Build Tools; instalar o que faltar, com aprovação do dono.
-2. Clonar FilmCraft e EffectCraft numa pasta de referência fora deste repositório e compilar os dois no Windows.
-3. Começar a **Fase 1**: o teste de junção entre timeline (FilmCraft) e motion (EffectCraft), que é o maior risco técnico. Na mesma fase, decidir o caminho de exportação (ver risco de patentes em `docs/plano.md`).
+1. Com o dono na frente do PC: abrir as janelas do FilmCraft e do EffectCraft (`cargo run --release -p filmcraft` e `-p effectcraft -- --demo`) e confirmar que abrem.
+2. Começar a **Fase 1**: o teste de junção entre timeline (FilmCraft) e motion (EffectCraft), que é o maior risco técnico. Na mesma fase, decidir o caminho de exportação (ver risco de patentes em `docs/plano.md`).
 
 ## Dúvidas abertas para o dono
 
