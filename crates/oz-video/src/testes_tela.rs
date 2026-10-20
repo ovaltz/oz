@@ -683,3 +683,35 @@ fn resolucao_personalizada_pelo_botao() {
     h.run_steps(2);
     let _ = h.get_by_label("Encaixar (barras)");
 }
+
+#[test]
+fn configuracoes_trocam_para_processador_memoria_e_pasta() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    h.get_by_label("Configurações").click();
+    h.run_steps(2);
+    assert!(h.state().janela_config.is_some());
+    h.get_by_label("Processador (CPU)").click();
+    h.run_steps(2);
+    let pasta = std::env::temp_dir().join(format!("oz-video-cache-tela-{}", std::process::id()));
+    if let Some(j) = &mut h.state_mut().janela_config {
+        j.editando.ram_mb = configuracoes::RAM_MIN_MB;
+        j.editando.pasta_cache = Some(pasta.clone());
+    }
+    h.run_steps(1);
+    h.get_by_label("Salvar configurações").click();
+    h.run_steps(2);
+    let app = h.state();
+    assert!(app.janela_config.is_none(), "salvar fecha a janela");
+    assert_eq!(app.config.render, configuracoes::Render::Cpu);
+    assert!(app.previa.is_none(), "no processador não há prévia de GPU");
+    assert_eq!(app.sessao.prefs.playback.hardware_decoding, "off");
+    assert_eq!(app.sessao.prefs.memory.frame_cache_mb, configuracoes::RAM_MIN_MB);
+    assert_eq!(app.sessao.media_cache_dir(), Some(pasta.clone()));
+    assert!(app.pasta_de_motions_novos().starts_with(&pasta), "motions provisórios vão para o cache escolhido");
+    // exportar já vem sem a placa de vídeo
+    h.key_press_modifiers(Modifiers::COMMAND, Key::M);
+    h.run_steps(2);
+    let Some(JanelaExport::Configurando(c)) = &h.state().exportacao else { panic!() };
+    assert!(!c.placa);
+}

@@ -53,7 +53,9 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - **Pacote para o After Effects:** botão no painel de qualquer clipe de motion. Gera uma pasta com `<nome>.jsx` (recria composições e precomps, textos com fonte/tamanho/cor/contorno/alinhamento, sólidos, nulos, transformação com keyframes, interpolação e suavização; destaque por palavra nas versões do After que têm `characterRange`), `LEIA-ME.txt` (fontes usadas e o que não tem equivalente) e uma cópia do `.ozmotion`. Testado rodando o script num EffectCraft limpo (que imita o modelo de objetos do After) e comparando com o original.
 - Keyframes criados pelo OZ (texto, entradas) caem em quadros inteiros, como no After.
 - **Ajustes do primeiro teste do dono (20/10, noite):** mãozinha na timeline (o Windows desenha "Grab" como setas); caixa de seleção de keyframes no motion (Shift soma, arrastar move o grupo, Delete apaga); exportar com nome editável no topo, pasta, proporção (cria o formato se faltar), tipo de arquivo (MP4, MP4 H.265, MOV ProRes, GIF) e resolução (720p a 4K).
-- 116 testes automáticos passando (`cargo test --workspace`), 15 deles simulando mouse e teclado na tela (egui_kittest), mais 1 manual na placa de som (`-- --ignored`).
+- **Visor pela placa de vídeo:** play com quadros decodificados à frente e montados na GPU (39% menos processador no exemplo).
+- **Configurações** (botão no topo e na tela inicial): pasta de cache (com tamanho e "Limpar"), memória RAM (0,5 GB até metade da RAM do PC) e renderização Placa de vídeo / Processador.
+- 123 testes automáticos passando (`cargo test --workspace`), 15 deles simulando mouse e teclado na tela (egui_kittest), mais 1 manual na placa de som (`-- --ignored`).
 - Bugs: BUG-0001 (motion offline ao reabrir) encontrado por teste e corrigido.
 - Roteiro de teste manual: `docs/testes/roteiro-edicao-basica.md`.
 

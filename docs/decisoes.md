@@ -3,6 +3,17 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-20 — Configurações: pasta de cache, memória e GPU/CPU
+
+### Decidido pelo dono
+- A pessoa escolhe a **pasta de cache**, **quanta memória RAM** o app usa e se a imagem é feita pela **placa de vídeo ou pelo processador**.
+
+### Técnico (a IA decidiu; impacto registrado)
+- Arquivo `%APPDATA%/oz-video/configuracoes.json` (gravação atômica; arquivo estragado = padrão, nunca impede de abrir).
+- Cache padrão em `%LOCALAPPDATA%/oz-video/cache` (fora do perfil itinerante). Vai para lá: prévias de render do FilmCraft (`prefs.media_cache.location`), motions de projetos ainda não salvos e o projeto de exemplo. Botão "Limpar" mostra o tamanho e não apaga o que o projeto aberto está usando.
+- Memória: de 0,5 GB até **metade da RAM do computador** (padrão 0,75 GB, o do FilmCraft); muda o cache do servidor de quadros na hora.
+- "Processador (CPU)" desliga a prévia de GPU, a decodificação pela placa (`playback.hardwareDecoding = off`) e já abre a exportação sem a placa. Trocar de volta para GPU religa a prévia sem reiniciar.
+
 ## 2026-10-20 — Prévia pela placa de vídeo e regra de qualidade do Studio
 
 ### Decidido pelo dono

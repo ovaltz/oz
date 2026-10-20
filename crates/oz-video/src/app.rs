@@ -24,6 +24,7 @@ use crate::analise;
 use crate::edicao;
 use crate::exportar;
 use crate::formatos;
+use crate::configuracoes;
 use crate::previa_gpu;
 use crate::projeto;
 use crate::propriedades_clipe;
@@ -120,6 +121,12 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Configurações da pessoa (cache, memória, GPU/CPU).
+    config: configuracoes::Configuracoes,
+    /// Janela de Configurações aberta (cópia sendo editada).
+    janela_config: Option<JanelaConfig>,
+    /// Para religar a prévia de GPU quando a pessoa troca de CPU para GPU.
+    render_state: Option<eframe::egui_wgpu::RenderState>,
     /// Prévia pela placa de vídeo (`None` sem GPU: o visor monta no processador).
     previa: Option<previa_gpu::PreviaGpu>,
     /// Textura de GPU mostrada no visor (quando a prévia de GPU está em uso).
@@ -158,9 +165,11 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes"));
+        let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
-        let aviso = if exemplo { abrir_exemplo(&mut sessao).err() } else { None };
+        aplicar_config_na_sessao(&mut sessao, &config);
+        let aviso = if exemplo { abrir_exemplo(&mut sessao, &config.pasta_cache()).err() } else { None };
         let mut app = Self {
             sessao,
             trilhas: Vec::new(),
@@ -202,6 +211,9 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            config,
+            janela_config: None,
+            render_state: cc.wgpu_render_state.clone(),
             previa: None,
             visor_gpu: None,
             medicao: None,
@@ -219,8 +231,11 @@ impl OzVideo {
             escolha_legendas: EscolhaLegendas::default(),
             transcritor_teste: None,
         };
-        app.previa = cc.wgpu_render_state.as_ref().and_then(|rs| previa_gpu::PreviaGpu::nova(rs, &app.sessao));
+        app.religar_previa();
         app.recarregar();
+        if args.iter().any(|a| a == "--configuracoes") {
+            app.abrir_configuracoes();
+        }
         // um .ozvideo passado ao abrir (duplo clique no arquivo) abre direto
         if let Some(arquivo) = args.iter().skip(1).find(|a| a.to_ascii_lowercase().ends_with(&format!(".{}", projeto::EXTENSAO))) {
             app.abrir_projeto(std::path::Path::new(arquivo));
@@ -238,7 +253,7 @@ impl OzVideo {
             {
                 // "exemplo" = o projeto de exemplo (várias camadas + motion)
                 if video == "exemplo" {
-                    let _ = abrir_exemplo(&mut s);
+                    let _ = abrir_exemplo(&mut s, &app.config.pasta_cache());
                 } else {
                     let _ = s.execute("graphics.newFromFile", json!({"path": video, "time": 0}));
                 }
@@ -558,10 +573,11 @@ impl eframe::App for OzVideo {
         if self.tela == Tela::Entrada {
             egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO)).show(ui, |ui| self.tela_entrada(ui));
             self.janela_salvar_antes(&ctx);
+            self.janela_configuracoes(&ctx);
             return;
         }
         self.arquivos_soltos(&ctx);
-        let janelas_fechadas = self.exportacao.is_none() && self.pendente.is_none() && self.legendas.is_none() && self.analise.is_none();
+        let janelas_fechadas = self.exportacao.is_none() && self.pendente.is_none() && self.legendas.is_none() && self.analise.is_none() && self.janela_config.is_none();
         if janelas_fechadas {
             self.cuidar_da_roda(&ctx);
         }
@@ -616,6 +632,7 @@ impl eframe::App for OzVideo {
         self.janela_analise(&ctx);
         self.desenhar_roda(&ctx);
         self.janela_salvar_antes(&ctx);
+        self.janela_configuracoes(&ctx);
     }
 }
 
@@ -668,6 +685,9 @@ impl OzVideo {
                 }
                 if ui.button("Importar").on_hover_text("Ctrl+I · ou arraste arquivos para a janela").clicked() {
                     self.dialogo_importar();
+                }
+                if ui.button("Configurações").on_hover_text("Pasta de cache, memória e placa de vídeo").clicked() {
+                    self.abrir_configuracoes();
                 }
                 if ui.button("Início").on_hover_text("Ctrl+N · novo projeto, abrir, recentes").clicked() {
                     self.pedir(Pendente::IrParaEntrada);
@@ -1229,12 +1249,12 @@ fn resumo_hardware(h: &str) -> String {
 
 /// Projeto de exemplo enquanto não há tela de "novo projeto": a demo do FilmCraft com a tarja
 /// animada da demo do EffectCraft por cima, aos 3 s.
-fn abrir_exemplo(s: &mut Session) -> Result<(), String> {
+fn abrir_exemplo(s: &mut Session, cache: &std::path::Path) -> Result<(), String> {
     s.execute("file.openDemoProject", json!({})).map_err(|e| e.to_string())?;
     oz_motor::religar_motions(s);
     let p = effectcraft_engine::demo::demo_project();
     let comp = p.items.values().find(|i| i.name == "Lower Third" && p.comp(i.id).is_some()).map(|i| i.id).ok_or("demo sem tarja")?;
-    let pasta = std::env::temp_dir().join("oz-video");
+    let pasta = cache.join("exemplo");
     std::fs::create_dir_all(&pasta).map_err(|e| e.to_string())?;
     static CONTADOR: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = CONTADOR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -1702,7 +1722,7 @@ impl OzVideo {
             nome,
             pasta: exportar::pasta_padrao(),
             editando_nome: false,
-            placa: true,
+            placa: self.config.usa_gpu(),
             tipo: exportar::TipoArquivo::Mp4,
             resolucao,
             formato,
@@ -1976,6 +1996,7 @@ impl OzVideo {
     /// Troca o projeto aberto e zera o estado da tela.
     fn trocar_sessao(&mut self, s: Session, caminho: Option<std::path::PathBuf>, nome: String) {
         self.sessao = s;
+        aplicar_config_na_sessao(&mut self.sessao, &self.config);
         self.caminho = caminho;
         self.nome_projeto = nome;
         self.motion = None;
@@ -2015,7 +2036,7 @@ impl OzVideo {
 
     fn abrir_exemplo_na_tela(&mut self) {
         let mut s = oz_motor::nova_sessao();
-        let aviso = abrir_exemplo(&mut s).err();
+        let aviso = abrir_exemplo(&mut s, &self.config.pasta_cache()).err();
         self.trocar_sessao(s, None, "Exemplo".into());
         self.cursor = regua::tick(6.0);
         self.aviso = aviso;
@@ -2239,6 +2260,9 @@ impl OzVideo {
         ui.horizontal(|ui| {
             rotulo(ui, "RECENTES");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("Configurações").clicked() {
+                    self.abrir_configuracoes();
+                }
                 if ui.button("Abrir exemplo").clicked() {
                     self.abrir_exemplo_na_tela();
                 }
@@ -2291,7 +2315,7 @@ impl OzVideo {
     fn pasta_de_motions_novos(&self) -> std::path::PathBuf {
         match &self.caminho {
             Some(c) => projeto::pasta_motions(c),
-            None => std::env::temp_dir().join("oz-video").join(format!("motions-{}", std::process::id())),
+            None => self.config.pasta_cache().join(format!("motions-{}", std::process::id())),
         }
     }
 
@@ -3772,5 +3796,202 @@ mod testes_pacote {
         assert!(dir.join("Texto.jsx").exists() && dir.join("LEIA-ME.txt").exists() && dir.join("Texto.ozmotion").exists());
         assert!(std::fs::read_to_string(dir.join("Texto.jsx")).unwrap().contains("addComp"));
         let _ = std::fs::remove_dir_all(base);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Configurações
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Clone)]
+struct JanelaConfig {
+    editando: configuracoes::Configuracoes,
+    /// Tamanho atual do cache (medido ao abrir e depois de limpar).
+    tamanho_cache: u64,
+    mensagem: Option<(String, bool)>,
+}
+
+/// Leva as configurações para a sessão do FilmCraft: prévias de render na pasta de cache e, no
+/// modo processador, a decodificação de vídeo também sai da placa.
+fn aplicar_config_na_sessao(s: &mut Session, c: &configuracoes::Configuracoes) {
+    let mut p = s.prefs.clone();
+    p.media_cache.location = c.pasta_cache().to_string_lossy().to_string();
+    p.playback.hardware_decoding = if c.usa_gpu() { "auto".into() } else { "off".into() };
+    p.memory.frame_cache_mb = c.ram_mb;
+    if p != s.prefs {
+        let _ = s.set_prefs(p);
+    }
+}
+
+impl OzVideo {
+    /// Cria (ou desliga) a prévia de GPU conforme a configuração.
+    fn religar_previa(&mut self) {
+        self.visor_gpu = None;
+        self.previa = None;
+        if self.config.usa_gpu()
+            && let Some(rs) = &self.render_state
+        {
+            self.previa = previa_gpu::PreviaGpu::nova(rs, &self.sessao, self.config.bytes_cache_quadros());
+        }
+        self.visor_chave = None;
+    }
+
+    /// Pastas do cache que não podem sair ao limpar (motions do projeto ainda não salvo).
+    fn cache_em_uso(&self) -> Vec<std::path::PathBuf> {
+        let mut v = Vec::new();
+        if self.caminho.is_none() {
+            v.push(self.pasta_de_motions_novos());
+            v.push(self.config.pasta_cache().join("exemplo"));
+        }
+        v
+    }
+
+    fn abrir_configuracoes(&mut self) {
+        let editando = self.config.clone();
+        let tamanho_cache = configuracoes::tamanho_pasta(&editando.pasta_cache());
+        self.janela_config = Some(JanelaConfig { editando, tamanho_cache, mensagem: None });
+    }
+
+    fn janela_configuracoes(&mut self, ctx: &egui::Context) {
+        let Some(mut j) = self.janela_config.take() else { return };
+        let mut fechar = false;
+        let mut salvar = false;
+        let quadro = egui::Frame::new().fill(SUPERFICIE).stroke(Stroke::new(1.0, BORDA)).corner_radius(14).inner_margin(egui::Margin::same(22));
+        egui::Modal::new(egui::Id::new("configuracoes")).frame(quadro).backdrop_color(Color32::from_black_alpha(170)).show(ctx, |ui| {
+            ui.set_width(560.0);
+            rotulo(ui, "CONFIGURAÇÕES");
+            ui.add_space(14.0);
+
+            // pasta de cache
+            rotulo(ui, "PASTA DE CACHE");
+            ui.add_space(4.0);
+            ui.label(egui::RichText::new("Prévias renderizadas, motions de projetos ainda não salvos e arquivos de trabalho. Num SSD com espaço o play fica mais rápido.").small().color(TEXTO_FRACO));
+            ui.add_space(6.0);
+            let pasta = j.editando.pasta_cache();
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(cortar(&pasta.to_string_lossy(), 62)).font(tema::mono(11.5)).color(TEXTO)).on_hover_text(pasta.to_string_lossy());
+                if j.editando.pasta_cache.is_none() {
+                    ui.label(egui::RichText::new("(padrão)").small().color(ROTULO));
+                }
+            });
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if ui.button("Escolher pasta…").clicked()
+                    && let Some(p) = rfd::FileDialog::new().set_title("Pasta de cache do OZ Vídeo").set_directory(&pasta).pick_folder()
+                {
+                    match configuracoes::pasta_gravavel(&p) {
+                        Ok(()) => {
+                            j.tamanho_cache = configuracoes::tamanho_pasta(&p);
+                            j.editando.pasta_cache = Some(p);
+                            j.mensagem = None;
+                        }
+                        Err(e) => j.mensagem = Some((e, true)),
+                    }
+                }
+                if j.editando.pasta_cache.is_some() && ui.button("Voltar ao padrão").clicked() {
+                    j.editando.pasta_cache = None;
+                    j.tamanho_cache = configuracoes::tamanho_pasta(&configuracoes::pasta_cache_padrao());
+                }
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new(format!("Ocupando {}", configuracoes::texto_tamanho(j.tamanho_cache))).small().color(TEXTO_FRACO));
+                if j.tamanho_cache > 0 && ui.small_button("Limpar").on_hover_text("Apaga prévias e arquivos de trabalho (o projeto aberto não é afetado)").clicked() {
+                    let liberado = configuracoes::limpar_cache(&pasta, &self.cache_em_uso());
+                    j.tamanho_cache = configuracoes::tamanho_pasta(&pasta);
+                    j.mensagem = Some((format!("{} liberados.", configuracoes::texto_tamanho(liberado)), false));
+                }
+            });
+            ui.add_space(18.0);
+
+            // memória
+            rotulo(ui, "MEMÓRIA RAM");
+            ui.add_space(4.0);
+            let total = configuracoes::ram_total_mb();
+            let max = configuracoes::ram_max_mb();
+            ui.label(egui::RichText::new("Quanto o app guarda de quadros prontos. Mais memória = play e arraste do cursor mais fluidos em projetos longos.").small().color(TEXTO_FRACO));
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let mut gb = j.editando.ram_mb as f32 / 1024.0;
+                ui.spacing_mut().slider_width = 300.0;
+                // trilho e preenchimento visíveis no tema escuro
+                let v = ui.visuals_mut();
+                v.slider_trailing_fill = true;
+                v.selection.bg_fill = DESTAQUE;
+                v.widgets.inactive.bg_fill = BORDA_FORTE;
+                // o raio de pílula do tema empurra o preenchimento para além da bolinha
+                v.widgets.inactive.corner_radius = egui::CornerRadius::same(3);
+                v.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXTO);
+                v.widgets.hovered.bg_fill = TEXTO;
+                v.widgets.active.bg_fill = TEXTO;
+                let r = ui.add(egui::Slider::new(&mut gb, configuracoes::RAM_MIN_MB as f32 / 1024.0..=max as f32 / 1024.0).step_by(0.25).custom_formatter(|v, _| format!("{v:.2} GB").replace('.', ",")).custom_parser(|t| t.replace(',', ".").trim_end_matches("GB").trim().parse().ok()));
+                if r.changed() {
+                    j.editando.ram_mb = configuracoes::limitar_ram((gb * 1024.0).round() as u32);
+                }
+                if j.editando.ram_mb != configuracoes::RAM_PADRAO_MB && ui.small_button("Padrão").clicked() {
+                    j.editando.ram_mb = configuracoes::RAM_PADRAO_MB;
+                }
+            });
+            if let Some(t) = total {
+                ui.label(egui::RichText::new(format!("Este computador tem {}. O máximo é metade, para o Windows e os vídeos abertos não ficarem sem memória.", configuracoes::texto_tamanho((t as u64) << 20))).small().color(ROTULO));
+            }
+            ui.add_space(18.0);
+
+            // GPU ou CPU
+            rotulo(ui, "RENDERIZAÇÃO");
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                for r in configuracoes::Render::TODOS {
+                    if aba(ui, r.nome(), j.editando.render == r).clicked() {
+                        j.editando.render = r;
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            let explica = match j.editando.render {
+                configuracoes::Render::Gpu => "Prévia, decodificação e exportação pela placa de vídeo. Se a placa der erro, o app volta sozinho para o processador.",
+                configuracoes::Render::Cpu => "Tudo pelo processador: mais lento, mas evita problemas de driver da placa de vídeo.",
+            };
+            ui.label(egui::RichText::new(explica).small().color(TEXTO_FRACO));
+            if self.render_state.is_none() && j.editando.usa_gpu() {
+                ui.label(egui::RichText::new("Nenhuma placa de vídeo compatível encontrada: a prévia continua no processador.").small().color(ROTULO));
+            }
+
+            if let Some((m, erro)) = &j.mensagem {
+                ui.add_space(12.0);
+                ui.label(egui::RichText::new(m).small().color(if *erro { Color32::from_rgb(0xF2, 0x6D, 0x6D) } else { TEXTO_FRACO }));
+            }
+            ui.add_space(20.0);
+            ui.horizontal(|ui| {
+                let mudou = j.editando != self.config;
+                if ui.add_enabled(mudou, egui::Button::new(egui::RichText::new("Salvar configurações").color(FUNDO)).fill(DESTAQUE)).clicked() {
+                    salvar = true;
+                }
+                if ui.button(if mudou { "Cancelar" } else { "Fechar" }).clicked() {
+                    fechar = true;
+                }
+            });
+        });
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            fechar = true;
+        }
+        if salvar {
+            self.aplicar_configuracoes(j.editando.clone());
+            fechar = true;
+        }
+        if !fechar {
+            self.janela_config = Some(j);
+        }
+    }
+
+    fn aplicar_configuracoes(&mut self, nova: configuracoes::Configuracoes) {
+        let antiga = std::mem::replace(&mut self.config, nova);
+        if let Err(e) = self.config.salvar() {
+            self.aviso = Some(format!("Não consegui salvar as configurações: {e}"));
+        }
+        aplicar_config_na_sessao(&mut self.sessao, &self.config);
+        if antiga.render != self.config.render {
+            self.religar_previa();
+        } else if let Some(p) = &mut self.previa {
+            p.mudar_orcamento(self.config.bytes_cache_quadros());
+        }
     }
 }

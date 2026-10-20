@@ -13,9 +13,6 @@ use filmcraft_project::ItemId;
 use filmcraft_time::Tick;
 use filmcraft_ui_egui::frames::{FrameKey, FrameServer, Target};
 
-/// Cache de quadros prontos (o mesmo do FilmCraft): no Studio a fluidez vem antes da leveza.
-const CACHE_QUADROS: usize = 768 << 20;
-
 pub struct PreviaGpu {
     rs: RenderState,
     compositor: filmcraft_gpu::GpuCompositor,
@@ -25,11 +22,13 @@ pub struct PreviaGpu {
     quebrada: Arc<AtomicBool>,
     max_textura: u32,
     pub quadros: Arc<FrameServer>,
+    /// Memória do cache de quadros prontos (escolhida em Configurações).
+    orcamento: usize,
 }
 
 impl PreviaGpu {
     /// `None` quando não há placa de vídeo utilizável (o visor usa o processador).
-    pub fn nova(rs: &RenderState, s: &Session) -> Option<Self> {
+    pub fn nova(rs: &RenderState, s: &Session, orcamento: usize) -> Option<Self> {
         let quebrada = Arc::new(AtomicBool::new(false));
         let flag = quebrada.clone();
         rs.device.on_uncaptured_error(Arc::new(move |e: eframe::wgpu::Error| {
@@ -48,13 +47,14 @@ impl PreviaGpu {
             tamanho: (0, 0),
             quebrada,
             max_textura: rs.device.limits().max_texture_dimension_2d,
-            quadros: Self::servidor(s),
+            quadros: Self::servidor(s, orcamento),
+            orcamento,
         })
     }
 
-    fn servidor(s: &Session) -> Arc<FrameServer> {
+    fn servidor(s: &Session, orcamento: usize) -> Arc<FrameServer> {
         let f = FrameServer::new(s.media.clone(), s.services.clone(), s.previews.clone(), FrameServer::default_workers());
-        f.set_cache_budget(CACHE_QUADROS);
+        f.set_cache_budget(orcamento);
         Arc::new(f)
     }
 
@@ -65,10 +65,16 @@ impl PreviaGpu {
             self.quadros.stop_prefetch();
             self.quadros.retain_queue(|_| false);
             self.quadros.set_cache_budget(0);
-            self.quadros = Self::servidor(s);
+            self.quadros = Self::servidor(s, self.orcamento);
             self.ultima = None;
         }
         self.quadros.set_context(ctx);
+    }
+
+    /// Muda a memória do cache de quadros (vale na hora).
+    pub fn mudar_orcamento(&mut self, bytes: usize) {
+        self.orcamento = bytes;
+        self.quadros.set_cache_budget(bytes);
     }
 
     /// Número do quadro que está na tela agora.

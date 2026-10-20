@@ -4,6 +4,7 @@
 mod alcas;
 mod analise;
 mod app;
+mod configuracoes;
 mod edicao;
 mod exportar;
 mod formatos;

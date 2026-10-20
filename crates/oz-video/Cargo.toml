@@ -34,6 +34,8 @@ egui = { workspace = true }
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
 serde_json = { workspace = true }
 rfd = "0.17"
+# memória total do computador (limite da memória em Configurações)
+windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] }
 # som no play (o mesmo do FilmCraft)
 cpal = "0.16"
 
