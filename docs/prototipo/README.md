@@ -11,9 +11,8 @@ O protótipo que o dono fez com o Claude antes do código. É a referência visu
 
 ## Situação (21/10)
 
-Feito: topo (projeto no centro, Analisar/Exportar), Camadas · Mídia · Presets (olho, pastas), presets de legenda 2×2, todas as ferramentas (Seleção, Seleção direta, Texto, Forma, Caneta, Navalha, Recorte, Mão), visor (área segura, zoom, prévia, quadro anterior/próximo, QUADRO n/total no motion), propriedades em caixas com Nível rápido / Nível motion, timeline (Ímã, Zoom, trilhas nomeadas, legenda em pílulas, música verde que abaixa na fala), motion (elementos com ícone, entradas prontas incl. Revelar e Glitch, curva de suavização, sub-linhas por propriedade, régua em quadros, "USADO N× · ATUALIZA JUNTO"), formatos (principal/editando, Fora do quadro, avisos em cartões), roda de ferramentas (tela 3).
+Feito: topo (projeto no centro, Analisar/Exportar), Camadas · Mídia · Presets (olho, pastas), presets de legenda 2×2, todas as ferramentas (Seleção, Seleção direta, Texto, Forma, Caneta, Navalha, Recorte, Mão), visor (área segura, zoom, prévia, quadro anterior/próximo, QUADRO n/total no motion), propriedades em caixas com Nível rápido / Nível motion, timeline (Ímã, Zoom, trilhas nomeadas, legenda em pílulas, música verde que abaixa na fala), motion (elementos com ícone, entradas prontas incl. Revelar e Glitch, curva de suavização, sub-linhas por propriedade, régua em quadros, "USADO N× · ATUALIZA JUNTO"), formatos (principal/editando, Fora do quadro, avisos em cartões), roda de ferramentas (tela 3), Nível rápido com ANIMAÇÃO (Escala/Opacidade/Posição Y com os keyframes; clique leva o cursor).
 
 Falta:
-- Nível rápido com os **mini-keyframes da animação** (Escala/Opacidade/Posição Y em linhas).
 - Formatos: **ajuste só num formato** ("Reposicionar só no 9:16", "Quebrar linha só no 9:16") e a **prévia do resultado** ao lado.
 

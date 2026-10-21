@@ -242,7 +242,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido"));
         let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
@@ -463,6 +463,14 @@ impl OzVideo {
             let no_cursor = app.trilhas.iter().find(|t| t.sigla == "V1").and_then(|t| t.clipes.iter().find(|c| c.inicio <= app.cursor && app.cursor < c.fim)).map(|c| c.id);
             if let Some(id) = no_cursor {
                 app.selecionar(id);
+            }
+        }
+        // `--nivel-rapido`: o primeiro motion escolhido, com o cursor logo depois da entrada
+        if args.iter().any(|a| a == "--nivel-rapido") {
+            let primeiro = app.trilhas.iter().flat_map(|t| &t.clipes).find(|c| c.tipo == Tipo::Motion).map(|c| (c.id, c.inicio));
+            if let Some((id, inicio)) = primeiro {
+                app.selecionar(id);
+                app.cursor = Tick(inicio.0 + regua::tick(0.3).0);
             }
         }
         if args.iter().any(|a| a == "--novo-texto") {
@@ -6422,7 +6430,9 @@ impl OzVideo {
             mudou_sombra |= s1;
         });
         ui.add_space(12.0);
-        rotulo(ui, "ANIMAÇÃO · ENTRADA");
+        self.mini_keyframes(ui, c, i);
+        ui.add_space(10.0);
+        rotulo(ui, "ENTRADA PRONTA");
         ui.add_space(6.0);
         let mut entrada = None;
         ui.horizontal_wrapped(|ui| {
@@ -7427,6 +7437,74 @@ impl OzVideo {
             self.editar_motion(true, move |p, c, _| oz_ponte::formas::adicionar_desenho(p, c, &pts, fechado).is_some());
             self.camada_sel = Some(0);
             self.ferramenta = Ferramenta::Selecao;
+        }
+    }
+}
+
+impl OzVideo {
+    /// ANIMAÇÃO do Nível rápido (como no protótipo): Escala, Opacidade e Posição Y com o valor no
+    /// cursor e os keyframes numa trilha pequena. Clicar num keyframe leva o cursor até ele.
+    fn mini_keyframes(&mut self, ui: &mut Ui, c: &Clipe, i: usize) {
+        use oz_ponte::propriedades::{self as pr, Prop, Valor};
+        let Some(m) = &self.motion_rapido else { return };
+        let mapa = oz_ponte::timeline_motion::MapaTempo { inicio_clipe: c.inicio, corte_inicio: c.corte_inicio, duracao: Tick(c.fim.0 - c.inicio.0) };
+        let t = Tick(self.cursor.0.clamp(c.inicio.0, (c.fim.0 - 1).max(c.inicio.0)));
+        let linhas: Vec<(&str, String, Vec<Tick>)> = [(Prop::Escala, "Escala"), (Prop::Opacidade, "Opacidade"), (Prop::Posicao, "Posição Y")]
+            .into_iter()
+            .map(|(prop, nome)| {
+                let valor = match pr::ler(&m.projeto, m.comp, i, prop, &mapa, t).map(|e| e.valor) {
+                    Some(Valor::Um(v)) => format!("{v:.0}%"),
+                    Some(Valor::XY(_, y)) => format!("{y:.0}"),
+                    None => "—".into(),
+                };
+                (nome, valor, pr::keys(&m.projeto, m.comp, i, prop, &mapa))
+            })
+            .collect();
+        // o trecho mostrado: do começo do clipe ao último keyframe (o clipe inteiro sem keyframes)
+        let (de, ate) = match linhas.iter().flat_map(|l| l.2.iter().copied()).max() {
+            Some(b) if b > c.inicio => (c.inicio, b),
+            _ => (c.inicio, c.fim),
+        };
+        let quadro = |x: Tick| (regua::seg(Tick(x.0 - c.inicio.0)) * self.fps).round() as i64;
+        ui.horizontal(|ui| {
+            rotulo(ui, "ANIMAÇÃO");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                rotulo(ui, &format!("{}–{}f", quadro(de), quadro(ate)));
+            });
+        });
+        ui.add_space(4.0);
+        let span = (ate.0 - de.0).max(1) as f32;
+        let mut ir: Option<Tick> = None;
+        for (nome, valor, ks) in &linhas {
+            let (linha, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
+            let p = ui.painter_at(linha);
+            p.text(linha.left_center(), Align2::LEFT_CENTER, *nome, egui::FontId::proportional(12.5), TEXTO);
+            p.text(linha.left_center() + vec2(78.0, 0.0), Align2::LEFT_CENTER, valor, tema::mono(11.0), TEXTO_FRACO);
+            let pista = Rect::from_min_max(Pos2::new(linha.left() + 128.0, linha.top() + 3.0), Pos2::new(linha.right() - 6.0, linha.bottom() - 3.0));
+            p.rect_filled(pista, 4.0, SUPERFICIE_2);
+            let interno = pista.shrink2(vec2(8.0, 0.0));
+            let x_de = |k: Tick| interno.left() + interno.width() * ((k.0 - de.0) as f32 / span).clamp(0.0, 1.0);
+            p.line_segment([Pos2::new(interno.left(), pista.center().y), Pos2::new(interno.right(), pista.center().y)], Stroke::new(1.0, Color32::from_white_alpha(18)));
+            if self.cursor >= de && self.cursor <= ate {
+                let x = x_de(self.cursor);
+                p.line_segment([Pos2::new(x, pista.top() + 2.0), Pos2::new(x, pista.bottom() - 2.0)], Stroke::new(1.0, TEXTO_FRACO));
+            }
+            for (n, k) in ks.iter().enumerate() {
+                let centro = Pos2::new(x_de(*k), pista.center().y);
+                let r = ui.interact(Rect::from_center_size(centro, vec2(14.0, 18.0)), ui.id().with(("mini-key", *nome, n)), Sense::click());
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Keyframe {nome} {}", n + 1)));
+                losango(&p, centro, if r.hovered() || *k == self.cursor { DESTAQUE } else { TEXTO });
+                if r.on_hover_text(format!("Quadro {} · clique para ir até ele", quadro(*k))).clicked() {
+                    ir = Some(*k);
+                }
+            }
+            if ks.is_empty() {
+                p.text(interno.center(), Align2::CENTER_CENTER, "sem animação", egui::FontId::proportional(10.5), ROTULO);
+            }
+        }
+        if let Some(k) = ir {
+            self.parar_play();
+            self.cursor = Tick(k.0.clamp(0, self.duracao.0));
         }
     }
 }

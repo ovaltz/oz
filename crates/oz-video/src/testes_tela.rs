@@ -888,13 +888,41 @@ fn nivel_rapido_muda_o_motion_sem_abrir_e_ctrl_z_volta() {
         l.props.prop("transform/scale").unwrap().value_at(l.layer_time(l.in_point))
     };
     let antes = escala_no_comeco();
-    h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Escala").next().expect("entrada no nível rápido").click();
+    h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Escala").next().expect("entrada no nível rápido").scroll_to_me();
+    h.run_steps(3);
+    h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Escala").next().unwrap().click();
     h.run_steps(3);
     assert_eq!(escala_no_comeco(), effectcraft_keyframe::Value::Vec3([0.0, 0.0, 100.0]), "gravou no arquivo sem abrir o motion");
     assert!(h.state().motion.is_none());
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run_steps(3);
     assert_eq!(escala_no_comeco(), antes, "Ctrl+Z volta o arquivo");
+}
+
+#[test]
+fn nivel_rapido_mostra_os_keyframes_e_leva_o_cursor_ate_eles() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    h.key_press(Key::T);
+    h.run_steps(4);
+    let clip = h.state().motion.as_ref().unwrap().clip;
+    h.state_mut().fechar_motion();
+    h.state_mut().selecionar(clip);
+    h.run_steps(3);
+    let _ = h.get_by_label("ANIMAÇÃO");
+    h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Escala").next().expect("entrada no nível rápido").scroll_to_me();
+    h.run_steps(3);
+    h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Escala").next().unwrap().click();
+    h.run_steps(3);
+    let c = h.state().clipe(clip).unwrap().clone();
+    let m = h.state().motion_rapido.as_ref().expect("nível rápido leu o motion");
+    let mapa = oz_ponte::timeline_motion::MapaTempo { inicio_clipe: c.inicio, corte_inicio: c.corte_inicio, duracao: Tick(c.fim.0 - c.inicio.0) };
+    let ks = oz_ponte::propriedades::keys(&m.projeto, m.comp, m.texto.unwrap(), oz_ponte::propriedades::Prop::Escala, &mapa);
+    assert!(ks.len() >= 2, "a entrada anima a escala: {ks:?}");
+    h.get_by_label(&format!("Keyframe Escala {}", ks.len())).click();
+    h.run_steps(2);
+    assert_eq!(h.state().cursor, *ks.last().unwrap(), "o clique leva o cursor ao keyframe");
+    assert!(h.state().motion.is_none(), "sem abrir o motion");
 }
 
 #[test]
