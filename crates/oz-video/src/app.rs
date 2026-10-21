@@ -133,6 +133,8 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Arraste de uma borda do recorte: (lado 0..4, recorte no começo, primeiro passo feito).
+    arraste_recorte: Option<(usize, [f64; 4], bool)>,
     /// Clipes escolhidos a mais (Shift + clique, ou o grupo do clipe clicado).
     selecao: Vec<ClipId>,
     /// Contexto do egui do último quadro (para ler Shift no clique da timeline).
@@ -234,7 +236,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo"));
         let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
@@ -282,6 +284,7 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            arraste_recorte: None,
             selecao: Vec::new(),
             ctx_ultimo: cc.egui_ctx.clone(),
             shift_no_clique: false,
@@ -385,6 +388,16 @@ impl OzVideo {
             if let Some((id, meio)) = pip {
                 app.cursor = meio;
                 app.selecionar(id);
+            }
+        }
+        // `--recorte-demo`: o vídeo do canto recortado, com a ferramenta Recorte
+        if args.iter().any(|a| a == "--recorte-demo") {
+            let pip = app.trilhas.iter().find(|t| t.sigla == "V2").and_then(|t| t.clipes.first()).map(|c| (c.id, Tick((c.inicio.0 + c.fim.0) / 2)));
+            if let Some((id, meio)) = pip {
+                app.cursor = meio;
+                app.selecionar(id);
+                let _ = propriedades_clipe::escrever_recorte(&mut app.sessao, id, [18.0, 0.0, 18.0, 10.0], true);
+                app.ferramenta = Ferramenta::Recorte;
             }
         }
         if args.iter().any(|a| a == "--formato-9-16") {
@@ -1079,6 +1092,10 @@ impl OzVideo {
             ui.add_space(14.0);
             self.painel_transformacao_clipe(ui, &c);
         }
+        if c.tipo == Tipo::Video {
+            ui.add_space(10.0);
+            self.painel_recorte(ui, &c);
+        }
         if self.cor_do_clipe(&c) == COR_MUSICA {
             ui.add_space(14.0);
             self.painel_musica(ui, &c);
@@ -1169,7 +1186,10 @@ impl OzVideo {
             }
             imagem = Some(r);
         }
-        if let Some(r) = imagem.filter(|_| self.ferramenta != Ferramenta::Mao) {
+        if let Some(r) = imagem.filter(|_| self.ferramenta == Ferramenta::Recorte && self.motion.is_none()) {
+            self.visor_tela = Some(r);
+            self.recorte_no_visor(ui, r);
+        } else if let Some(r) = imagem.filter(|_| self.ferramenta != Ferramenta::Mao) {
             if self.motion.is_none() {
                 self.visor_tela = Some(r);
                 if !self.janela_de_formato_no_visor(ui, r) {
@@ -1723,6 +1743,8 @@ pub enum Ferramenta {
     Navalha,
     /// Arrasta a imagem do visor (H).
     Mao,
+    /// Recorta as bordas do clipe no visor.
+    Recorte,
 }
 
 /// O que está sendo arrastado agora. O comando só vai para o FilmCraft quando o mouse solta;
@@ -1923,7 +1945,7 @@ impl OzVideo {
             return;
         }
         match self.ferramenta {
-            Ferramenta::Selecao | Ferramenta::Mao => {
+            Ferramenta::Selecao | Ferramenta::Mao | Ferramenta::Recorte => {
                 if self.shift_no_clique {
                     // Shift + clique soma (ou tira) da seleção
                     let grupo = edicao::membros_do_grupo(&self.sessao, c.id);
@@ -5520,7 +5542,9 @@ impl OzVideo {
         if botao_ferramenta(ui, Icone::Navalha, self.ferramenta == Ferramenta::Navalha, timeline, "Navalha (C): clique no clipe para cortar") {
             self.ferramenta = Ferramenta::Navalha;
         }
-        botao_ferramenta(ui, Icone::Recorte, false, false, &format!("Recorte · {em_breve}"));
+        if botao_ferramenta(ui, Icone::Recorte, self.ferramenta == Ferramenta::Recorte, timeline, "Recorte: arraste as bordas do clipe escolhido no visor") {
+            self.ferramenta = Ferramenta::Recorte;
+        }
         if botao_ferramenta(ui, Icone::Mao, self.ferramenta == Ferramenta::Mao, true, "Mão (H): arrasta a imagem do visor") {
             self.ferramenta = Ferramenta::Mao;
         }
@@ -6951,4 +6975,122 @@ fn linha_pasta(ui: &mut Ui, nivel: usize, nome: &str, n: usize, aberta: bool) ->
     p.text(r.right_center() - vec2(10.0, 0.0), Align2::RIGHT_CENTER, format!("{n}"), tema::mono(10.0), ROTULO);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, nome));
     resp
+}
+
+impl OzVideo {
+    /// RECORTE: esquerda, topo, direita e base (em %); a ferramenta Recorte faz o mesmo no visor.
+    fn painel_recorte(&mut self, ui: &mut Ui, c: &Clipe) {
+        let atual = propriedades_clipe::ler_recorte(&self.sessao, c.id).unwrap_or([0.0; 4]);
+        rotulo(ui, "RECORTE");
+        ui.add_space(6.0);
+        let mut v = atual;
+        let mut comeco = false;
+        let mut mudou = false;
+        let meia = (ui.available_width() - 10.0) / 2.0;
+        for linha in [[(0, "Esquerda"), (2, "Direita")], [(1, "Topo"), (3, "Base")]] {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                for (k, nome) in linha {
+                    campo_caixa(ui, nome, meia, |ui| {
+                        let r = ui.add(egui::DragValue::new(&mut v[k]).speed(0.2).range(0.0..=100.0).fixed_decimals(1).suffix(" %"));
+                        if r.changed() {
+                            mudou = true;
+                            comeco |= comeco_de_gesto(&r);
+                        }
+                    });
+                }
+            });
+        }
+        ui.horizontal(|ui| {
+            if ui.small_button("Recortar no visor").on_hover_text("Ferramenta Recorte: arraste as bordas do clipe").clicked() {
+                self.ferramenta = Ferramenta::Recorte;
+            }
+            if atual != [0.0; 4] && ui.small_button("Tirar recorte").clicked() {
+                v = [0.0; 4];
+                mudou = true;
+                comeco = true;
+            }
+        });
+        if mudou && v != atual {
+            if let Err(e) = propriedades_clipe::escrever_recorte(&mut self.sessao, c.id, v, comeco) {
+                self.aviso = Some(e);
+            }
+            self.visor_chave = None;
+        }
+    }
+
+    /// Ferramenta Recorte no visor: alças no meio de cada borda do clipe escolhido.
+    fn recorte_no_visor(&mut self, ui: &mut Ui, r: Rect) {
+        let Some(seq) = self.sessao.active_sequence() else { return };
+        let (sw, sh) = (f64::from(seq.settings.width), f64::from(seq.settings.height));
+        let para_tela = |p: [f64; 2]| Pos2::new(r.left() + (p[0] / sw) as f32 * r.width(), r.top() + (p[1] / sh) as f32 * r.height());
+        let da_tela = |p: Pos2| [f64::from((p.x - r.left()) / r.width()) * sw, f64::from((p.y - r.top()) / r.height()) * sh];
+        let caixas = alcas::caixas(&self.sessao, &self.trilhas, self.cursor);
+        let resp = ui.interact(r.expand(PEGA_ALCA), ui.id().with("visor-recorte"), Sense::click_and_drag());
+        let escolhida = self.selecionado.and_then(|id| caixas.iter().find(|c| c.clip == id)).cloned();
+        if resp.clicked()
+            && let Some(p) = resp.interact_pointer_pos()
+            && let Some(id) = alcas::clipe_em(&caixas, da_tela(p))
+        {
+            self.selecionar(id);
+        }
+        let Some(caixa) = escolhida.filter(|c| self.clipe(c.clip).is_some_and(|x| x.tipo == Tipo::Video)) else {
+            ui.painter().text(r.center_top() + vec2(0.0, 14.0), Align2::CENTER_TOP, "Clique num vídeo para recortar", egui::FontId::proportional(12.5), TEXTO);
+            return;
+        };
+        // a caixa na tela (sem rotação: os cantos opostos)
+        let pts: Vec<Pos2> = caixa.cantos.iter().map(|k| para_tela(*k)).collect();
+        let bx = Rect::from_points(&pts);
+        let lados = propriedades_clipe::ler_recorte(&self.sessao, caixa.clip).unwrap_or([0.0; 4]);
+        let cortado = Rect::from_min_max(
+            Pos2::new(bx.left() + bx.width() * (lados[0] / 100.0) as f32, bx.top() + bx.height() * (lados[1] / 100.0) as f32),
+            Pos2::new(bx.right() - bx.width() * (lados[2] / 100.0) as f32, bx.bottom() - bx.height() * (lados[3] / 100.0) as f32),
+        );
+        let p = ui.painter_at(r.expand(8.0));
+        p.rect_stroke(bx, 0.0, Stroke::new(1.0, Color32::from_white_alpha(60)), StrokeKind::Middle);
+        p.rect_stroke(cortado, 0.0, Stroke::new(1.5, DESTAQUE), StrokeKind::Middle);
+        let alcas = [
+            Rect::from_center_size(cortado.left_center(), vec2(6.0, 26.0)),
+            Rect::from_center_size(cortado.center_top(), vec2(26.0, 6.0)),
+            Rect::from_center_size(cortado.right_center(), vec2(6.0, 26.0)),
+            Rect::from_center_size(cortado.center_bottom(), vec2(26.0, 6.0)),
+        ];
+        for a in &alcas {
+            p.rect(*a, 2.0, DESTAQUE, Stroke::new(1.0, FUNDO), StrokeKind::Outside);
+        }
+        let perto = |pt: Pos2| alcas.iter().position(|a| a.expand(8.0).contains(pt));
+        if let Some(pt) = resp.hover_pos()
+            && let Some(k) = perto(pt).or(self.arraste_recorte.map(|a| a.0))
+        {
+            ui.ctx().set_cursor_icon(if k % 2 == 0 { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical });
+        }
+        if resp.drag_started()
+            && let Some(o) = ui.input(|i| i.pointer.press_origin())
+            && let Some(k) = perto(o)
+        {
+            soltar_foco(ui.ctx());
+            self.arraste_recorte = Some((k, lados, false));
+        }
+        if let (Some((k, inicio, feito)), Some(o), Some(agora)) = (self.arraste_recorte, ui.input(|i| i.pointer.press_origin()), resp.interact_pointer_pos())
+            && resp.dragged()
+        {
+            let d = agora - o;
+            let mut v = inicio;
+            v[k] = match k {
+                0 => inicio[0] + f64::from(d.x / bx.width()) * 100.0,
+                1 => inicio[1] + f64::from(d.y / bx.height()) * 100.0,
+                2 => inicio[2] - f64::from(d.x / bx.width()) * 100.0,
+                _ => inicio[3] - f64::from(d.y / bx.height()) * 100.0,
+            }
+            .clamp(0.0, 95.0);
+            if let Err(e) = propriedades_clipe::escrever_recorte(&mut self.sessao, caixa.clip, v, !feito) {
+                self.aviso = Some(e);
+            }
+            self.arraste_recorte = Some((k, inicio, true));
+            self.visor_chave = None;
+        }
+        if resp.drag_stopped() {
+            self.arraste_recorte = None;
+        }
+    }
 }

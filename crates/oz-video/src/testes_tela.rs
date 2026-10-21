@@ -1038,3 +1038,22 @@ fn shift_clique_e_ctrl_g_agrupam_e_o_grupo_e_escolhido_junto() {
     clicar(&mut h, pa);
     assert!(h.state().esta_selecionado(b), "o grupo é escolhido junto");
 }
+
+#[test]
+fn ferramenta_recorte_arrasta_a_borda_esquerda() {
+    let mut h = abrir();
+    let (id, cantos, _) = pip_no_visor(&mut h);
+    h.state_mut().selecionar(id);
+    h.state_mut().ferramenta = Ferramenta::Recorte;
+    h.run_steps(3);
+    let bx = Rect::from_points(&cantos);
+    let borda = bx.left_center();
+    arrastar(&mut h, borda, borda + egui::vec2(bx.width() * 0.25, 0.0));
+    let r = propriedades_clipe::ler_recorte(&h.state().sessao, id).expect("recorte aplicado");
+    assert!((r[0] - 25.0).abs() < 3.0, "esquerda ~25%: {r:?}");
+    assert_eq!((r[1], r[2], r[3]), (0.0, 0.0, 0.0));
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    let depois = propriedades_clipe::ler_recorte(&h.state().sessao, id).unwrap_or([0.0; 4]);
+    assert!(depois[0] < 1.0, "Ctrl+Z volta o arraste inteiro: {depois:?}");
+}

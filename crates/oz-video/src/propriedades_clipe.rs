@@ -79,6 +79,40 @@ pub fn alternar_key(s: &mut Session, clip: ClipId, prop: Prop, t: Tick) -> Resul
     s.execute("effects.addKeyframe", json!({"clip": clip.0, "effect": ef, "param": pa, "time": t.0, "mask": null})).map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Recorte do clipe (efeito Crop do FilmCraft): esquerda, topo, direita e base, em %.
+pub fn ler_recorte(s: &Session, clip: ClipId) -> Option<[f64; 4]> {
+    let c = achar(s, clip)?;
+    let e = c.effects.iter().find(|e| e.effect == "crop")?;
+    let v = |p: &str| e.param(p).and_then(|x| x.value.as_f64()).unwrap_or(0.0);
+    Some([v("left"), v("top"), v("right"), v("bottom")])
+}
+
+/// Muda o recorte (põe o efeito Crop na primeira vez). `comeco` = primeiro passo de um gesto.
+pub fn escrever_recorte(s: &mut Session, clip: ClipId, lados: [f64; 4], comeco: bool) -> Result<(), String> {
+    let antes = match ler_recorte(s, clip) {
+        Some(v) => v,
+        None => {
+            s.execute("effects.apply", json!({"clips": [clip.0], "effect": "crop"})).map_err(|e| e.to_string())?;
+            [0.0; 4]
+        }
+    };
+    let inicio = achar(s, clip).map(|c| c.start).unwrap_or_default();
+    // só os lados que mudaram: o FilmCraft junta no desfazer os passos seguidos do mesmo
+    // parâmetro (um arraste de borda vira um passo só); vários lados de uma vez, num grupo
+    let mudados: Vec<(&str, f64)> = ["left", "top", "right", "bottom"].into_iter().zip(lados).zip(antes).filter(|((_, v), a)| (v - a).abs() > 1e-9).map(|((n, v), _)| (n, v)).collect();
+    let escrever = |s: &mut Session| -> filmcraft_engine::Result<()> {
+        for (nome, v) in &mudados {
+            s.execute("effects.setParam", json!({"clip": clip.0, "effect": "crop", "param": nome, "value": v.clamp(0.0, 100.0), "time": inicio.0, "begin": comeco, "merge": true, "mask": null}))?;
+        }
+        Ok(())
+    };
+    if mudados.len() > 1 {
+        s.edit_group("Recorte", |s| escrever(s)).map_err(|e| e.to_string())
+    } else {
+        escrever(s).map_err(|e| e.to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests_publicos {
     use super::*;
@@ -146,5 +180,25 @@ mod tests {
         let (mut s, c, t) = demo_com_clipe();
         escrever(&mut s, c, Prop::Posicao, t, Valor::XY(100.0, 200.0), true).unwrap();
         assert_eq!(ler(&s, c, Prop::Posicao, t).unwrap().valor, Valor::XY(100.0, 200.0));
+    }
+}
+
+#[cfg(test)]
+mod tests_recorte {
+    use super::*;
+
+    #[test]
+    fn recorte_vai_e_desfaz_num_passo() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        let clip = s.active_sequence().unwrap().video_tracks[0].items[0].id;
+        let undo0 = s.history.undo.len();
+        escrever_recorte(&mut s, clip, [10.0, 0.0, 0.0, 0.0], true).unwrap();
+        escrever_recorte(&mut s, clip, [20.0, 0.0, 0.0, 0.0], false).unwrap();
+        escrever_recorte(&mut s, clip, [25.0, 0.0, 0.0, 0.0], false).unwrap();
+        assert!(s.history.undo.len() - undo0 <= 2, "o efeito e um passo do arraste");
+        assert_eq!(ler_recorte(&s, clip).unwrap()[0], 25.0);
+        s.execute("edit.undo", json!({})).unwrap();
+        assert!(ler_recorte(&s, clip).is_none_or(|r| r[0] == 0.0));
     }
 }
