@@ -9,16 +9,11 @@ O protótipo que o dono fez com o Claude antes do código. É a referência visu
 | `tela-3.jpg` | Roda de ferramentas: 8 posições fixas, contexto no centro. |
 | `tela-4.jpg` | Formatos: 16:9 principal / 9:16 editando / 1:1 / +; fora do quadro Escurecer/Ocultar/Mostrar; avisos com botão de correção ("Reposicionar só no 9:16", "Quebrar linha só no 9:16"); resultado ao lado. |
 
-## O que o app ainda não tem do protótipo (20/10, noite)
+## Situação (21/10)
 
-Já existe: menu, abas Camadas/Presets, faixa de ferramentas (parte), Vídeo completo/Só motion, zoom do visor, propriedades, timeline com zoom, roda de 8 posições, formatos com aviso.
+Feito: topo (projeto no centro, Analisar/Exportar), Camadas · Mídia · Presets (olho, pastas), presets de legenda 2×2, todas as ferramentas (Seleção, Seleção direta, Texto, Forma, Caneta, Navalha, Recorte, Mão), visor (área segura, zoom, prévia, quadro anterior/próximo, QUADRO n/total no motion), propriedades em caixas com Nível rápido / Nível motion, timeline (Ímã, Zoom, trilhas nomeadas, legenda em pílulas, música verde que abaixa na fala), motion (elementos com ícone, entradas prontas incl. Revelar e Glitch, curva de suavização, sub-linhas por propriedade, régua em quadros, "USADO N× · ATUALIZA JUNTO"), formatos (principal/editando, Fora do quadro, avisos em cartões).
 
 Falta:
-- Aba **Mídia** e olho (mostrar/ocultar) em cada camada.
-- ~~Ferramentas Seleção direta, Forma, Caneta, Recorte e Mão~~ (feito 21/10).
-- Topo: nome do projeto no centro com resolução e FPS; "Analisar" com ícone.
-- Visor: **Área segura**; botões de quadro anterior/próximo e duração total.
-- Propriedades: **Nível rápido / Nível motion** (rápido = fonte, tamanho, cores Texto/Destaque/Contorno/Sombra e a animação de entrada com mini-keyframes).
-- Timeline: **chave do Ímã** no cabeçalho; legenda com **uma pílula por palavra**; música que abaixa sozinha na fala (ducking).
-- Motion: "usado N× · atualiza junto" (o mesmo motion em vários lugares), entradas **Revelar e Glitch**, **editor de curva** da suavização, propriedades como sub-linhas na timeline do motion.
-- Formatos: modo **Fora do quadro** (Escurecer/Ocultar/Mostrar), botões de correção nos avisos e prévia do resultado ao lado.
+- Nível rápido com os **mini-keyframes da animação** (Escala/Opacidade/Posição Y em linhas).
+- Formatos: **ajuste só num formato** ("Reposicionar só no 9:16", "Quebrar linha só no 9:16") e a **prévia do resultado** ao lado.
+- Roda de ferramentas no visual do protótipo (tela 3).
