@@ -14,6 +14,7 @@ mod packs;
 mod projeto;
 mod quadros;
 mod propriedades_clipe;
+mod layout;
 mod modelo;
 mod regua;
 mod roda;

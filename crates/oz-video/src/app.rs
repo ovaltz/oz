@@ -25,6 +25,7 @@ use crate::edicao;
 use crate::exportar;
 use crate::formatos;
 use crate::configuracoes;
+use crate::layout;
 use crate::ondas;
 use crate::packs;
 use crate::previa_gpu;
@@ -138,8 +139,10 @@ pub struct OzVideo {
     pan_visor: egui::Vec2,
     /// F2 ou dois cliques na lista: o nome no painel de propriedades vira caixa de edição.
     renomear_agora: bool,
-    /// Aba do painel da esquerda na timeline.
-    aba_esquerda: AbaEsquerda,
+    /// Painéis em abas (arrastar, juntar, redimensionar) e o último layout gravado.
+    dock: egui_dock::DockState<layout::Painel>,
+    layout_gravado: String,
+    restaurar_layout: bool,
     /// Pasta dos packs e os packs lidos dela.
     raiz_packs: std::path::PathBuf,
     packs: Vec<packs::Pack>,
@@ -251,7 +254,9 @@ impl OzVideo {
             zoom_visor: None,
             pan_visor: egui::Vec2::ZERO,
             renomear_agora: false,
-            aba_esquerda: AbaEsquerda::Camadas,
+            dock: if cfg!(test) { layout::padrao() } else { layout::carregar() },
+            layout_gravado: String::new(),
+            restaurar_layout: false,
             raiz_packs: if cfg!(test) { std::env::temp_dir().join(format!("oz-video-packs-tela-{}", std::process::id())) } else { packs::pasta_packs() },
             packs: Vec::new(),
             miniaturas_presets: HashMap::new(),
@@ -284,7 +289,7 @@ impl OzVideo {
         app.recarregar_packs();
         app.recarregar();
         if args.iter().any(|a| a == "--presets") {
-            app.aba_esquerda = AbaEsquerda::Presets;
+            app.mostrar_painel(layout::Painel::Presets);
         }
         if args.iter().any(|a| a == "--configuracoes") {
             app.abrir_configuracoes();
@@ -741,14 +746,23 @@ impl eframe::App for OzVideo {
 
         let moldura = |cor: Color32| egui::Frame::new().fill(cor).inner_margin(egui::Margin::symmetric(16, 0));
         egui::Panel::top("topo").exact_size(52.0).frame(moldura(FUNDO)).show(ui, |ui| self.topo(ui));
-        egui::Panel::bottom("timeline").exact_size(300.0).resizable(true).frame(egui::Frame::new().fill(FUNDO)).show(ui, |ui| self.timeline(ui));
-        egui::Panel::left("camadas").exact_size(264.0).frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin::same(14))).show(ui, |ui| self.painel_esquerdo(ui));
-        egui::Panel::right("propriedades").exact_size(304.0).frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
-            let r = ui.max_rect().expand(16.0);
-            ui.painter().vline(r.left(), r.y_range(), Stroke::new(1.0, DIVISOR));
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.painel_direito(ui));
+        // painéis em abas: o dock sai do app enquanto desenha (as abas usam o app inteiro)
+        let mut dock = std::mem::replace(&mut self.dock, egui_dock::DockState::new(Vec::new()));
+        egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO)).show(ui, |ui| {
+            let estilo = layout::estilo(ui.style());
+            // o egui_dock soma no raio do tema (pílula = 255) e estoura: raio normal só na área do
+            // dock; cada aba volta ao estilo do tema
+            let tema_app = ui.style().clone();
+            layout::raio_seguro(ui.style_mut());
+            egui_dock::DockArea::new(&mut dock)
+                .style(estilo)
+                .show_close_buttons(false)
+                .show_leaf_collapse_buttons(false)
+                .show_leaf_close_all_buttons(false)
+                .show_inside(ui, &mut Abas { app: self, tema: tema_app });
         });
-        egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO_VISOR)).show(ui, |ui| self.area_visor(ui));
+        self.dock = dock;
+        self.guardar_layout(&ctx);
         self.janela_exportar(&ctx);
         self.janela_legendas(&ctx);
         self.janela_analise(&ctx);
@@ -854,20 +868,6 @@ impl OzVideo {
             ui.label(egui::RichText::new("O tempo da régua é o do vídeo inteiro: o motion começa onde o clipe está.").small().color(TEXTO_FRACO));
             return;
         }
-        ui.horizontal(|ui| {
-            for (a, nome) in [(AbaEsquerda::Camadas, "Camadas"), (AbaEsquerda::Presets, "Presets")] {
-                if aba(ui, nome, self.aba_esquerda == a).clicked() {
-                    self.aba_esquerda = a;
-                }
-            }
-        });
-        ui.add_space(10.0);
-        if self.aba_esquerda == AbaEsquerda::Presets {
-            self.painel_presets(ui);
-            let r = ui.max_rect().expand(14.0);
-            ui.painter().vline(r.right(), r.y_range(), Stroke::new(1.0, DIVISOR));
-            return;
-        }
         rotulo(ui, "CAMADAS NO CURSOR");
         ui.add_space(6.0);
         let no_cursor: Vec<Clipe> = self.trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.inicio <= self.cursor && self.cursor < c.fim).cloned().collect();
@@ -889,12 +889,9 @@ impl OzVideo {
             ui.add_space(8.0);
             ui.label(egui::RichText::new(a).small().color(Color32::from_rgb(0xE5, 0x8A, 0x6A)));
         }
-        let r = ui.max_rect().expand(14.0);
-        ui.painter().vline(r.right(), r.y_range(), Stroke::new(1.0, DIVISOR));
     }
 
     fn painel_direito(&mut self, ui: &mut Ui) {
-        rotulo(ui, "PROPRIEDADES");
         if self.motion.is_some() {
             self.painel_propriedades_motion(ui);
             return;
@@ -955,7 +952,6 @@ impl OzVideo {
                 }
             }
         } else {
-            rotulo(&mut b, "VISOR");
             let principal_aberta = self.sessao.state.active_sequence.is_some_and(|a| formatos::clipe_aninhado(&self.sessao, a).is_none());
             if principal_aberta && let Some(f) = self.formatos_derivados().into_iter().next() {
                 b.add_space(12.0);
@@ -4412,12 +4408,6 @@ type ListaFontes = std::sync::Arc<std::sync::OnceLock<Vec<(String, Vec<String>)>
 // Packs de presets
 // ---------------------------------------------------------------------------------------------
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum AbaEsquerda {
-    Camadas,
-    Presets,
-}
-
 #[derive(Clone)]
 struct JanelaPreset {
     /// O `.ozmotion` que vira preset.
@@ -4543,7 +4533,7 @@ impl OzVideo {
         match packs::importar(&self.raiz_packs, arquivo) {
             Ok(p) => {
                 self.aviso = Some(format!("Pack \"{}\" instalado com {} presets.", p.nome, p.presets.len()));
-                self.aba_esquerda = AbaEsquerda::Presets;
+                self.mostrar_painel(layout::Painel::Presets);
                 self.recarregar_packs();
             }
             Err(e) => self.aviso = Some(e),
@@ -4824,6 +4814,112 @@ impl OzVideo {
             if let Err(e) = self.config.salvar() {
                 self.aviso = Some(format!("Não consegui salvar as configurações: {e}"));
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Painéis em abas
+// ---------------------------------------------------------------------------------------------
+
+struct Abas<'a> {
+    app: &'a mut OzVideo,
+    /// Estilo do tema (o dock desenha com raio reduzido; o conteúdo usa o do tema).
+    tema: std::sync::Arc<egui::Style>,
+}
+
+impl egui_dock::TabViewer for Abas<'_> {
+    type Tab = layout::Painel;
+
+    fn id(&mut self, tab: &mut Self::Tab) -> egui::Id {
+        egui::Id::new(("painel", *tab as u8))
+    }
+
+    fn title(&mut self, tab: &mut Self::Tab) -> egui::WidgetText {
+        let nome = match tab {
+            layout::Painel::Camadas if self.app.motion.is_some() => "Elementos",
+            layout::Painel::Camadas => "Camadas",
+            layout::Painel::Presets => "Presets",
+            layout::Painel::Visor => "Visor",
+            layout::Painel::Propriedades => "Propriedades",
+            layout::Painel::Timeline => "Timeline",
+        };
+        egui::RichText::new(nome).size(12.5).into()
+    }
+
+    fn ui(&mut self, ui: &mut Ui, tab: &mut Self::Tab) {
+        ui.set_style(self.tema.clone());
+        let app = &mut *self.app;
+        match tab {
+            layout::Painel::Camadas => {
+                egui::Frame::new().inner_margin(egui::Margin::same(14)).show(ui, |ui| {
+                    ui.set_min_size(ui.available_size());
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| app.painel_esquerdo(ui));
+                });
+            }
+            layout::Painel::Presets => {
+                egui::Frame::new().inner_margin(egui::Margin::same(14)).show(ui, |ui| {
+                    ui.set_min_size(ui.available_size());
+                    app.painel_presets(ui);
+                });
+            }
+            layout::Painel::Visor => {
+                ui.painter().rect_filled(ui.max_rect(), 0.0, FUNDO_VISOR);
+                app.area_visor(ui);
+            }
+            layout::Painel::Propriedades => {
+                egui::Frame::new().inner_margin(egui::Margin::same(16)).show(ui, |ui| {
+                    ui.set_min_size(ui.available_size());
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| app.painel_direito(ui));
+                });
+            }
+            layout::Painel::Timeline => app.timeline(ui),
+        }
+    }
+
+    fn context_menu(&mut self, ui: &mut Ui, _tab: &mut Self::Tab, _path: egui_dock::NodePath) {
+        if ui.button("Restaurar layout padrão").clicked() {
+            self.app.restaurar_layout = true;
+            ui.close();
+        }
+    }
+
+    fn is_closeable(&self, _tab: &Self::Tab) -> bool {
+        false
+    }
+
+    fn allowed_in_windows(&self, _tab: &mut Self::Tab) -> bool {
+        false
+    }
+
+    fn scroll_bars(&self, _tab: &Self::Tab) -> [bool; 2] {
+        // cada painel cuida da própria rolagem (visor e timeline não rolam)
+        [false, false]
+    }
+}
+
+impl OzVideo {
+    /// Traz a aba para a frente no grupo dela.
+    fn mostrar_painel(&mut self, p: layout::Painel) {
+        if let Some(caminho) = self.dock.find_tab(&p) {
+            let _ = self.dock.set_active_tab(caminho);
+        }
+    }
+
+    /// Restaura o padrão quando pedido e grava o layout quando ele muda (fora de arrastes).
+    fn guardar_layout(&mut self, ctx: &egui::Context) {
+        if std::mem::take(&mut self.restaurar_layout) {
+            self.dock = layout::padrao();
+        }
+        if ctx.input(|i| i.pointer.any_down()) {
+            return;
+        }
+        let texto = layout::para_texto(&self.dock);
+        if texto != self.layout_gravado {
+            if !self.layout_gravado.is_empty() {
+                layout::salvar(&texto);
+            }
+            self.layout_gravado = texto;
         }
     }
 }

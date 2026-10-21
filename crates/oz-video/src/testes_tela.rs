@@ -775,7 +775,7 @@ fn preset_entra_pela_aba_e_motion_vira_preset_de_pack_novo() {
     let _ = std::fs::remove_dir_all(&h.state().raiz_packs);
     h.state_mut().recarregar_packs();
     let motions_antes = h.state().trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.tipo == Tipo::Motion).count();
-    h.get_by_label("Presets").click();
+    h.state_mut().mostrar_painel(layout::Painel::Presets);
     h.run_steps(2);
     h.get_by_label("Título com contorno").click();
     h.run_steps(3);

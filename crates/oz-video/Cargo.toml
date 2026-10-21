@@ -33,7 +33,10 @@ effectcraft-time = { workspace = true }
 egui = { workspace = true }
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
 serde_json = { workspace = true }
+serde = { workspace = true }
 rfd = "0.17"
+# painéis em abas que se arrastam e encaixam (como no Premiere/After)
+egui_dock = { version = "=0.21.1", features = ["serde"] }
 # memória total do computador (limite da memória em Configurações)
 windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] }
 # som no play (o mesmo do FilmCraft)
