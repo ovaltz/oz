@@ -2729,19 +2729,13 @@ impl OzVideo {
         ui.add_space(6.0);
         let mut mudou_estilo = false;
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Tamanho").color(TEXTO_FRACO));
-            let t = ui.add(egui::DragValue::new(&mut novo.tamanho).speed(0.5).range(4.0..=800.0).clamp_existing_to_range(false).fixed_decimals(0).suffix(" px"));
-            if t.changed() {
-                mudou_estilo = true;
-                passo_novo |= comeco_de_gesto(&t);
-            }
-            ui.add_space(8.0);
-            ui.label(egui::RichText::new("Cor").color(TEXTO_FRACO));
-            let c = ui.color_edit_button_rgba_unmultiplied(&mut novo.cor);
-            if c.changed() {
-                mudou_estilo = true;
-                passo_novo |= !c.dragged();
-            }
+            campo_caixa(ui, "Tamanho", 110.0, |ui| {
+                let t = ui.add(egui::DragValue::new(&mut novo.tamanho).speed(0.5).range(4.0..=800.0).clamp_existing_to_range(false).fixed_decimals(0).suffix(" px"));
+                if t.changed() {
+                    mudou_estilo = true;
+                    passo_novo |= comeco_de_gesto(&t);
+                }
+            });
         });
         ui.add_space(6.0);
         // fonte e estilo
@@ -2792,49 +2786,54 @@ impl OzVideo {
             }
         });
         ui.add_space(6.0);
+        ui.add_space(4.0);
+        rotulo(ui, "CORES");
+        ui.add_space(6.0);
+        let meia = (ui.available_width() - 10.0) / 2.0;
+        let mut ligado = novo.contorno > 0.0;
         ui.horizontal(|ui| {
-            let mut ligado = novo.contorno > 0.0;
-            if ui.checkbox(&mut ligado, "Contorno").changed() {
-                novo.contorno = if ligado { (novo.tamanho * 0.06).round().max(2.0) } else { 0.0 };
+            ui.spacing_mut().item_spacing.x = 10.0;
+            let (a, fa) = chip_cor(ui, "Texto", &mut novo.cor, None, meia);
+            let (b, fb) = chip_cor(ui, "Contorno", &mut novo.cor_contorno, Some(&mut ligado), meia);
+            if a || b {
                 mudou_estilo = true;
-                passo_novo = true;
+                passo_novo |= fa || fb;
             }
-            if ligado {
+        });
+        if ligado != (novo.contorno > 0.0) {
+            novo.contorno = if ligado { (novo.tamanho * 0.06).round().max(2.0) } else { 0.0 };
+            mudou_estilo = true;
+            passo_novo = true;
+        }
+        if ligado {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Espessura do contorno").size(11.5).color(TEXTO_FRACO));
                 let r = ui.add(egui::DragValue::new(&mut novo.contorno).speed(0.2).range(0.5..=200.0).clamp_existing_to_range(false).fixed_decimals(1).suffix(" px"));
                 if r.changed() {
                     mudou_estilo = true;
                     passo_novo |= comeco_de_gesto(&r);
                 }
-                let c = ui.color_edit_button_rgba_unmultiplied(&mut novo.cor_contorno);
-                if c.changed() {
-                    mudou_estilo = true;
-                    passo_novo |= !c.dragged();
-                }
-            }
-        });
+            });
+        }
         if caixa.changed() || mudou_estilo {
             self.editar_motion(passo_novo, move |p, c, _| oz_ponte::criar::escrever_texto(p, c, i, &novo));
         }
         // sombra (efeito Drop Shadow da camada)
         let sombra = self.motion.as_ref().and_then(|m| oz_ponte::criar::ler_sombra(m.fonte.projeto(), m.fonte.comp(), i));
-        ui.add_space(4.0);
+        ui.add_space(8.0);
         let mut ligada = sombra.is_some();
         let mut nova = sombra.unwrap_or_default();
         let mut mudou_sombra = false;
         let mut passo_sombra = false;
         ui.horizontal(|ui| {
-            if ui.checkbox(&mut ligada, "Sombra").changed() {
+            let (a, fa) = chip_cor(ui, "Sombra", &mut nova.cor, Some(&mut ligada), meia);
+            if a {
                 mudou_sombra = true;
-                passo_sombra = true;
-            }
-            if ligada {
-                let c = ui.color_edit_button_rgba_unmultiplied(&mut nova.cor);
-                if c.changed() {
-                    mudou_sombra = true;
-                    passo_sombra |= !c.dragged();
-                }
+                passo_sombra |= fa;
             }
         });
+        ui.add_space(4.0);
         if ligada && sombra.is_some() {
             // duas colunas: Opacidade | Distância / Suavidade | Direção
             egui::Grid::new("sombra-texto").num_columns(4).spacing([8.0, 4.0]).show(ui, |ui| {
@@ -5735,6 +5734,14 @@ fn chip_cor(ui: &mut Ui, nome: &str, cor: &mut [f32; 4], ligado: Option<&mut boo
     let mut mudou = false;
     let mut fim = false;
     let mut ligado = ligado;
+    if resp.clicked()
+        && let Some(l) = ligado.as_deref_mut()
+        && !*l
+    {
+        // desligado: o clique só liga (o seletor abre no próximo clique)
+        *l = true;
+        return (true, true);
+    }
     egui::Popup::from_toggle_button_response(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         if let Some(l) = ligado.as_deref_mut()
             && ui.checkbox(l, "Ligado").changed()
