@@ -313,7 +313,7 @@ fn legendas_automaticas_criam_um_motion_na_timeline() {
     let mut h = abrir();
     h.state_mut().transcritor_teste = Some(crate::transcricao::tests::transcritor_fixo(&[("Bem", 1.0, 1.3), ("vindos", 1.35, 1.8), ("à", 1.85, 1.95), ("live", 2.0, 2.4)]));
     let antes = h.state().trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.tipo == Tipo::Motion).count();
-    h.get_by_label("Legendas").click();
+    h.get_by_label("Legendas automáticas").click();
     h.run_steps(2);
     assert!(h.state().legendas.is_some(), "abre a janela");
     h.get_by_label("Gerar legendas").click();
@@ -460,7 +460,7 @@ fn botao_de_entrada_escala_muda_a_animacao_do_texto() {
     h.key_press(Key::T);
     h.run_steps(4);
     // o botão de entrada vem antes do nome da propriedade "Escala" no painel
-    h.get_all_by_label("Escala").next().unwrap().click();
+    h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Escala").next().unwrap().click();
     h.run_steps(2);
     let app = h.state();
     let m = app.motion.as_ref().unwrap();
@@ -559,6 +559,7 @@ fn formato_9_16_cria_mostra_a_janela_arrasta_e_abre() {
     let mut h = abrir();
     let principal = h.state().sessao.state.active_sequence.unwrap();
     h.get_by_label("+ 9:16").click();
+    h.run_steps(1);
     h.run_steps(3);
     let vertical = h.state().formatos_derivados().first().map(|f| f.seq).expect("formato 9:16 criado");
     assert!(h.state().janela_formato, "já mostra a janela");
@@ -703,7 +704,7 @@ fn resolucao_personalizada_pelo_botao() {
 fn configuracoes_trocam_para_processador_memoria_e_pasta() {
     use egui_kittest::kittest::Queryable;
     let mut h = abrir();
-    h.get_by_label("Configurações").click();
+    h.state_mut().abrir_configuracoes();
     h.run_steps(2);
     assert!(h.state().janela_config.is_some());
     h.get_by_label("Processador (CPU)").click();
@@ -775,7 +776,7 @@ fn preset_entra_pela_aba_e_motion_vira_preset_de_pack_novo() {
     let _ = std::fs::remove_dir_all(&h.state().raiz_packs);
     h.state_mut().recarregar_packs();
     let motions_antes = h.state().trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.tipo == Tipo::Motion).count();
-    h.state_mut().mostrar_painel(layout::Painel::Presets);
+    h.state_mut().mostrar_aba(AbaEsquerda::Presets);
     h.run_steps(2);
     h.get_by_label("Título com contorno").click();
     h.run_steps(3);
@@ -834,7 +835,6 @@ fn f2_renomeia_o_clipe_e_a_camada_do_motion() {
 
 #[test]
 fn zoom_da_timeline_do_visor_e_qualidade_da_previa() {
-    use egui_kittest::kittest::Queryable;
     let mut h = abrir();
     // timeline: Ctrl + = aproxima, Ctrl + − afasta, Ctrl + 0 volta a caber tudo
     let antes = h.state().regua.px_por_seg;
@@ -856,7 +856,7 @@ fn zoom_da_timeline_do_visor_e_qualidade_da_previa() {
     assert!((depois.width() / r.width() - 2.0).abs() < 0.05, "dobrou: {} -> {}", r.width(), depois.width());
     let fracao = |r: Rect| (pt.x - r.left()) / r.width();
     assert!((fracao(depois) - fracao(r)).abs() < 0.01, "o ponto embaixo do ponteiro não andou");
-    h.get_by_label("Ajustar").click();
+    h.state_mut().zoom_visor = None;
     h.run_steps(2);
 
     // qualidade: 1/4 pede quadros de um quarto do tamanho
@@ -868,3 +868,4 @@ fn zoom_da_timeline_do_visor_e_qualidade_da_previa() {
     let w = h.state().visor.as_ref().unwrap().size()[0];
     assert!(w.abs_diff(seq_w / 4) <= 2, "{w} contra {}", seq_w / 4);
 }
+

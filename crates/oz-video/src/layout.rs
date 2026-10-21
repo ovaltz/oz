@@ -7,30 +7,45 @@ use std::path::PathBuf;
 use egui_dock::{DockState, NodeIndex, Style};
 use serde::{Deserialize, Serialize};
 
+use egui::Color32;
+
 use crate::tema::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Painel {
-    Camadas,
-    Presets,
+    /// Camadas · Mídia · Presets (o seletor fica dentro do painel, como no protótipo).
+    Esquerda,
+    /// Ferramentas + visor.
     Visor,
     Propriedades,
     Timeline,
 }
 
 impl Painel {
-    pub const TODOS: [Painel; 5] = [Painel::Camadas, Painel::Presets, Painel::Visor, Painel::Propriedades, Painel::Timeline];
+    pub const TODOS: [Painel; 4] = [Painel::Esquerda, Painel::Visor, Painel::Propriedades, Painel::Timeline];
 }
 
-/// O layout de sempre: Camadas e Presets à esquerda, visor no meio, propriedades à direita e a
-/// timeline embaixo.
+/// O layout do protótipo: painel da esquerda, ferramentas + visor no meio, propriedades à
+/// direita e a timeline embaixo, sem barras de aba.
 pub fn padrao() -> DockState<Painel> {
     let mut d = DockState::new(vec![Painel::Visor]);
+    d.translations.tab_context_menu.show_tab_bar_button = "Mostrar barra de abas".into();
     let s = d.main_surface_mut();
-    let [cima, _timeline] = s.split_below(NodeIndex::root(), 0.64, vec![Painel::Timeline]);
-    let [visor, _esq] = s.split_left(cima, 0.18, vec![Painel::Camadas, Painel::Presets]);
-    let [_visor, _dir] = s.split_right(visor, 0.75, vec![Painel::Propriedades]);
+    let [cima, _timeline] = s.split_below(NodeIndex::root(), 0.70, vec![Painel::Timeline]);
+    let [visor, _esq] = s.split_left(cima, 0.20, vec![Painel::Esquerda]);
+    let [_visor, _dir] = s.split_right(visor, 0.735, vec![Painel::Propriedades]);
+    ajustar_barras(&mut d);
     d
+}
+
+/// Barra de abas só aparece quando um lugar tem mais de um painel (a pessoa juntou dois);
+/// com um painel só ela fica escondida, como no protótipo (arrasta-se pela borda de cima).
+pub fn ajustar_barras(d: &mut DockState<Painel>) {
+    for (_, no) in d.iter_all_nodes_mut() {
+        if let egui_dock::Node::Leaf(folha) = no {
+            folha.tab_bar_hidden = folha.tabs.len() <= 1;
+        }
+    }
 }
 
 fn arquivo() -> Option<PathBuf> {
@@ -46,7 +61,8 @@ pub fn carregar() -> DockState<Painel> {
 }
 
 pub fn de_texto(t: &str) -> Option<DockState<Painel>> {
-    let d: DockState<Painel> = serde_json::from_str(t).ok()?;
+    let mut d: DockState<Painel> = serde_json::from_str(t).ok()?;
+    ajustar_barras(&mut d);
     let abas: Vec<Painel> = d.iter_all_tabs().map(|(_, p)| *p).collect();
     let inteiro = Painel::TODOS.iter().all(|p| abas.iter().filter(|a| *a == p).count() == 1) && abas.len() == Painel::TODOS.len();
     inteiro.then_some(d)
@@ -115,6 +131,10 @@ pub fn estilo(base: &egui::Style) -> Style {
     s.tab.tab_body.bg_fill = FUNDO;
     s.tab.tab_body.stroke = egui::Stroke::NONE;
     s.tab.tab_body.corner_radius = egui::CornerRadius::ZERO;
+    // sem barra de abas: a faixa de cima do painel serve para arrastá-lo
+    s.tab.tab_body.hidden_tab_bar_drag_height = Some(6.0);
+    s.buttons.show_tab_bar_color = Color32::TRANSPARENT;
+    s.buttons.show_tab_bar_active_color = Color32::TRANSPARENT;
     for (estado, fundo, texto) in [
         (&mut s.tab.active, FUNDO, TEXTO),
         (&mut s.tab.focused, FUNDO, TEXTO),
@@ -141,7 +161,7 @@ mod tests {
         let t = para_texto(&d);
         let volta = de_texto(&t).expect("o padrão é válido");
         let abas: Vec<Painel> = volta.iter_all_tabs().map(|(_, p)| *p).collect();
-        assert_eq!(abas.len(), 5);
+        assert_eq!(abas.len(), 4);
         for p in Painel::TODOS {
             assert!(abas.contains(&p), "{p:?}");
         }

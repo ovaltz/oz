@@ -131,12 +131,20 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Aba do painel da esquerda (Camadas · Mídia · Presets, como no protótipo).
+    aba_esquerda: AbaEsquerda,
+    /// Ímã da timeline ligado.
+    ima: bool,
+    /// Guias de área segura no visor.
+    area_segura: bool,
     /// Altura das trilhas da timeline e rolagem vertical (quando não cabem).
     altura_trilha: f32,
     rolagem_trilhas: f32,
     /// Zoom do visor (`None` = ajustar à área) e deslocamento da imagem.
     zoom_visor: Option<f32>,
     pan_visor: egui::Vec2,
+    /// Zoom em uso no visor (para mostrar a %).
+    zoom_mostrado: f32,
     /// F2 ou dois cliques na lista: o nome no painel de propriedades vira caixa de edição.
     renomear_agora: bool,
     /// Painéis em abas (arrastar, juntar, redimensionar) e o último layout gravado.
@@ -249,10 +257,14 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            aba_esquerda: AbaEsquerda::Camadas,
+            ima: true,
+            area_segura: false,
             altura_trilha: ALTURA_TRILHA,
             rolagem_trilhas: 0.0,
             zoom_visor: None,
             pan_visor: egui::Vec2::ZERO,
+            zoom_mostrado: 1.0,
             renomear_agora: false,
             dock: if cfg!(test) { layout::padrao() } else { layout::carregar() },
             layout_gravado: String::new(),
@@ -289,7 +301,7 @@ impl OzVideo {
         app.recarregar_packs();
         app.recarregar();
         if args.iter().any(|a| a == "--presets") {
-            app.mostrar_painel(layout::Painel::Presets);
+            app.mostrar_aba(AbaEsquerda::Presets);
         }
         if args.iter().any(|a| a == "--configuracoes") {
             app.abrir_configuracoes();
@@ -745,9 +757,7 @@ impl eframe::App for OzVideo {
         }
 
         let moldura = |cor: Color32| egui::Frame::new().fill(cor).inner_margin(egui::Margin::symmetric(16, 0));
-        egui::Panel::top("menu").exact_size(26.0).frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin::symmetric(10, 0))).show(ui, |ui| self.menu_superior(ui));
-        egui::Panel::top("topo").exact_size(52.0).frame(moldura(FUNDO)).show(ui, |ui| self.topo(ui));
-        egui::Panel::left("ferramentas").exact_size(46.0).frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin::symmetric(5, 8))).show(ui, |ui| self.faixa_ferramentas(ui));
+        egui::Panel::top("topo").exact_size(58.0).frame(moldura(FUNDO)).show(ui, |ui| self.topo(ui));
         // painéis em abas: o dock sai do app enquanto desenha (as abas usam o app inteiro)
         let mut dock = std::mem::replace(&mut self.dock, egui_dock::DockState::new(Vec::new()));
         egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO)).show(ui, |ui| {
@@ -761,6 +771,7 @@ impl eframe::App for OzVideo {
                 .show_close_buttons(false)
                 .show_leaf_collapse_buttons(false)
                 .show_leaf_close_all_buttons(false)
+                .hidable_tab_bars(true)
                 .show_inside(ui, &mut Abas { app: self, tema: tema_app });
         });
         self.dock = dock;
@@ -784,67 +795,66 @@ mod testes_tela;
 // ---------------------------------------------------------------------------------------------
 
 impl OzVideo {
+    /// Topo como no protótipo: marca e menu à esquerda, o projeto no meio (nome, tamanho, FPS) e
+    /// Analisar/Exportar à direita.
     fn topo(&mut self, ui: &mut Ui) {
+        let area = ui.max_rect();
         ui.horizontal_centered(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
+            let (r, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
             ui.painter().rect_filled(r, 8.0, DESTAQUE);
             let c = r.center();
-            ui.painter().add(egui::Shape::convex_polygon(vec![c + vec2(-3.0, -5.0), c + vec2(-3.0, 5.0), c + vec2(5.0, 0.0)], FUNDO, Stroke::NONE));
-            ui.label(egui::RichText::new("oz vídeo").font(tema::forte(16.0)));
-            ui.add_space(14.0);
-            let marca = if projeto::tem_mudancas(&self.sessao) { " •" } else { "" };
-            let nome_seq = format!("{}{marca}", self.nome_projeto);
-            let nome_seq = nome_seq.as_str();
-            match &self.motion {
-                None => {
-                    ui.label(egui::RichText::new(nome_seq).color(TEXTO));
-                    ui.add_space(10.0);
-                    self.abas_de_formato(ui);
-                }
-                Some(m) => {
-                    if ui.link(egui::RichText::new(nome_seq).color(TEXTO_FRACO)).clicked() {
-                        self.fechar_motion();
-                        return;
-                    }
-                    ui.label(egui::RichText::new("›").color(ROTULO));
-                    pilula(ui, COR_MOTION, &m.nome.clone());
-                    ui.label(egui::RichText::new("EDITANDO MOTION").font(tema::mono(11.0)).color(ROTULO));
-                }
-            }
+            ui.painter().add(egui::Shape::convex_polygon(vec![c + vec2(-3.5, -6.0), c + vec2(-3.5, 6.0), c + vec2(6.0, 0.0)], FUNDO, Stroke::NONE));
+            ui.add_space(2.0);
+            ui.label(egui::RichText::new("oz vídeo").font(tema::forte(19.0)));
+            ui.add_space(22.0);
+            self.menu_superior(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let exportar = egui::Button::new(egui::RichText::new("Exportar").color(FUNDO).font(tema::forte(13.0))).fill(DESTAQUE);
+                let exportar = egui::Button::new(egui::RichText::new("Exportar").color(FUNDO).font(tema::forte(14.0))).fill(DESTAQUE).min_size(vec2(0.0, 36.0));
                 if ui.add(exportar).on_hover_text("Ctrl+M").clicked() {
                     self.abrir_exportar();
                 }
-                if ui.button("Análise").on_hover_text("Nota de áudio, falas vazias, ritmo e legendas, com correções").clicked() {
+                ui.add_space(4.0);
+                if self.motion.is_some() {
+                    if ui.add(egui::Button::new(egui::RichText::new("Voltar à timeline").font(tema::forte(13.0))).min_size(vec2(0.0, 36.0))).clicked() {
+                        self.fechar_motion();
+                    }
+                } else if botao_analisar(ui).clicked() {
                     self.abrir_analise();
                 }
-                if ui.button("Salvar").on_hover_text("Ctrl+S · Ctrl+Shift+S salva como").clicked() {
-                    self.salvar();
-                }
-                if ui.button("Importar").on_hover_text("Ctrl+I · ou arraste arquivos para a janela").clicked() {
-                    self.dialogo_importar();
-                }
-                if ui.button("Configurações").on_hover_text("Pasta de cache, memória e placa de vídeo").clicked() {
-                    self.abrir_configuracoes();
-                }
-                if ui.button("Início").on_hover_text("Ctrl+N · novo projeto, abrir, recentes").clicked() {
-                    self.pedir(Pendente::IrParaEntrada);
-                }
-                if self.motion.is_some() && ui.button("Voltar à timeline").clicked() {
-                    self.fechar_motion();
-                }
-                if let Some(m) = &self.motion
-                    && ui.button("Salvar como preset").on_hover_text("Guarda este motion num pack, para usar em outros projetos").clicked()
-                {
-                    let (arquivo, nome) = (m.arquivo.clone(), m.nome.clone());
-                    self.abrir_salvar_preset(arquivo, nome);
-                }
-                ui.label(egui::RichText::new(format!("PLACA DE VÍDEO: {}", resumo_hardware(&self.hardware))).font(tema::mono(10.5)).color(ROTULO));
             });
         });
+        // o projeto no centro do topo
+        let centro = Rect::from_center_size(area.center(), vec2(360.0, 36.0));
+        let mut c = ui.new_child(egui::UiBuilder::new().max_rect(centro).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        self.pilula_do_projeto(&mut c, centro);
         let r = ui.max_rect();
         ui.painter().hline(r.x_range(), r.bottom(), Stroke::new(1.0, DIVISOR));
+    }
+
+    /// Nome do projeto · tamanho · FPS (com o motion aberto: projeto › motion).
+    fn pilula_do_projeto(&mut self, ui: &mut Ui, r: Rect) {
+        let marca = if projeto::tem_mudancas(&self.sessao) { " •" } else { "" };
+        let nome = format!("{}{marca}", self.nome_projeto);
+        let detalhe = self.sessao.active_sequence().map(|q| format!("{}×{} · {:.0} FPS", q.settings.width, q.settings.height, self.fps)).unwrap_or_default();
+        let p = ui.painter();
+        let fonte_nome = tema::forte(14.5);
+        let fonte_det = tema::mono(11.0);
+        let (texto_a, texto_b) = match &self.motion {
+            None => (nome, detalhe),
+            Some(m) => (format!("{} ›  {}", self.nome_projeto, m.nome), "EDITANDO MOTION".to_string()),
+        };
+        let ga = p.layout_no_wrap(texto_a, fonte_nome, TEXTO);
+        let gb = p.layout_no_wrap(texto_b, fonte_det, ROTULO);
+        let largura = (ga.size().x + gb.size().x + 44.0).min(r.width() + 200.0);
+        let caixa = Rect::from_center_size(r.center(), vec2(largura, 36.0));
+        p.rect(caixa, 18.0, SUPERFICIE_2, Stroke::new(1.0, BORDA), StrokeKind::Inside);
+        let y = caixa.center().y;
+        let xa = caixa.left() + 18.0;
+        if self.motion.is_some() {
+            p.circle_filled(Pos2::new(xa - 4.0, y), 0.0, COR_MOTION);
+        }
+        p.galley(Pos2::new(xa, y - ga.size().y / 2.0), ga.clone(), TEXTO);
+        p.galley(Pos2::new(xa + ga.size().x + 10.0, y - gb.size().y / 2.0 + 0.5), gb, ROTULO);
     }
 
     fn painel_esquerdo(&mut self, ui: &mut Ui) {
@@ -870,22 +880,38 @@ impl OzVideo {
             ui.label(egui::RichText::new("O tempo da régua é o do vídeo inteiro: o motion começa onde o clipe está.").small().color(TEXTO_FRACO));
             return;
         }
-        rotulo(ui, "CAMADAS NO CURSOR");
-        ui.add_space(6.0);
         let no_cursor: Vec<Clipe> = self.trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.inicio <= self.cursor && self.cursor < c.fim).cloned().collect();
+        rotulo(ui, &format!("CAMADAS · {}", no_cursor.len()));
+        ui.add_space(8.0);
         if no_cursor.is_empty() {
-            ui.label(egui::RichText::new("Nada neste ponto.").color(TEXTO_FRACO));
+            ui.label(egui::RichText::new("Nada neste ponto da timeline.").color(TEXTO_FRACO));
         }
+        let mut alternar = None;
         for c in no_cursor {
-            let r = linha_lista(ui, cor_tipo(c.tipo), &c.nome, c.tipo.rotulo(), self.selecionado == Some(c.id)).on_hover_text("Dois cliques para renomear");
+            let (r, olho) = linha_camada(ui, cor_tipo(c.tipo), &c.nome, c.tipo.rotulo(), self.selecionado == Some(c.id), c.ativo);
+            let r = r.on_hover_text("Dois cliques para renomear");
             if r.clicked() || r.double_clicked() {
                 self.selecionado = Some(c.id);
             }
             if r.double_clicked() {
                 self.renomear_agora = true;
             }
+            if olho {
+                alternar = Some(c.id);
+            }
         }
-        ui.add_space(16.0);
+        if let Some(id) = alternar {
+            // o olho liga/desliga o clipe (e o par ligado, como no FilmCraft)
+            let r = self.sessao.execute("clip.enable", json!({"clips": [id.0]})).map(|_| ()).map_err(|e| e.to_string());
+            self.depois_de_editar(r);
+        }
+        ui.add_space(18.0);
+        rotulo(ui, "LEGENDA");
+        ui.add_space(6.0);
+        if ui.add(egui::Button::new("Legendas automáticas").min_size(vec2(ui.available_width(), 34.0))).on_hover_text("Transcreve a fala e cria a legenda palavra por palavra").clicked() {
+            self.abrir_legendas();
+        }
+        ui.add_space(14.0);
         ui.label(egui::RichText::new("Arraste vídeos ou arquivos .ozmotion para cá para importar.").small().color(TEXTO_FRACO));
         if let Some(a) = &self.aviso {
             ui.add_space(8.0);
@@ -894,6 +920,7 @@ impl OzVideo {
     }
 
     fn painel_direito(&mut self, ui: &mut Ui) {
+        rotulo(ui, "PROPRIEDADES");
         if self.motion.is_some() {
             self.painel_propriedades_motion(ui);
             return;
@@ -940,20 +967,24 @@ impl OzVideo {
     }
 
     fn area_visor(&mut self, ui: &mut Ui) {
-        let total = ui.available_rect_before_wrap();
-        // barra de cima: vídeo completo / só motion
-        let barra = Rect::from_min_size(total.min, vec2(total.width(), 48.0));
+        let total_com_faixa = ui.available_rect_before_wrap();
+        // ferramentas coladas à esquerda do visor
+        let faixa = Rect::from_min_max(total_com_faixa.min, Pos2::new(total_com_faixa.left() + 48.0, total_com_faixa.bottom()));
+        self.faixa_ferramentas(ui, faixa);
+        let total = Rect::from_min_max(Pos2::new(faixa.right(), total_com_faixa.top()), total_com_faixa.max);
+        ui.painter().rect_filled(total, 0.0, FUNDO_VISOR);
+        // barra de cima: vídeo completo / só motion (ou os formatos)
+        let barra = Rect::from_min_size(total.min, vec2(total.width(), 52.0));
         let transporte = Rect::from_min_max(Pos2::new(total.left(), total.bottom() - 52.0), total.max);
         let palco = Rect::from_min_max(Pos2::new(total.left(), barra.bottom()), Pos2::new(total.right(), transporte.top()));
 
-        let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra.shrink2(vec2(16.0, 8.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra.shrink2(vec2(16.0, 9.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
         if self.motion.is_some() {
-            for (v, nome) in [(Vista::VideoCompleto, "Vídeo completo"), (Vista::SoMotion, "Só motion")] {
-                if aba(&mut b, nome, self.vista == v).clicked() {
-                    self.vista = v;
-                }
-            }
+            let mut v = self.vista;
+            segmentado(&mut b, &mut v, &[(Vista::VideoCompleto, "Vídeo completo"), (Vista::SoMotion, "Só motion")]);
+            self.vista = v;
         } else {
+            self.abas_de_formato(&mut b);
             let principal_aberta = self.sessao.state.active_sequence.is_some_and(|a| formatos::clipe_aninhado(&self.sessao, a).is_none());
             if principal_aberta && let Some(f) = self.formatos_derivados().into_iter().next() {
                 b.add_space(12.0);
@@ -979,11 +1010,19 @@ impl OzVideo {
             let ajuste = (palco.width() / base.x).min(palco.height() / base.y) * 0.92;
             self.zoom_e_pan_do_visor(ui, palco, ajuste);
             let escala = self.zoom_visor.unwrap_or(ajuste);
+            self.zoom_mostrado = escala;
             let r = Rect::from_center_size(palco.center() + self.pan_visor, base * escala);
             ui.painter_at(palco).image(id, r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+            if self.area_segura {
+                // ação (90%) e título (80%), como nas guias de TV
+                for (f, a) in [(0.9, 90), (0.8, 60)] {
+                    let g = Rect::from_center_size(r.center(), r.size() * f);
+                    ui.painter_at(palco).rect_stroke(g, 0.0, Stroke::new(1.0, Color32::from_white_alpha(a)), StrokeKind::Middle);
+                }
+            }
             imagem = Some(r);
         }
-        if let Some(r) = imagem {
+        if let Some(r) = imagem.filter(|_| self.ferramenta != Ferramenta::Mao) {
             if self.motion.is_none() {
                 self.visor_tela = Some(r);
                 if !self.janela_de_formato_no_visor(ui, r) {
@@ -995,53 +1034,34 @@ impl OzVideo {
             }
         }
 
-        let mut t = ui.new_child(egui::UiBuilder::new().max_rect(transporte).layout(egui::Layout::left_to_right(egui::Align::Center)));
-        t.add_space((transporte.width() / 2.0 - 140.0).max(16.0));
-        t.label(egui::RichText::new(regua::timecode(self.cursor, self.fps)).font(tema::mono(12.0)));
-        let icone = if self.tocando.is_some() { "❚❚" } else { "▶" };
-        if t.add(egui::Button::new(egui::RichText::new(icone).color(FUNDO)).fill(DESTAQUE).min_size(vec2(40.0, 30.0))).clicked() {
-            self.alternar_play();
-        }
-        let dica = if self.motion.is_some() { "PLAY MANUAL · SÓ O TRECHO DO MOTION" } else { "PLAY MANUAL · ESPAÇO" };
-        t.label(egui::RichText::new(dica).font(tema::mono(11.0)).color(ROTULO));
+        self.transporte(ui, transporte);
     }
 
     fn timeline(&mut self, ui: &mut Ui) {
         let area = ui.available_rect_before_wrap();
         ui.painter().hline(area.x_range(), area.top(), Stroke::new(1.0, DIVISOR));
-        let cabecalho = Rect::from_min_size(area.min, vec2(area.width(), 40.0));
+        let cabecalho = Rect::from_min_size(area.min, vec2(area.width(), 48.0));
         let corpo = Rect::from_min_max(Pos2::new(area.left(), cabecalho.bottom()), area.max);
+        // à esquerda: TIMELINE e o tempo do cursor; à direita: Ímã e Zoom (como no protótipo)
         let titulo = match &self.motion {
             None => "TIMELINE".to_string(),
-            Some(m) => format!("TIMELINE DO MOTION · {} · RÉGUA NO TEMPO DO VÍDEO", m.nome.to_uppercase()),
+            Some(m) => format!("TIMELINE DO MOTION · {}", m.nome.to_uppercase()),
         };
-        ui.painter().text(cabecalho.left_center() + vec2(16.0, 0.0), Align2::LEFT_CENTER, titulo, tema::mono(10.5), ROTULO);
-        if self.motion.is_none() {
-            let zona = Rect::from_min_size(cabecalho.min + vec2(100.0, 6.0), vec2(300.0, 28.0));
-            let mut z = ui.new_child(egui::UiBuilder::new().max_rect(zona).layout(egui::Layout::left_to_right(egui::Align::Center)));
-            self.barra_zoom_timeline(&mut z);
+        let p0 = ui.painter();
+        let g = p0.layout_no_wrap(titulo, tema::mono(11.0), ROTULO);
+        let x = cabecalho.left() + 22.0;
+        p0.galley(Pos2::new(x, cabecalho.center().y - g.size().y / 2.0), g.clone(), ROTULO);
+        p0.text(Pos2::new(x + g.size().x + 18.0, cabecalho.center().y), Align2::LEFT_CENTER, regua::timecode(self.cursor, self.fps), tema::mono(13.0), TEXTO);
+        let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 520.0, cabecalho.top()), Pos2::new(cabecalho.right() - 22.0, cabecalho.bottom()));
+        let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra).layout(egui::Layout::right_to_left(egui::Align::Center)));
+        self.barra_zoom_timeline(&mut b);
+        b.label(egui::RichText::new("Zoom").color(TEXTO_FRACO));
+        b.add_space(18.0);
+        let mut ima = self.ima;
+        if chave(&mut b, &mut ima).on_hover_text("Ímã: clipes e keyframes grudam no cursor e nas bordas").changed() {
+            self.ima = ima;
         }
-        if self.motion.is_none() {
-            let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 700.0, cabecalho.top()), Pos2::new(cabecalho.right() - 16.0, cabecalho.bottom()));
-            let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra).layout(egui::Layout::right_to_left(egui::Align::Center)));
-            b.label(egui::RichText::new("CTRL+K CORTA NO CURSOR · DEL APAGA · CTRL+Z").font(tema::mono(10.0)).color(ROTULO));
-            for (f, nome) in [(Ferramenta::Navalha, "Navalha  C"), (Ferramenta::Selecao, "Seleção  V")] {
-                if aba(&mut b, nome, self.ferramenta == f).clicked() {
-                    self.ferramenta = f;
-                }
-            }
-            b.add_space(10.0);
-            if b.button("+ Texto  T").on_hover_text("Cria um texto animado no cursor").clicked() {
-                self.criar_texto();
-            }
-            if b.button("Legendas").on_hover_text("Legenda automática, palavra por palavra").clicked() {
-                self.abrir_legendas();
-            }
-        } else {
-            let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 420.0, cabecalho.top()), Pos2::new(cabecalho.right() - 16.0, cabecalho.bottom()));
-            let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra).layout(egui::Layout::right_to_left(egui::Align::Center)));
-            b.label(egui::RichText::new("ARRASTE OS LOSANGOS · CAIXA SELECIONA VÁRIOS · DEL APAGA · CTRL+Z").font(tema::mono(10.0)).color(ROTULO));
-        }
+        b.label(egui::RichText::new("Ímã").color(TEXTO_FRACO));
         ui.painter().hline(area.x_range(), cabecalho.bottom(), Stroke::new(1.0, DIVISOR_FRACO));
 
         let cabecas = Rect::from_min_max(corpo.min, Pos2::new(corpo.left() + LARGURA_CABECA, corpo.bottom()));
@@ -1087,7 +1107,7 @@ impl OzVideo {
 
         let ponteiro = resp.interact_pointer_pos();
         let origem = ui.input(|i| i.pointer.press_origin());
-        let tolerancia_ima = Tick(self.regua.tempo(self.regua.x0 + 8.0).0 - self.regua.tempo(self.regua.x0).0);
+        let tolerancia_ima = if self.ima { Tick(self.regua.tempo(self.regua.x0 + 8.0).0 - self.regua.tempo(self.regua.x0).0) } else { Tick::ZERO };
 
         match &self.motion {
             None => {
@@ -1137,7 +1157,8 @@ impl OzVideo {
                 }
                 // 3) desenho
                 for (tr, (sigla, linha)) in self.trilhas.iter().zip(&linhas) {
-                    cab.text(Pos2::new(cabecas.left() + 16.0, linha.center().y), Align2::LEFT_CENTER, sigla, tema::mono(11.0), TEXTO_FRACO);
+                    cab.text(Pos2::new(cabecas.left() + 18.0, linha.center().y), Align2::LEFT_CENTER, sigla, tema::mono(11.0), ROTULO);
+                    cab.text(Pos2::new(cabecas.left() + 46.0, linha.center().y), Align2::LEFT_CENTER, nome_da_trilha(tr), egui::FontId::proportional(14.0), TEXTO_2);
                     linhas_h.hline(corpo.x_range(), linha.top(), Stroke::new(1.0, DIVISOR_FRACO));
                     for c in &tr.clipes {
                         let (mut ini, mut fim, mut destino) = (c.inicio, c.fim, *linha);
@@ -1449,16 +1470,6 @@ fn campo(ui: &mut Ui, nome: &str, valor: &str) {
     ui.end_row();
 }
 
-fn pilula(ui: &mut Ui, cor: Color32, texto: &str) {
-    egui::Frame::new().fill(SUPERFICIE).stroke(Stroke::new(1.0, BORDA)).corner_radius(255).inner_margin(egui::Margin::symmetric(12, 4)).show(ui, |ui| {
-        ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(9.0, 9.0), Sense::hover());
-            ui.painter().rect_filled(r, 3.0, cor);
-            ui.label(egui::RichText::new(texto).font(tema::forte(13.0)));
-        });
-    });
-}
-
 fn aba(ui: &mut Ui, texto: &str, ativa: bool) -> egui::Response {
     let (fundo, cor) = if ativa { (DESTAQUE, FUNDO) } else { (SUPERFICIE_2, TEXTO_FRACO) };
     ui.add(egui::Button::new(egui::RichText::new(texto).color(cor)).fill(fundo).stroke(Stroke::NONE))
@@ -1511,6 +1522,8 @@ const PEGA_BORDA: f32 = 6.0;
 pub enum Ferramenta {
     Selecao,
     Navalha,
+    /// Arrasta a imagem do visor (H).
+    Mao,
 }
 
 /// O que está sendo arrastado agora. O comando só vai para o FilmCraft quando o mouse solta;
@@ -1709,7 +1722,7 @@ impl OzVideo {
             return;
         }
         match self.ferramenta {
-            Ferramenta::Selecao => self.selecionar(c.id),
+            Ferramenta::Selecao | Ferramenta::Mao => self.selecionar(c.id),
             Ferramenta::Navalha => {
                 // a navalha também gruda no cursor e nas bordas
                 let (t, _) = edicao::imantar(self.regua.tempo(pt.x), &self.alvos_ima(Some(c.id)), tolerancia);
@@ -1835,6 +1848,9 @@ impl OzVideo {
         }
         if !ctrl && tecla(egui::Key::C) {
             self.ferramenta = Ferramenta::Navalha;
+        }
+        if !ctrl && tecla(egui::Key::H) {
+            self.ferramenta = Ferramenta::Mao;
         }
         if !ctrl && tecla(egui::Key::T) {
             self.criar_texto();
@@ -4308,6 +4324,7 @@ impl OzVideo {
                 configuracoes::Render::Cpu => "Tudo pelo processador: mais lento, mas evita problemas de driver da placa de vídeo.",
             };
             ui.label(egui::RichText::new(explica).small().color(TEXTO_FRACO));
+            ui.label(egui::RichText::new(format!("Placa de vídeo encontrada: {}", resumo_hardware(&self.hardware))).small().color(ROTULO));
             if self.render_state.is_none() && j.editando.usa_gpu() {
                 ui.label(egui::RichText::new("Nenhuma placa de vídeo compatível encontrada: a prévia continua no processador.").small().color(ROTULO));
             }
@@ -4539,7 +4556,7 @@ impl OzVideo {
         match packs::importar(&self.raiz_packs, arquivo) {
             Ok(p) => {
                 self.aviso = Some(format!("Pack \"{}\" instalado com {} presets.", p.nome, p.presets.len()));
-                self.mostrar_painel(layout::Painel::Presets);
+                self.mostrar_aba(AbaEsquerda::Presets);
                 self.recarregar_packs();
             }
             Err(e) => self.aviso = Some(e),
@@ -4714,31 +4731,26 @@ impl OzVideo {
         if x >= self.regua.x0 && x <= self.regua.x0 + self.largura_pista { x } else { self.regua.x0 + self.largura_pista / 2.0 }
     }
 
-    /// −  [controle]  +  Ajustar
+    /// Controle de zoom da timeline (Ctrl + = / − / 0 também).
     fn barra_zoom_timeline(&mut self, ui: &mut Ui) {
         let (min, max) = (4.0_f32.ln(), 2000.0_f32.ln());
-        if ui.small_button("−").on_hover_text("Diminuir zoom (Ctrl + −)").clicked() {
-            let x = self.x_do_zoom();
-            self.regua.zoom_em(x, 1.0 / 1.4);
-        }
         let mut z = self.regua.px_por_seg.ln();
-        ui.spacing_mut().slider_width = 130.0;
+        ui.spacing_mut().slider_width = 170.0;
         let v = ui.visuals_mut();
         v.slider_trailing_fill = true;
-        v.selection.bg_fill = TEXTO_FRACO;
+        v.selection.bg_fill = TEXTO_2;
         v.widgets.inactive.bg_fill = BORDA_FORTE;
-        v.widgets.inactive.corner_radius = egui::CornerRadius::same(3);
-        let r = ui.add(egui::Slider::new(&mut z, min..=max).show_value(false)).on_hover_text("Zoom da timeline (Ctrl + roda do mouse)");
-        if r.changed() {
+        v.widgets.inactive.corner_radius = egui::CornerRadius::same(2);
+        v.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXTO);
+        v.widgets.hovered.bg_fill = TEXTO;
+        v.widgets.active.bg_fill = TEXTO;
+        ui.spacing_mut().slider_rail_height = 3.0;
+        let r = ui.add(egui::Slider::new(&mut z, min..=max).show_value(false)).on_hover_text("Zoom da timeline · Ctrl + roda · Ctrl + 0 ajusta · dois cliques ajustam");
+        if r.double_clicked() {
+            self.regua_ajustada = false;
+        } else if r.changed() {
             let x = self.x_do_zoom();
             self.regua.zoom_em(x, z.exp() / self.regua.px_por_seg);
-        }
-        if ui.small_button("+").on_hover_text("Aumentar zoom (Ctrl + =)").clicked() {
-            let x = self.x_do_zoom();
-            self.regua.zoom_em(x, 1.4);
-        }
-        if ui.small_button("Ajustar").on_hover_text("O vídeo inteiro na largura (Ctrl + 0)").clicked() {
-            self.regua_ajustada = false;
         }
     }
 
@@ -4750,7 +4762,7 @@ impl OzVideo {
                 i.pointer.hover_pos(),
                 i.smooth_scroll_delta,
                 i.zoom_delta(),
-                i.pointer.middle_down(),
+                i.pointer.middle_down() || (self.ferramenta == Ferramenta::Mao && i.pointer.primary_down()),
                 i.pointer.delta(),
                 i.pointer.button_double_clicked(egui::PointerButton::Middle),
             )
@@ -4781,13 +4793,18 @@ impl OzVideo {
         }
     }
 
-    /// Seletores no canto direito do visor: zoom e qualidade da prévia.
+    /// Canto direito do visor: ÁREA SEGURA | PRÉVIA · … | AJUSTAR · 52% (texto mono, como no
+    /// protótipo; cada um abre o seu menu).
     fn seletores_do_visor(&mut self, ui: &mut Ui) {
-        let texto_zoom = match self.zoom_visor {
-            None => "Ajustar".to_string(),
-            Some(z) => format!("{:.0}%", z * 100.0),
+        ui.style_mut().visuals.button_frame = false;
+        ui.spacing_mut().button_padding = vec2(4.0, 2.0);
+        let mono = |t: String, ligado: bool| egui::RichText::new(t).font(tema::mono(11.0)).color(if ligado { TEXTO } else { ROTULO });
+        let pct = (self.zoom_mostrado * 100.0).round();
+        let zoom = match self.zoom_visor {
+            None => format!("AJUSTAR · {pct:.0}%"),
+            Some(_) => format!("ZOOM · {pct:.0}%"),
         };
-        egui::ComboBox::from_id_salt("zoom-visor").width(78.0).selected_text(texto_zoom).show_ui(ui, |ui| {
+        ui.menu_button(mono(zoom, false), |ui| {
             if ui.selectable_label(self.zoom_visor.is_none(), "Ajustar").clicked() {
                 self.zoom_visor = None;
                 self.pan_visor = egui::Vec2::ZERO;
@@ -4800,11 +4817,10 @@ impl OzVideo {
             }
         })
         .response
-        .on_hover_text("Zoom do visor · Ctrl + roda no visor · botão do meio arrasta");
-        ui.label(egui::RichText::new("ZOOM").font(tema::mono(10.0)).color(ROTULO));
-        ui.add_space(10.0);
+        .on_hover_text("Zoom do visor · Ctrl + roda · botão do meio (ou a Mão) arrasta");
+        ui.label(egui::RichText::new("|").font(tema::mono(11.0)).color(BORDA_FORTE));
         let mut escolhida = None;
-        egui::ComboBox::from_id_salt("qualidade-previa").width(96.0).selected_text(self.config.qualidade.nome()).show_ui(ui, |ui| {
+        ui.menu_button(mono(format!("PRÉVIA · {}", self.config.qualidade.nome().to_uppercase()), false), |ui| {
             for q in configuracoes::Qualidade::TODAS {
                 if ui.selectable_label(self.config.qualidade == q, q.nome()).on_hover_text(q.dica()).clicked() {
                     escolhida = Some(q);
@@ -4813,7 +4829,10 @@ impl OzVideo {
         })
         .response
         .on_hover_text("Qualidade da prévia (não muda a exportação)");
-        ui.label(egui::RichText::new("PRÉVIA").font(tema::mono(10.0)).color(ROTULO));
+        ui.label(egui::RichText::new("|").font(tema::mono(11.0)).color(BORDA_FORTE));
+        if ui.add(egui::Button::new(mono("ÁREA SEGURA".into(), self.area_segura))).on_hover_text("Guias de área segura (90% e 80%)").clicked() {
+            self.area_segura = !self.area_segura;
+        }
         if let Some(q) = escolhida.filter(|q| *q != self.config.qualidade) {
             self.config.qualidade = q;
             self.visor_chave = None;
@@ -4843,9 +4862,8 @@ impl egui_dock::TabViewer for Abas<'_> {
 
     fn title(&mut self, tab: &mut Self::Tab) -> egui::WidgetText {
         let nome = match tab {
-            layout::Painel::Camadas if self.app.motion.is_some() => "Elementos",
-            layout::Painel::Camadas => "Camadas",
-            layout::Painel::Presets => "Presets",
+            layout::Painel::Esquerda if self.app.motion.is_some() => "Elementos",
+            layout::Painel::Esquerda => "Camadas · Mídia · Presets",
             layout::Painel::Visor => "Visor",
             layout::Painel::Propriedades => "Propriedades",
             layout::Painel::Timeline => "Timeline",
@@ -4857,16 +4875,10 @@ impl egui_dock::TabViewer for Abas<'_> {
         ui.set_style(self.tema.clone());
         let app = &mut *self.app;
         match tab {
-            layout::Painel::Camadas => {
-                egui::Frame::new().inner_margin(egui::Margin::same(14)).show(ui, |ui| {
+            layout::Painel::Esquerda => {
+                egui::Frame::new().inner_margin(egui::Margin { left: 16, right: 16, top: 18, bottom: 12 }).show(ui, |ui| {
                     ui.set_min_size(ui.available_size());
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| app.painel_esquerdo(ui));
-                });
-            }
-            layout::Painel::Presets => {
-                egui::Frame::new().inner_margin(egui::Margin::same(14)).show(ui, |ui| {
-                    ui.set_min_size(ui.available_size());
-                    app.painel_presets(ui);
+                    app.painel_da_esquerda(ui);
                 });
             }
             layout::Painel::Visor => {
@@ -4874,7 +4886,7 @@ impl egui_dock::TabViewer for Abas<'_> {
                 app.area_visor(ui);
             }
             layout::Painel::Propriedades => {
-                egui::Frame::new().inner_margin(egui::Margin::same(16)).show(ui, |ui| {
+                egui::Frame::new().inner_margin(egui::Margin { left: 20, right: 20, top: 22, bottom: 12 }).show(ui, |ui| {
                     ui.set_min_size(ui.available_size());
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| app.painel_direito(ui));
                 });
@@ -4905,9 +4917,10 @@ impl egui_dock::TabViewer for Abas<'_> {
 }
 
 impl OzVideo {
-    /// Traz a aba para a frente no grupo dela.
-    fn mostrar_painel(&mut self, p: layout::Painel) {
-        if let Some(caminho) = self.dock.find_tab(&p) {
+    /// Mostra Camadas, Mídia ou Presets no painel da esquerda.
+    fn mostrar_aba(&mut self, a: AbaEsquerda) {
+        self.aba_esquerda = a;
+        if let Some(caminho) = self.dock.find_tab(&layout::Painel::Esquerda) {
             let _ = self.dock.set_active_tab(caminho);
         }
     }
@@ -4920,6 +4933,7 @@ impl OzVideo {
         if ctx.input(|i| i.pointer.any_down()) {
             return;
         }
+        layout::ajustar_barras(&mut self.dock);
         let texto = layout::para_texto(&self.dock);
         if texto != self.layout_gravado {
             if !self.layout_gravado.is_empty() {
@@ -4957,8 +4971,18 @@ impl OzVideo {
     }
 
     fn menu_superior(&mut self, ui: &mut Ui) {
+        ui.scope(|ui| {
+            ui.style_mut().visuals.override_text_color = Some(TEXTO_FRACO);
+            ui.style_mut().spacing.button_padding = vec2(8.0, 4.0);
+            ui.style_mut().text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(14.0));
+            self.menu_superior_itens(ui);
+        });
+    }
+
+    fn menu_superior_itens(&mut self, ui: &mut Ui) {
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("Arquivo", |ui| {
+                ui.style_mut().visuals.override_text_color = Some(TEXTO);
                 if item(ui, "Novo projeto…", "Ctrl+N") {
                     self.pedir(Pendente::IrParaEntrada);
                 }
@@ -4991,11 +5015,15 @@ impl OzVideo {
                 if item(ui, "Configurações…", "") {
                     self.abrir_configuracoes();
                 }
+                if item(ui, "Tela inicial", "") {
+                    self.pedir(Pendente::IrParaEntrada);
+                }
                 if item(ui, "Sair", "Alt+F4") {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             });
             ui.menu_button("Editar", |ui| {
+                ui.style_mut().visuals.override_text_color = Some(TEXTO);
                 if item(ui, "Desfazer", "Ctrl+Z") {
                     self.desfazer();
                 }
@@ -5026,8 +5054,12 @@ impl OzVideo {
                 if item(ui, "Ferramenta Navalha", "C") {
                     self.ferramenta = Ferramenta::Navalha;
                 }
+                if item(ui, "Ferramenta Mão", "H") {
+                    self.ferramenta = Ferramenta::Mao;
+                }
             });
             ui.menu_button("Texto", |ui| {
+                ui.style_mut().visuals.override_text_color = Some(TEXTO);
                 if item(ui, "Novo texto no cursor", "T") {
                     self.criar_texto();
                 }
@@ -5054,6 +5086,7 @@ impl OzVideo {
                 }
             });
             ui.menu_button("Efeitos", |ui| {
+                ui.style_mut().visuals.override_text_color = Some(TEXTO);
                 let texto = self.texto_escolhido();
                 let tem_sombra = texto.zip(self.motion.as_ref()).is_some_and(|(i, m)| oz_ponte::criar::ler_sombra(m.fonte.projeto(), m.fonte.comp(), i).is_some());
                 if item_se(ui, texto.is_some(), if tem_sombra { "Tirar sombra" } else { "Sombra" }, "") && let Some(i) = texto {
@@ -5075,8 +5108,9 @@ impl OzVideo {
                 }
             });
             ui.menu_button("Presets", |ui| {
+                ui.style_mut().visuals.override_text_color = Some(TEXTO);
                 if item(ui, "Mostrar presets", "") {
-                    self.mostrar_painel(layout::Painel::Presets);
+                    self.mostrar_aba(AbaEsquerda::Presets);
                 }
                 let arquivo = self.motion.as_ref().map(|m| (m.arquivo.clone(), m.nome.clone())).or_else(|| {
                     self.motion_escolhido().and_then(|c| c.arquivo_motion.clone().map(|a| (a, c.nome.trim_end_matches(".ozmotion").to_string())))
@@ -5094,16 +5128,14 @@ impl OzVideo {
                 }
             });
             ui.menu_button("Janela", |ui| {
-                for (p, nome) in [
-                    (layout::Painel::Camadas, "Camadas"),
-                    (layout::Painel::Presets, "Presets"),
-                    (layout::Painel::Visor, "Visor"),
-                    (layout::Painel::Propriedades, "Propriedades"),
-                    (layout::Painel::Timeline, "Timeline"),
-                ] {
+                ui.style_mut().visuals.override_text_color = Some(TEXTO);
+                for (a, nome) in [(AbaEsquerda::Camadas, "Camadas"), (AbaEsquerda::Midia, "Mídia"), (AbaEsquerda::Presets, "Presets")] {
                     if ui.button(nome).clicked() {
-                        self.mostrar_painel(p);
+                        self.mostrar_aba(a);
                     }
+                }
+                if ui.checkbox(&mut self.area_segura, "Área segura no visor").clicked() {
+                    ui.close();
                 }
                 ui.separator();
                 if item(ui, "Restaurar layout padrão", "") {
@@ -5131,6 +5163,7 @@ impl OzVideo {
                 }
             });
             ui.menu_button("Ajuda", |ui| {
+                ui.style_mut().visuals.override_text_color = Some(TEXTO);
                 ui.label(egui::RichText::new("ATALHOS").font(tema::mono(10.0)).color(ROTULO));
                 for (a, o) in [
                     ("Espaço", "Play / pausa"),
@@ -5153,48 +5186,50 @@ impl OzVideo {
         });
     }
 
-    /// Faixa vertical de ferramentas (sempre visível, também com o motion aberto).
-    fn faixa_ferramentas(&mut self, ui: &mut Ui) {
-        ui.spacing_mut().item_spacing.y = 6.0;
+    /// Faixa vertical de ferramentas, colada no visor (como no protótipo).
+    fn faixa_ferramentas(&mut self, ui: &mut Ui, r: Rect) {
+        ui.painter().rect_filled(r, 0.0, FUNDO);
+        ui.painter().vline(r.right(), r.y_range(), Stroke::new(1.0, DIVISOR));
+        ui.painter().vline(r.left(), r.y_range(), Stroke::new(1.0, DIVISOR));
+        let mut f = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(6.0, 12.0))).layout(egui::Layout::top_down(egui::Align::Center)));
+        let ui = &mut f;
+        ui.spacing_mut().item_spacing.y = 8.0;
         let timeline = self.motion.is_none();
-        if botao_ferramenta(ui, Icone::Selecao, self.ferramenta == Ferramenta::Selecao && timeline, timeline, "Seleção (V)") {
+        let em_breve = "em breve";
+        if botao_ferramenta(ui, Icone::Selecao, self.ferramenta == Ferramenta::Selecao, true, "Seleção (V)") {
             self.ferramenta = Ferramenta::Selecao;
         }
-        if botao_ferramenta(ui, Icone::Navalha, self.ferramenta == Ferramenta::Navalha && timeline, timeline, "Navalha (C): clique no clipe para cortar") {
-            self.ferramenta = Ferramenta::Navalha;
-        }
-        ui.add_space(4.0);
-        if botao_ferramenta(ui, Icone::Texto, false, true, "Novo texto no cursor (T)") {
+        botao_ferramenta(ui, Icone::SelecaoDireta, false, false, &format!("Seleção direta · {em_breve}"));
+        if botao_ferramenta(ui, Icone::Texto, false, true, "Texto (T): novo texto no cursor") {
             self.criar_texto();
         }
-        if botao_ferramenta(ui, Icone::Legendas, false, true, "Legendas automáticas") {
-            self.abrir_legendas();
+        botao_ferramenta(ui, Icone::Forma, false, false, &format!("Forma · {em_breve}"));
+        botao_ferramenta(ui, Icone::Caneta, false, false, &format!("Caneta · {em_breve}"));
+        if botao_ferramenta(ui, Icone::Navalha, self.ferramenta == Ferramenta::Navalha, timeline, "Navalha (C): clique no clipe para cortar") {
+            self.ferramenta = Ferramenta::Navalha;
         }
-        if botao_ferramenta(ui, Icone::Presets, false, true, "Presets") {
-            self.mostrar_painel(layout::Painel::Presets);
+        botao_ferramenta(ui, Icone::Recorte, false, false, &format!("Recorte · {em_breve}"));
+        if botao_ferramenta(ui, Icone::Mao, self.ferramenta == Ferramenta::Mao, true, "Mão (H): arrasta a imagem do visor") {
+            self.ferramenta = Ferramenta::Mao;
         }
-        ui.add_space(4.0);
-        if botao_ferramenta(ui, Icone::Analise, false, true, "Análise do vídeo") {
-            self.abrir_analise();
-        }
-        let r = ui.max_rect().expand2(vec2(5.0, 8.0));
-        ui.painter().vline(r.right(), r.y_range(), Stroke::new(1.0, DIVISOR));
     }
 }
 
 #[derive(Clone, Copy)]
 enum Icone {
     Selecao,
-    Navalha,
+    SelecaoDireta,
     Texto,
-    Legendas,
-    Presets,
-    Analise,
+    Forma,
+    Caneta,
+    Navalha,
+    Recorte,
+    Mao,
 }
 
 /// Botão quadrado com ícone desenhado (sem fonte de ícones).
 fn botao_ferramenta(ui: &mut Ui, icone: Icone, ativo: bool, habilitado: bool, dica: &str) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(36.0, 34.0), if habilitado { Sense::click() } else { Sense::hover() });
+    let (r, resp) = ui.allocate_exact_size(vec2(34.0, 34.0), if habilitado { Sense::click() } else { Sense::hover() });
     let p = ui.painter();
     if ativo {
         p.rect_filled(r, 8.0, DESTAQUE);
@@ -5204,42 +5239,51 @@ fn botao_ferramenta(ui: &mut Ui, icone: Icone, ativo: bool, habilitado: bool, di
     let cor = if ativo {
         FUNDO
     } else if habilitado {
-        TEXTO
+        TEXTO_FRACO
     } else {
-        BORDA_FORTE
+        Color32::from_gray(0x55)
     };
     let c = r.center();
     let traco = Stroke::new(1.6, cor);
+    let seta = |p: &egui::Painter, cheia: bool| {
+        let pts = vec![c + vec2(-4.5, -7.5), c + vec2(-4.5, 6.5), c + vec2(-1.0, 3.0), c + vec2(1.8, 8.0), c + vec2(3.8, 7.0), c + vec2(1.2, 2.0), c + vec2(6.0, 2.0)];
+        if cheia {
+            p.add(egui::Shape::convex_polygon(vec![pts[0], pts[1], pts[2], pts[6]], cor, Stroke::NONE));
+        }
+        p.add(egui::Shape::closed_line(pts, Stroke::new(1.4, cor)));
+    };
     match icone {
-        Icone::Selecao => {
-            let pts = vec![c + vec2(-5.0, -8.0), c + vec2(-5.0, 6.0), c + vec2(-1.5, 2.5), c + vec2(1.5, 8.0), c + vec2(3.5, 7.0), c + vec2(0.8, 1.5), c + vec2(5.5, 1.5)];
-            p.add(egui::Shape::convex_polygon(pts[..3].to_vec(), cor, Stroke::NONE));
+        Icone::Selecao => seta(p, true),
+        Icone::SelecaoDireta => seta(p, false),
+        Icone::Texto => {
+            p.line_segment([c + vec2(-6.0, -7.0), c + vec2(6.0, -7.0)], Stroke::new(1.8, cor));
+            p.line_segment([c + vec2(0.0, -7.0), c + vec2(0.0, 8.0)], Stroke::new(1.8, cor));
+        }
+        Icone::Forma => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(14.0, 14.0)), 3.5, traco, StrokeKind::Middle);
+        }
+        Icone::Caneta => {
+            let pts = vec![c + vec2(0.0, -8.0), c + vec2(6.0, 1.0), c + vec2(2.5, 7.0), c + vec2(-2.5, 7.0), c + vec2(-6.0, 1.0)];
             p.add(egui::Shape::closed_line(pts, traco));
+            p.circle_filled(c + vec2(0.0, 0.5), 1.6, cor);
         }
         Icone::Navalha => {
-            p.line_segment([c + vec2(-6.0, 7.0), c + vec2(6.0, -7.0)], traco);
-            p.rect_stroke(Rect::from_center_size(c + vec2(2.5, -3.0), vec2(9.0, 5.0)), 1.5, traco, StrokeKind::Middle);
-            p.circle_filled(c + vec2(-5.0, 6.0), 2.0, cor);
+            p.circle_stroke(c + vec2(-4.5, 5.0), 2.6, traco);
+            p.circle_stroke(c + vec2(4.5, 5.0), 2.6, traco);
+            p.line_segment([c + vec2(-2.8, 3.0), c + vec2(4.0, -7.0)], traco);
+            p.line_segment([c + vec2(2.8, 3.0), c + vec2(-4.0, -7.0)], traco);
         }
-        Icone::Texto => {
-            p.line_segment([c + vec2(-6.0, -7.0), c + vec2(6.0, -7.0)], Stroke::new(2.0, cor));
-            p.line_segment([c + vec2(0.0, -7.0), c + vec2(0.0, 8.0)], Stroke::new(2.0, cor));
+        Icone::Recorte => {
+            p.line_segment([c + vec2(-4.0, -8.0), c + vec2(-4.0, 4.0)], traco);
+            p.line_segment([c + vec2(-8.0, 4.0), c + vec2(4.0, 4.0)], traco);
+            p.line_segment([c + vec2(-4.0, -4.0), c + vec2(4.0, -4.0)], traco);
+            p.line_segment([c + vec2(4.0, -4.0), c + vec2(4.0, 8.0)], traco);
         }
-        Icone::Legendas => {
-            p.rect_stroke(Rect::from_center_size(c, vec2(18.0, 13.0)), 3.0, traco, StrokeKind::Middle);
-            p.line_segment([c + vec2(-5.0, 2.0), c + vec2(1.0, 2.0)], traco);
-            p.line_segment([c + vec2(3.0, 2.0), c + vec2(5.5, 2.0)], traco);
-            p.line_segment([c + vec2(-5.0, -2.0), c + vec2(5.5, -2.0)], traco);
-        }
-        Icone::Presets => {
-            for (dx, dy) in [(-4.0, -4.0), (4.0, -4.0), (-4.0, 4.0), (4.0, 4.0)] {
-                p.rect_stroke(Rect::from_center_size(c + vec2(dx, dy), vec2(6.0, 6.0)), 1.5, traco, StrokeKind::Middle);
+        Icone::Mao => {
+            for (dx, topo) in [(-4.5, -3.0), (-1.5, -6.5), (1.5, -6.0), (4.5, -3.5)] {
+                p.line_segment([c + vec2(dx, topo), c + vec2(dx, 1.0)], Stroke::new(1.6, cor));
             }
-        }
-        Icone::Analise => {
-            for (dx, h) in [(-5.0, 6.0), (0.0, 12.0), (5.0, 9.0)] {
-                p.line_segment([c + vec2(dx, 7.0), c + vec2(dx, 7.0 - h)], Stroke::new(2.4, cor));
-            }
+            p.add(egui::Shape::line(vec![c + vec2(-6.0, 0.5), c + vec2(-4.5, 6.0), c + vec2(0.0, 8.0), c + vec2(4.5, 6.0), c + vec2(5.0, 0.0)], traco));
         }
     }
     if resp.hovered() && habilitado {
@@ -5247,4 +5291,278 @@ fn botao_ferramenta(ui: &mut Ui, icone: Icone, ativo: bool, habilitado: bool, di
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, habilitado, dica));
     resp.on_hover_text(dica).clicked()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Peças do protótipo: transporte, segmentado, Analisar, painel da esquerda
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AbaEsquerda {
+    Camadas,
+    Midia,
+    Presets,
+}
+
+/// Controle segmentado (fundo escuro, a opção escolhida em branco), como no protótipo.
+fn segmentado<T: Copy + PartialEq>(ui: &mut Ui, valor: &mut T, opcoes: &[(T, &str)]) -> bool {
+    let fonte = egui::FontId::proportional(13.0);
+    let larguras: Vec<f32> = opcoes.iter().map(|(_, n)| ui.painter().layout_no_wrap(n.to_string(), fonte.clone(), TEXTO).size().x + 30.0).collect();
+    let total = larguras.iter().sum::<f32>() + 8.0;
+    let (r, _) = ui.allocate_exact_size(vec2(total, 34.0), Sense::hover());
+    ui.painter().rect_filled(r, 17.0, SUPERFICIE_2);
+    let mut x = r.left() + 4.0;
+    let mut mudou = false;
+    for ((v, nome), w) in opcoes.iter().zip(larguras) {
+        let b = Rect::from_min_size(Pos2::new(x, r.top() + 4.0), vec2(w, r.height() - 8.0));
+        let resp = ui.interact(b, ui.id().with(("seg", *nome)), Sense::click());
+        let ativo = *valor == *v;
+        if ativo {
+            ui.painter().rect_filled(b, 13.0, DESTAQUE);
+        } else if resp.hovered() {
+            ui.painter().rect_filled(b, 13.0, SELECIONADO);
+        }
+        ui.painter().text(b.center(), Align2::CENTER_CENTER, *nome, fonte.clone(), if ativo { FUNDO } else { TEXTO_FRACO });
+        if resp.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, *nome));
+        if resp.clicked() && !ativo {
+            *valor = *v;
+            mudou = true;
+        }
+        x += w;
+    }
+    mudou
+}
+
+/// Botão "Analisar" com o ícone de barras.
+fn botao_analisar(ui: &mut Ui) -> egui::Response {
+    let fonte = tema::forte(14.0);
+    let g = ui.painter().layout_no_wrap("Analisar".into(), fonte, TEXTO);
+    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 54.0, 36.0), Sense::click());
+    ui.painter().rect(r, 18.0, if resp.hovered() { SELECIONADO } else { SUPERFICIE_2 }, Stroke::new(1.0, BORDA), StrokeKind::Inside);
+    let c = Pos2::new(r.left() + 22.0, r.center().y);
+    for (dx, h) in [(-4.0, 5.0), (0.0, 10.0), (4.0, 7.5)] {
+        ui.painter().line_segment([c + vec2(dx, 5.0), c + vec2(dx, 5.0 - h)], Stroke::new(2.0, TEXTO));
+    }
+    ui.painter().galley(Pos2::new(r.left() + 34.0, r.center().y - g.size().y / 2.0), g, TEXTO);
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Análise"));
+    resp.on_hover_text("Nota de áudio, falas vazias, ritmo e legendas, com correções")
+}
+
+/// Botão redondo com triângulo (quadro anterior/próximo, play).
+fn botao_redondo(ui: &mut Ui, diametro: f32, cheio: bool, desenho: impl FnOnce(&egui::Painter, Pos2, Color32), dica: &str) -> bool {
+    let (r, resp) = ui.allocate_exact_size(vec2(diametro, diametro), Sense::click());
+    let (fundo, cor) = if cheio { (DESTAQUE, FUNDO) } else { (if resp.hovered() { SELECIONADO } else { SUPERFICIE_2 }, TEXTO) };
+    ui.painter().circle(r.center(), diametro / 2.0, fundo, if cheio { Stroke::NONE } else { Stroke::new(1.0, BORDA) });
+    desenho(ui.painter(), r.center(), cor);
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, dica));
+    resp.on_hover_text(dica).clicked()
+}
+
+impl OzVideo {
+    /// Tempo atual · ◀ ▶ ▶ · duração (como no protótipo).
+    fn transporte(&mut self, ui: &mut Ui, r: Rect) {
+        let c = r.center();
+        let dur = if let Some(m) = &self.motion { Tick(m.mapa.fim_clipe().0 - m.mapa.inicio_clipe.0) } else { self.duracao };
+        ui.painter().text(c - vec2(118.0, 0.0), Align2::RIGHT_CENTER, regua::timecode(self.cursor, self.fps), tema::mono(14.0), TEXTO);
+        ui.painter().text(c + vec2(118.0, 0.0), Align2::LEFT_CENTER, regua::timecode(dur, self.fps), tema::mono(14.0), ROTULO);
+        let botoes = Rect::from_center_size(c, vec2(178.0, 46.0));
+        let mut t = ui.new_child(egui::UiBuilder::new().max_rect(botoes).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        t.spacing_mut().item_spacing.x = 12.0;
+        let quadro = regua::tick(1.0 / self.fps);
+        if botao_redondo(&mut t, 36.0, false, |p, c, cor| {
+            p.add(egui::Shape::convex_polygon(vec![c + vec2(3.0, -4.5), c + vec2(3.0, 4.5), c + vec2(-4.0, 0.0)], cor, Stroke::NONE));
+        }, "Quadro anterior (←)") {
+            self.cursor = Tick((self.cursor.0 - quadro.0).max(0));
+        }
+        let tocando = self.tocando.is_some();
+        if botao_redondo(&mut t, 46.0, true, |p, c, cor| {
+            if tocando {
+                p.rect_filled(Rect::from_center_size(c - vec2(3.5, 0.0), vec2(3.5, 13.0)), 1.0, cor);
+                p.rect_filled(Rect::from_center_size(c + vec2(3.5, 0.0), vec2(3.5, 13.0)), 1.0, cor);
+            } else {
+                p.add(egui::Shape::convex_polygon(vec![c + vec2(-4.0, -7.0), c + vec2(-4.0, 7.0), c + vec2(7.0, 0.0)], cor, Stroke::NONE));
+            }
+        }, if tocando { "Pausa (Espaço)" } else { "Play (Espaço)" }) {
+            self.alternar_play();
+        }
+        if botao_redondo(&mut t, 36.0, false, |p, c, cor| {
+            p.add(egui::Shape::convex_polygon(vec![c + vec2(-3.0, -4.5), c + vec2(-3.0, 4.5), c + vec2(4.0, 0.0)], cor, Stroke::NONE));
+        }, "Próximo quadro (→)") {
+            self.cursor = Tick((self.cursor.0 + quadro.0).min(self.duracao.0));
+        }
+    }
+}
+
+impl OzVideo {
+    /// Painel da esquerda: Camadas · Mídia · Presets (com o motion aberto, os elementos dele).
+    fn painel_da_esquerda(&mut self, ui: &mut Ui) {
+        if self.motion.is_some() {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.painel_esquerdo(ui));
+            return;
+        }
+        let mut a = self.aba_esquerda;
+        ui.scope(|ui| {
+            ui.set_width(ui.available_width());
+            segmentado_largo(ui, &mut a, &[(AbaEsquerda::Camadas, "Camadas"), (AbaEsquerda::Midia, "Mídia"), (AbaEsquerda::Presets, "Presets")]);
+        });
+        self.aba_esquerda = a;
+        ui.add_space(16.0);
+        match self.aba_esquerda {
+            AbaEsquerda::Camadas => {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.painel_esquerdo(ui));
+            }
+            AbaEsquerda::Midia => self.painel_midia(ui),
+            AbaEsquerda::Presets => self.painel_presets(ui),
+        }
+    }
+
+    /// Mídias do projeto (tudo o que foi importado). Dois cliques põem no cursor.
+    fn painel_midia(&mut self, ui: &mut Ui) {
+        use filmcraft_project::ItemKind;
+        let mut itens: Vec<(filmcraft_project::ItemId, String, &'static str, Color32, f64)> = self
+            .sessao
+            .project
+            .items
+            .values()
+            .filter_map(|i| match &i.kind {
+                ItemKind::Media(m) => {
+                    let motion = modelo::caminho_motion(&self.sessao.project, i.id).is_some();
+                    let (tipo, cor) = if motion {
+                        ("MOTION", COR_MOTION)
+                    } else if m.info.has_video() && m.info.duration.0 <= 0 {
+                        ("IMAGEM", COR_VIDEO)
+                    } else if m.info.has_video() {
+                        ("VÍDEO", COR_VIDEO)
+                    } else {
+                        ("ÁUDIO", COR_AUDIO)
+                    };
+                    Some((i.id, i.name.clone(), tipo, cor, regua::seg(i.duration())))
+                }
+                _ => None,
+            })
+            .collect();
+        itens.sort_by_key(|(_, n, ..)| n.to_lowercase());
+        rotulo(ui, &format!("MÍDIA · {}", itens.len()));
+        ui.add_space(8.0);
+        let mut colocar = None;
+        egui::ScrollArea::vertical().auto_shrink([false, false]).max_height(ui.available_height() - 40.0).show(ui, |ui| {
+            if itens.is_empty() {
+                ui.label(egui::RichText::new("Nada importado ainda.").color(TEXTO_FRACO));
+            }
+            for (id, nome, tipo, cor, dur) in &itens {
+                let detalhe = if *dur > 0.0 { format!("{tipo} · {}", regua::timecode(regua::tick(*dur), self.fps).trim_start_matches("00:")) } else { tipo.to_string() };
+                let r = linha_lista(ui, *cor, nome, &detalhe, false).on_hover_text("Dois cliques para pôr no cursor");
+                if r.double_clicked() {
+                    colocar = Some(*id);
+                }
+            }
+        });
+        if ui.small_button("Importar mídia…").clicked() {
+            self.dialogo_importar();
+        }
+        if let Some(id) = colocar {
+            let r = edicao::colocar_item(&mut self.sessao, id, self.cursor).map(|_| ());
+            self.depois_de_editar(r);
+        }
+    }
+}
+
+/// Segmentado ocupando a largura toda (Camadas · Mídia · Presets).
+fn segmentado_largo<T: Copy + PartialEq>(ui: &mut Ui, valor: &mut T, opcoes: &[(T, &str)]) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::hover());
+    ui.painter().rect_filled(r, 19.0, SUPERFICIE_2);
+    let w = (r.width() - 8.0) / opcoes.len() as f32;
+    for (k, (v, nome)) in opcoes.iter().enumerate() {
+        let b = Rect::from_min_size(Pos2::new(r.left() + 4.0 + w * k as f32, r.top() + 4.0), vec2(w, r.height() - 8.0));
+        let resp = ui.interact(b, ui.id().with(("segl", *nome)), Sense::click());
+        let ativo = *valor == *v;
+        if ativo {
+            ui.painter().rect_filled(b, 15.0, DESTAQUE);
+        } else if resp.hovered() {
+            ui.painter().rect_filled(b, 15.0, SELECIONADO);
+        }
+        ui.painter().text(b.center(), Align2::CENTER_CENTER, *nome, egui::FontId::proportional(13.5), if ativo { FUNDO } else { TEXTO_FRACO });
+        if resp.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, *nome));
+        if resp.clicked() {
+            *valor = *v;
+        }
+    }
+}
+
+/// Linha de camada do protótipo: cor, nome, tipo e o olho (mostrar/ocultar). Devolve a linha e
+/// se o olho foi clicado.
+fn linha_camada(ui: &mut Ui, cor: Color32, nome: &str, tipo: &str, selecionado: bool, ativo: bool) -> (egui::Response, bool) {
+    let largura = ui.available_width();
+    let (r, resp) = ui.allocate_exact_size(vec2(largura, 40.0), Sense::click());
+    let olho_r = Rect::from_center_size(r.right_center() - vec2(18.0, 0.0), vec2(26.0, 26.0));
+    let olho = ui.interact(olho_r, ui.id().with(("olho", nome, r.top() as i32)), Sense::click());
+    let p = ui.painter();
+    if selecionado {
+        p.rect(r, 10.0, SELECIONADO, Stroke::new(1.0, BORDA_FORTE), StrokeKind::Inside);
+    } else if resp.hovered() {
+        p.rect_filled(r, 10.0, SUPERFICIE);
+    }
+    let apagado = |c: Color32| if ativo { c } else { c.gamma_multiply(0.4) };
+    p.rect_filled(Rect::from_center_size(r.left_center() + vec2(16.0, 0.0), vec2(11.0, 11.0)), 3.0, apagado(cor));
+    p.text(r.left_center() + vec2(32.0, 0.0), Align2::LEFT_CENTER, cortar(nome, 22), egui::FontId::proportional(14.0), apagado(if selecionado { Color32::WHITE } else { TEXTO_2 }));
+    p.text(olho_r.left_center() - vec2(6.0, 0.0), Align2::RIGHT_CENTER, tipo, tema::mono(10.5), ROTULO);
+    // olho desenhado: aberto (ativo) ou riscado
+    let c = olho_r.center();
+    let cor_olho = if olho.hovered() { TEXTO } else { ROTULO };
+    let mut contorno = Vec::new();
+    for k in 0..=16 {
+        let t = k as f32 / 16.0 * std::f32::consts::TAU;
+        contorno.push(c + vec2(7.0 * t.cos(), 4.2 * t.sin()));
+    }
+    p.add(egui::Shape::closed_line(contorno, Stroke::new(1.3, cor_olho)));
+    p.circle_filled(c, 2.0, cor_olho);
+    if !ativo {
+        p.line_segment([c + vec2(-7.0, 6.0), c + vec2(7.0, -6.0)], Stroke::new(1.4, cor_olho));
+    }
+    olho.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, if ativo { "Ocultar" } else { "Mostrar" }));
+    let clicou = olho.on_hover_text(if ativo { "Ocultar" } else { "Mostrar" }).clicked();
+    (resp, clicou)
+}
+
+/// Chave liga/desliga (como a do Ímã no protótipo).
+fn chave(ui: &mut Ui, ligado: &mut bool) -> egui::Response {
+    let (r, mut resp) = ui.allocate_exact_size(vec2(38.0, 22.0), Sense::click());
+    if resp.clicked() {
+        *ligado = !*ligado;
+        resp.mark_changed();
+    }
+    let t = ui.ctx().animate_bool_responsive(resp.id, *ligado);
+    let fundo = if *ligado { DESTAQUE } else { BORDA_FORTE };
+    ui.painter().rect_filled(r, 11.0, fundo);
+    let x = egui::lerp((r.left() + 11.0)..=(r.right() - 11.0), t);
+    ui.painter().circle_filled(Pos2::new(x, r.center().y), 8.0, if *ligado { FUNDO } else { TEXTO_FRACO });
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let l = *ligado;
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, l, "Ímã"));
+    resp
+}
+
+/// Nome da trilha na timeline: o que ela tem (Motion, Vídeo, Áudio).
+fn nome_da_trilha(t: &Trilha) -> &'static str {
+    if t.sigla.starts_with('A') {
+        "Áudio"
+    } else if !t.clipes.is_empty() && t.clipes.iter().all(|c| c.tipo == Tipo::Motion) {
+        "Motion"
+    } else {
+        "Vídeo"
+    }
 }

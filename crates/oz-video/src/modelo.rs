@@ -38,6 +38,8 @@ pub struct Clipe {
     pub velocidade: f64,
     /// Qual trilha de som do arquivo o clipe toca.
     pub trilha_som: usize,
+    /// Ligado (o olho da camada); desligado não aparece nem toca.
+    pub ativo: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -78,6 +80,7 @@ pub fn trilhas(projeto: &Project, seq: &Sequence) -> Vec<Trilha> {
                         arquivo_motion,
                         velocidade: c.speed,
                         trilha_som: c.audio_stream,
+                        ativo: c.enabled,
                     }
                 })
                 .collect(),
@@ -85,7 +88,7 @@ pub fn trilhas(projeto: &Project, seq: &Sequence) -> Vec<Trilha> {
         .collect()
 }
 
-fn caminho_motion(projeto: &Project, item: filmcraft_project::ItemId) -> Option<String> {
+pub fn caminho_motion(projeto: &Project, item: filmcraft_project::ItemId) -> Option<String> {
     let ItemKind::Media(m) = &projeto.item(item)?.kind else { return None };
     let MediaRef::File { path } = &m.media else { return None };
     let e_motion = path.rsplit('.').next().is_some_and(|e| e.eq_ignore_ascii_case(oz_ponte::EXTENSAO));

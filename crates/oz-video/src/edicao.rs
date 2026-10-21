@@ -103,6 +103,13 @@ pub fn importar(s: &mut Session, caminho: &str, t: Tick) -> Result<serde_json::V
         let _ = s.execute("project.delete", json!({"items": [item.0]}));
         return s.execute("graphics.newFromFile", json!({"path": caminho, "time": t.0})).map_err(|e| e.to_string());
     }
+    colocar_item(s, item, t)
+}
+
+/// Põe no cursor um item que já está no projeto (aba Mídia): imagem e som ligados, a imagem
+/// acima do que já aparece no trecho e o som na primeira trilha de áudio livre.
+pub fn colocar_item(s: &mut Session, item: filmcraft_project::ItemId, t: Tick) -> Result<serde_json::Value, String> {
+    let (imagem, _) = s.project.source_streams(item);
     let dur = s.project.item(item).map(|i| i.duration()).unwrap_or(Tick::ZERO);
     let (fim, q) = (Tick(t.0.saturating_add(dur.0)), s.active_sequence().ok_or("sem sequência")?);
     let ocupada = |tr: &filmcraft_project::Track| tr.items.iter().any(|i| i.start < fim && i.start + i.duration > t);
