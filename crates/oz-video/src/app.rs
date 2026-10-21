@@ -131,6 +131,13 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Palavras da legenda de cada motion de legenda (arquivo → (início relativo, fim, texto)),
+    /// para a timeline desenhar uma pílula por palavra.
+    palavras_legenda: HashMap<String, Vec<(f64, f64, String)>>,
+    /// Motion do clipe escolhido, lido para o Nível rápido (sem abrir o motion).
+    motion_rapido: Option<MotionRapido>,
+    /// Ctrl+Z das mudanças do Nível rápido: (arquivo, conteúdo antes, item, revisão da sessão).
+    desfazer_rapido: Vec<(String, Vec<u8>, filmcraft_project::ItemId, u64)>,
     /// Aba do painel da esquerda (Camadas · Mídia · Presets, como no protótipo).
     aba_esquerda: AbaEsquerda,
     /// Ímã da timeline ligado.
@@ -257,6 +264,9 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            palavras_legenda: HashMap::new(),
+            motion_rapido: None,
+            desfazer_rapido: Vec::new(),
             aba_esquerda: AbaEsquerda::Camadas,
             ima: true,
             area_segura: false,
@@ -366,12 +376,17 @@ impl OzVideo {
             if let Some(seq) = app.sessao.active_sequence() {
                 let (w, h, fps) = (seq.settings.width, seq.settings.height, (seq.settings.frame_rate.num, seq.settings.frame_rate.den));
                 if let Some((proj, comp, comeco)) = oz_ponte::legendas::motion_legendas(w, h, fps, &palavras, &Default::default()) {
-                    let arq = std::env::temp_dir().join("oz-video").join("Legendas-demo.ozmotion");
+                    let pasta = app.config.pasta_cache().join("exemplo");
+                    let _ = std::fs::create_dir_all(&pasta);
+                    let arq = pasta.join("Legendas-demo.ozmotion");
                     let dados = oz_ponte::legendas::DadosLegendas { palavras: palavras.clone(), estilo: Default::default() };
                     let _ = std::fs::write(&arq, oz_ponte::escrever_arquivo_com(&proj, comp, Some(json!({ oz_ponte::legendas::CHAVE_EXTRA: dados }))));
                     let r = app.sessao.execute("graphics.newFromFile", json!({"path": arq.to_string_lossy(), "time": comeco.0}));
                     app.recarregar();
                     app.cursor = s(7.8);
+                    if let Some(clip) = r.as_ref().ok().and_then(|r| r["clip"].as_u64()).map(ClipId) {
+                        app.selecionar(clip);
+                    }
                     if args.iter().any(|a| a == "--legendas-demo-motion")
                         && let Some(clip) = r.ok().and_then(|r| r["clip"].as_u64()).map(ClipId)
                     {
@@ -427,6 +442,7 @@ impl OzVideo {
             self.fps = seq.settings.frame_rate.num as f64 / seq.settings.frame_rate.den.max(1) as f64;
         }
         self.duracao = modelo::duracao(&self.trilhas);
+        self.ler_palavras_das_legendas();
         self.visor_chave = None;
         self.miniaturas.clear();
         // a onda do som é recalculada fora da tela, para não travar
@@ -944,17 +960,26 @@ impl OzVideo {
             campo(ui, "Fim", &regua::timecode(c.fim, self.fps));
             campo(ui, "Duração", &regua::timecode(Tick(c.fim.0 - c.inicio.0), self.fps));
         });
+        if c.tipo == Tipo::Motion {
+            ui.add_space(14.0);
+            let mut nivel = 0;
+            if segmentado(ui, &mut nivel, &[(0, "Nível rápido"), (1, "Nível motion")]) && nivel == 1 {
+                self.abrir_motion(c.id);
+                return;
+            }
+            ui.add_space(14.0);
+            self.nivel_rapido(ui, &c);
+        }
         if c.tipo != Tipo::Audio {
             ui.add_space(14.0);
             self.painel_transformacao_clipe(ui, &c);
         }
         if c.tipo == Tipo::Motion {
-            ui.add_space(14.0);
-            if ui.button("Abrir motion").clicked() {
+            ui.add_space(18.0);
+            if ui.add(egui::Button::new(egui::RichText::new("◇  Abrir no motion").font(tema::forte(13.5))).min_size(vec2(ui.available_width(), 40.0))).on_hover_text("Editor completo: camadas, keyframes e curvas (ou dois cliques no clipe)").clicked() {
                 self.abrir_motion(c.id);
             }
-            ui.label(egui::RichText::new("Ou dois cliques no clipe.").small().color(TEXTO_FRACO));
-            ui.add_space(8.0);
+            ui.add_space(10.0);
             if ui.button("Pacote para o After").on_hover_text("Script .jsx que recria este motion no After Effects, mais um relatório").clicked() {
                 self.pacote_after(&c);
             }
@@ -1158,7 +1183,7 @@ impl OzVideo {
                 // 3) desenho
                 for (tr, (sigla, linha)) in self.trilhas.iter().zip(&linhas) {
                     cab.text(Pos2::new(cabecas.left() + 18.0, linha.center().y), Align2::LEFT_CENTER, sigla, tema::mono(11.0), ROTULO);
-                    cab.text(Pos2::new(cabecas.left() + 46.0, linha.center().y), Align2::LEFT_CENTER, nome_da_trilha(tr), egui::FontId::proportional(14.0), TEXTO_2);
+                    cab.text(Pos2::new(cabecas.left() + 46.0, linha.center().y), Align2::LEFT_CENTER, self.nome_da_trilha(tr), egui::FontId::proportional(14.0), TEXTO_2);
                     linhas_h.hline(corpo.x_range(), linha.top(), Stroke::new(1.0, DIVISOR_FRACO));
                     for c in &tr.clipes {
                         let (mut ini, mut fim, mut destino) = (c.inicio, c.fim, *linha);
@@ -1189,11 +1214,16 @@ impl OzVideo {
                         // a onda acompanha o corte: no arraste da borda do começo, a mídia corre junto
                         let fonte_ini = regua::seg(c.corte_inicio) + regua::seg(Tick(ini.0 - c.inicio.0)) * c.velocidade;
                         let picos = (c.tipo == Tipo::Audio && r.width() > 2.0).then(|| self.ondas.pedir(&self.sessao, c.item, c.trilha_som, ui.ctx())).flatten();
-                        desenhar_clipe(&p, r, cor_tipo(c.tipo), &c.nome, self.selecionado == Some(c.id) || fantasma, |p, r| {
-                            if let Some(picos) = &picos {
-                                onda_do_clipe(p, r, &self.regua, ini, fonte_ini, c.velocidade, picos);
-                            }
-                        });
+                        let palavras = c.arquivo_motion.as_ref().and_then(|a| self.palavras_legenda.get(a));
+                        let selecionado = self.selecionado == Some(c.id) || fantasma;
+                        match palavras {
+                            Some(pal) => pilulas_da_legenda(&p, r, &self.regua, ini, regua::seg(c.corte_inicio), pal, self.cursor, selecionado),
+                            None => desenhar_clipe(&p, r, cor_tipo(c.tipo), &c.nome, selecionado, |p, r| {
+                                if let Some(picos) = &picos {
+                                    onda_do_clipe(p, r, &self.regua, ini, fonte_ini, c.velocidade, picos);
+                                }
+                            }),
+                        }
                     }
                 }
             }
@@ -1789,6 +1819,7 @@ impl OzVideo {
         self.sessao.media.remove(m.item);
         self.revisao_motion += 1;
         self.miniaturas.clear();
+        self.ler_palavras_das_legendas();
         Ok(())
     }
 
@@ -1799,6 +1830,17 @@ impl OzVideo {
                 && let Err(e) = self.gravar_motion(p) {
                     self.aviso = Some(e);
                 }
+            return;
+        }
+        // a última mudança foi no Nível rápido (nada mudou na timeline depois): volta o arquivo
+        if let Some((arq, antes, item, rev)) = self.desfazer_rapido.last().cloned()
+            && rev == self.sessao.revision
+        {
+            self.desfazer_rapido.pop();
+            match std::fs::write(&arq, antes) {
+                Ok(()) => self.motion_mudou_no_disco(item),
+                Err(e) => self.aviso = Some(format!("Não consegui voltar o motion: {e}")),
+            }
             return;
         }
         let r = edicao::desfazer(&mut self.sessao);
@@ -5556,13 +5598,330 @@ fn chave(ui: &mut Ui, ligado: &mut bool) -> egui::Response {
     resp
 }
 
-/// Nome da trilha na timeline: o que ela tem (Motion, Vídeo, Áudio).
-fn nome_da_trilha(t: &Trilha) -> &'static str {
-    if t.sigla.starts_with('A') {
-        "Áudio"
-    } else if !t.clipes.is_empty() && t.clipes.iter().all(|c| c.tipo == Tipo::Motion) {
-        "Motion"
-    } else {
-        "Vídeo"
+impl OzVideo {
+    /// Nome da trilha na timeline: o que ela tem (Legenda, Motion, Vídeo, Áudio).
+    fn nome_da_trilha(&self, t: &Trilha) -> &'static str {
+        let legenda = |c: &Clipe| c.arquivo_motion.as_ref().is_some_and(|a| self.palavras_legenda.contains_key(a));
+        if t.sigla.starts_with('A') {
+            "Áudio"
+        } else if !t.clipes.is_empty() && t.clipes.iter().all(legenda) {
+            "Legenda"
+        } else if !t.clipes.is_empty() && t.clipes.iter().all(|c| c.tipo == Tipo::Motion) {
+            "Motion"
+        } else {
+            "Vídeo"
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Legenda na timeline e Nível rápido (como no protótipo)
+// ---------------------------------------------------------------------------------------------
+
+/// Cor da legenda (dourada, como no protótipo).
+const COR_LEGENDA: Color32 = Color32::from_rgb(0xC9, 0xA2, 0x3A);
+
+/// O motion de um clipe lido do disco (Nível rápido).
+struct MotionRapido {
+    clip: ClipId,
+    revisao: u64,
+    projeto: EcProject,
+    comp: EcItemId,
+    legendas: Option<oz_ponte::legendas::DadosLegendas>,
+    /// Primeira camada de texto.
+    texto: Option<usize>,
+}
+
+/// Uma pílula por palavra (a palavra sob o cursor em destaque).
+#[allow(clippy::too_many_arguments)]
+fn pilulas_da_legenda(p: &egui::Painter, r: Rect, regua: &Regua, inicio: Tick, corte: f64, palavras: &[(f64, f64, String)], cursor: Tick, selecionado: bool) {
+    if selecionado {
+        p.rect_stroke(r.expand(1.0), 6.0, Stroke::new(1.0, COR_LEGENDA.gamma_multiply(0.6)), StrokeKind::Outside);
+    }
+    let t0 = regua::seg(inicio) - corte;
+    let agora = regua::seg(cursor);
+    let fundo = Color32::from_rgb(0x3A, 0x2E, 0x10);
+    for (a, b, texto) in palavras {
+        let (ta, tb) = (t0 + a, t0 + b);
+        let x0 = regua.x(regua::tick(ta)).max(r.left());
+        let x1 = regua.x(regua::tick(tb)).min(r.right()) - 2.0;
+        if x1 - x0 < 2.0 {
+            continue;
+        }
+        let pr = Rect::from_x_y_ranges(x0..=x1, (r.top() + 3.0)..=(r.bottom() - 3.0));
+        let falando = agora >= ta && agora < tb;
+        p.rect(pr, 5.0, fundo, Stroke::new(if falando { 1.5 } else { 1.0 }, if falando { DESTAQUE } else { COR_LEGENDA }), StrokeKind::Inside);
+        if pr.width() > 18.0 {
+            let max = ((pr.width() - 6.0) / 7.0) as usize;
+            p.text(pr.center(), Align2::CENTER_CENTER, cortar(&texto.to_uppercase(), max.max(1)), tema::mono(10.5), Color32::from_rgb(0xF1, 0xD9, 0x8C));
+        }
+    }
+}
+
+/// Campo do protótipo: rótulo pequeno em cima e o controle numa caixa.
+fn campo_caixa<R>(ui: &mut Ui, rotulo_txt: &str, largura: f32, dentro: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.allocate_ui_with_layout(vec2(largura, 62.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+        ui.label(egui::RichText::new(rotulo_txt).size(12.5).color(TEXTO_FRACO));
+        ui.add_space(2.0);
+        egui::Frame::new().fill(SUPERFICIE_2).stroke(Stroke::new(1.0, BORDA)).corner_radius(10).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+            ui.set_width(largura - 26.0);
+            dentro(ui)
+        })
+        .inner
+    })
+    .inner
+}
+
+/// Botão de cor do protótipo: amostra + nome; o clique abre o seletor. Devolve se mudou e se
+/// terminou (soltou o arraste ou fechou).
+fn chip_cor(ui: &mut Ui, nome: &str, cor: &mut [f32; 4], ligado: Option<&mut bool>, largura: f32) -> (bool, bool) {
+    let (r, resp) = ui.allocate_exact_size(vec2(largura, 42.0), Sense::click());
+    let ativo = ligado.as_ref().is_none_or(|l| **l);
+    ui.painter().rect(r, 10.0, if resp.hovered() { SUPERFICIE } else { SUPERFICIE_2 }, Stroke::new(1.0, BORDA), StrokeKind::Inside);
+    let amostra = Rect::from_center_size(r.left_center() + vec2(22.0, 0.0), vec2(22.0, 22.0));
+    let c32: Color32 = egui::Rgba::from_rgba_unmultiplied(cor[0], cor[1], cor[2], cor[3]).into();
+    if ativo {
+        ui.painter().rect_filled(amostra, 5.0, c32);
+    }
+    ui.painter().rect_stroke(amostra, 5.0, Stroke::new(1.0, BORDA_FORTE), StrokeKind::Inside);
+    if !ativo {
+        ui.painter().line_segment([amostra.left_bottom(), amostra.right_top()], Stroke::new(1.2, ROTULO));
+    }
+    ui.painter().text(r.left_center() + vec2(44.0, 0.0), Align2::LEFT_CENTER, nome, egui::FontId::proportional(13.5), if ativo { TEXTO } else { ROTULO });
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, nome));
+    let mut mudou = false;
+    let mut fim = false;
+    let mut ligado = ligado;
+    egui::Popup::from_toggle_button_response(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        if let Some(l) = ligado.as_deref_mut() {
+            if ui.checkbox(l, "Ligado").changed() {
+                mudou = true;
+                fim = true;
+            }
+        }
+        let mut c = egui::Color32::from(egui::Rgba::from_rgba_unmultiplied(cor[0], cor[1], cor[2], cor[3]));
+        let r = egui::widgets::color_picker::color_picker_color32(ui, &mut c, egui::widgets::color_picker::Alpha::Opaque);
+        if r {
+            let f = egui::Rgba::from(c).to_rgba_unmultiplied();
+            *cor = [f[0], f[1], f[2], f[3]];
+            mudou = true;
+            if let Some(l) = ligado.as_deref_mut() {
+                *l = true;
+            }
+        }
+        if ui.input(|i| i.pointer.any_released()) {
+            fim = true;
+        }
+    });
+    (mudou, fim)
+}
+
+impl OzVideo {
+    /// Lê as palavras de cada motion de legenda da timeline (uma vez por recarga).
+    fn ler_palavras_das_legendas(&mut self) {
+        let mut novo = HashMap::new();
+        for c in self.trilhas.iter().flat_map(|t| &t.clipes) {
+            let Some(a) = &c.arquivo_motion else { continue };
+            if novo.contains_key(a) {
+                continue;
+            }
+            let Some(dados) = std::fs::read(a).ok().and_then(|b| oz_ponte::ler_extras(&b)).and_then(|e| e.get(oz_ponte::legendas::CHAVE_EXTRA).cloned()).and_then(|d| serde_json::from_value::<oz_ponte::legendas::DadosLegendas>(d).ok()) else {
+                continue;
+            };
+            let Some(primeira) = dados.palavras.first().map(|p| regua::seg(p.inicio)) else { continue };
+            let lista = dados.palavras.iter().map(|p| (regua::seg(p.inicio) - primeira, regua::seg(p.fim) - primeira, p.texto.clone())).collect();
+            novo.insert(a.clone(), lista);
+        }
+        self.palavras_legenda = novo;
+    }
+
+    /// O arquivo do motion mudou por fora do editor de motion: o FilmCraft relê e a tela também.
+    fn motion_mudou_no_disco(&mut self, item: filmcraft_project::ItemId) {
+        self.sessao.media.remove(item);
+        self.revisao_motion += 1;
+        self.miniaturas.clear();
+        self.motion_rapido = None;
+        self.visor_chave = None;
+        self.ler_palavras_das_legendas();
+    }
+
+    /// Grava o motion do clipe mudado no Nível rápido (com Ctrl+Z).
+    fn gravar_rapido(&mut self, c: &Clipe, projeto: EcProject, comp: EcItemId, legendas: Option<oz_ponte::legendas::DadosLegendas>, passo_novo: bool) {
+        let Some(arq) = c.arquivo_motion.clone() else { return };
+        let antes = std::fs::read(&arq).unwrap_or_default();
+        let extras = legendas.as_ref().map(|d| json!({ oz_ponte::legendas::CHAVE_EXTRA: d }));
+        if let Err(e) = std::fs::write(&arq, oz_ponte::escrever_arquivo_com(&projeto, comp, extras)) {
+            self.aviso = Some(format!("Não consegui gravar o motion: {e}"));
+            return;
+        }
+        let mesmo_gesto = !passo_novo && self.desfazer_rapido.last().is_some_and(|(a, ..)| *a == arq);
+        if !mesmo_gesto {
+            self.desfazer_rapido.push((arq, antes, c.item, self.sessao.revision));
+        }
+        self.motion_mudou_no_disco(c.item);
+    }
+
+    /// Nível rápido do protótipo: o essencial do motion sem abrir o editor (legenda: preset,
+    /// cores e palavras por vez; texto: texto, fonte, tamanho, cores, sombra e entrada).
+    fn nivel_rapido(&mut self, ui: &mut Ui, c: &Clipe) {
+        let Some(arq) = c.arquivo_motion.clone() else { return };
+        let fresco = self.motion_rapido.as_ref().is_some_and(|m| m.clip == c.id && m.revisao == self.revisao_motion);
+        if !fresco {
+            let bytes = std::fs::read(&arq).unwrap_or_default();
+            let Ok((projeto, comp)) = oz_ponte::ler_arquivo(&bytes) else {
+                ui.label(egui::RichText::new("Não consegui ler o motion.").color(TEXTO_FRACO));
+                return;
+            };
+            let legendas = oz_ponte::ler_extras(&bytes).and_then(|e| e.get(oz_ponte::legendas::CHAVE_EXTRA).cloned()).and_then(|d| serde_json::from_value(d).ok());
+            let n = projeto.comp(comp).map(|k| k.layers.len()).unwrap_or(0);
+            let texto = (0..n).find(|i| oz_ponte::criar::ler_texto(&projeto, comp, *i).is_some());
+            self.motion_rapido = Some(MotionRapido { clip: c.id, revisao: self.revisao_motion, projeto, comp, legendas, texto });
+        }
+        let Some(m) = &self.motion_rapido else { return };
+        let largura = ui.available_width();
+        let meia = (largura - 10.0) / 2.0;
+
+        if let Some(dados) = &m.legendas {
+            let atual = dados.estilo.clone();
+            rotulo(ui, "PRESET DA LEGENDA");
+            ui.add_space(6.0);
+            let mut novo = galeria_presets(ui, &atual, 2);
+            let mut e = atual.clone();
+            ui.add_space(12.0);
+            rotulo(ui, "CORES");
+            ui.add_space(6.0);
+            let mut fim = false;
+            ui.horizontal(|ui| {
+                let (a, fa) = chip_cor(ui, "Texto", &mut e.cor, None, meia);
+                let (b, fb) = chip_cor(ui, "Destaque", &mut e.cor_destaque, None, meia);
+                fim |= (a && fa) || (b && fb) || fa || fb;
+            });
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui.checkbox(&mut e.contorno, "Contorno").changed() {
+                    fim = true;
+                }
+                ui.add_space(12.0);
+                ui.label(egui::RichText::new("Palavras por vez").color(TEXTO_FRACO));
+                if ui.add(egui::DragValue::new(&mut e.palavras_por_bloco).range(1..=8).clamp_existing_to_range(false)).changed() {
+                    fim = true;
+                }
+            });
+            if fim && e != atual {
+                novo = Some(e);
+            }
+            if let Some(n) = novo.filter(|n| *n != atual) {
+                let palavras = dados.palavras.clone();
+                let Some(k) = m.projeto.comp(m.comp) else { return };
+                let (w, h, fps) = (k.width, k.height, (k.frame_rate.num, k.frame_rate.den));
+                if let Some((projeto, comp, _)) = oz_ponte::legendas::motion_legendas(w, h, fps, &palavras, &n) {
+                    let c = c.clone();
+                    self.gravar_rapido(&c, projeto, comp, Some(oz_ponte::legendas::DadosLegendas { palavras, estilo: n }), true);
+                }
+            }
+            return;
+        }
+
+        let Some(i) = m.texto else {
+            ui.label(egui::RichText::new("Este motion não tem texto. Use \"Abrir no motion\" para editar as camadas.").small().color(TEXTO_FRACO));
+            return;
+        };
+        let Some(atual) = oz_ponte::criar::ler_texto(&m.projeto, m.comp, i) else { return };
+        let sombra_atual = oz_ponte::criar::ler_sombra(&m.projeto, m.comp, i);
+        let mut t = atual.clone();
+        let mut passo = false;
+        let mut gravar = false;
+        rotulo(ui, "TEXTO");
+        ui.add_space(6.0);
+        let caixa = ui.add(egui::TextEdit::multiline(&mut t.texto).desired_rows(1).desired_width(f32::INFINITY));
+        if caixa.gained_focus() {
+            self.gesto_texto = false;
+        }
+        if caixa.changed() {
+            gravar = true;
+            // a digitação inteira (até sair da caixa) é um passo só no Ctrl+Z
+            passo = !self.gesto_texto;
+            self.gesto_texto = true;
+        }
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            let fontes = self.fontes.get();
+            campo_caixa(ui, "Fonte", largura - 96.0, |ui| {
+                egui::ComboBox::from_id_salt("fonte-rapida").width(ui.available_width()).selected_text(&t.fonte).show_ui(ui, |ui| {
+                    egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
+                        for (familia, estilos) in fontes.into_iter().flatten() {
+                            if ui.selectable_label(familia.eq_ignore_ascii_case(&t.fonte), familia).clicked() {
+                                t.fonte = familia.clone();
+                                if !estilos.iter().any(|e| e.eq_ignore_ascii_case(&t.estilo)) {
+                                    t.estilo = estilos.iter().find(|e| e.eq_ignore_ascii_case("Bold")).or(estilos.first()).cloned().unwrap_or_else(|| "Regular".into());
+                                }
+                                gravar = true;
+                                passo = true;
+                            }
+                        }
+                    });
+                });
+            });
+            campo_caixa(ui, "Tamanho", 86.0, |ui| {
+                let r = ui.add(egui::DragValue::new(&mut t.tamanho).speed(0.5).range(4.0..=800.0).clamp_existing_to_range(false).fixed_decimals(0));
+                if r.changed() {
+                    gravar = true;
+                    passo |= comeco_de_gesto(&r);
+                }
+            });
+        });
+        ui.add_space(10.0);
+        rotulo(ui, "CORES");
+        ui.add_space(6.0);
+        let mut contorno_ligado = t.contorno > 0.0;
+        let mut sombra = sombra_atual.unwrap_or_default();
+        let mut sombra_ligada = sombra_atual.is_some();
+        let mut mudou_sombra = false;
+        ui.horizontal(|ui| {
+            let (a, fa) = chip_cor(ui, "Texto", &mut t.cor, None, meia);
+            let (b, fb) = chip_cor(ui, "Contorno", &mut t.cor_contorno, Some(&mut contorno_ligado), meia);
+            if a || b {
+                gravar = true;
+                passo |= fa || fb;
+            }
+        });
+        if contorno_ligado != (atual.contorno > 0.0) {
+            t.contorno = if contorno_ligado { (t.tamanho * 0.06).round().max(2.0) } else { 0.0 };
+            gravar = true;
+            passo = true;
+        }
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            let (s1, _) = chip_cor(ui, "Sombra", &mut sombra.cor, Some(&mut sombra_ligada), meia);
+            mudou_sombra |= s1;
+        });
+        ui.add_space(12.0);
+        rotulo(ui, "ANIMAÇÃO · ENTRADA");
+        ui.add_space(6.0);
+        let mut entrada = None;
+        ui.horizontal_wrapped(|ui| {
+            for e in oz_ponte::criar::Entrada::TODAS {
+                if ui.button(e.nome()).clicked() {
+                    entrada = Some(e);
+                }
+            }
+        });
+        let c = c.clone();
+        if gravar || mudou_sombra || entrada.is_some() {
+            let Some(m) = &self.motion_rapido else { return };
+            let mut projeto = m.projeto.clone();
+            let comp = m.comp;
+            oz_ponte::criar::escrever_texto(&mut projeto, comp, i, &t);
+            if mudou_sombra {
+                oz_ponte::criar::escrever_sombra(&mut projeto, comp, i, sombra_ligada.then_some(sombra));
+            }
+            if let Some(e) = entrada {
+                oz_ponte::criar::aplicar_entrada(&mut projeto, comp, i, e);
+            }
+            self.gravar_rapido(&c, projeto, comp, None, passo || mudou_sombra || entrada.is_some());
+        }
     }
 }

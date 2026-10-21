@@ -869,3 +869,30 @@ fn zoom_da_timeline_do_visor_e_qualidade_da_previa() {
     assert!(w.abs_diff(seq_w / 4) <= 2, "{w} contra {}", seq_w / 4);
 }
 
+
+#[test]
+fn nivel_rapido_muda_o_motion_sem_abrir_e_ctrl_z_volta() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    h.key_press(Key::T);
+    h.run_steps(4);
+    let clip = h.state().motion.as_ref().unwrap().clip;
+    h.state_mut().fechar_motion();
+    h.state_mut().selecionar(clip);
+    h.run_steps(3);
+    assert!(h.state().motion.is_none());
+    let arq = h.state().clipe(clip).unwrap().arquivo_motion.clone().unwrap();
+    let escala_no_comeco = || {
+        let (p, comp) = oz_ponte::ler_arquivo(&std::fs::read(&arq).unwrap()).unwrap();
+        let l = &p.comp(comp).unwrap().layers[0];
+        l.props.prop("transform/scale").unwrap().value_at(l.layer_time(l.in_point))
+    };
+    let antes = escala_no_comeco();
+    h.get_all_by_role_and_label(egui::accesskit::Role::Button, "Escala").next().expect("entrada no nível rápido").click();
+    h.run_steps(3);
+    assert_eq!(escala_no_comeco(), effectcraft_keyframe::Value::Vec3([0.0, 0.0, 100.0]), "gravou no arquivo sem abrir o motion");
+    assert!(h.state().motion.is_none());
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(3);
+    assert_eq!(escala_no_comeco(), antes, "Ctrl+Z volta o arquivo");
+}
