@@ -423,6 +423,42 @@ mod tests_transicao {
     }
 }
 
+/// Velocidade do clipe em % (100 = normal; 200 = 2×). O clipe muda de duração; o resto da
+/// timeline fica onde está.
+pub fn velocidade(s: &mut Session, clipe: ClipId, pct: f64) -> Resultado {
+    selecionar(s, &[clipe])?;
+    exec(s, "clip.speedDuration", json!({"clips": [clipe.0], "speed": pct.clamp(5.0, 2000.0), "reverse": false, "ripple": false}))
+}
+
+/// Volume do clipe de áudio (ganho em dB; 0 = original).
+pub fn volume(s: &mut Session, clipe: ClipId, db: f64) -> Resultado {
+    exec(s, "clip.audioGain", json!({"clips": [clipe.0], "mode": "set", "db": db.clamp(-60.0, 24.0)}))
+}
+
+pub fn volume_do_clipe(s: &Session, clipe: ClipId) -> f64 {
+    s.active_sequence().and_then(|q| q.find_item(clipe)).map_or(0.0, |(_, i)| i.gain_db)
+}
+
+#[cfg(test)]
+mod tests_velocidade {
+    use super::*;
+
+    #[test]
+    fn dobro_da_velocidade_metade_da_duracao_e_volume() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        let c = s.active_sequence().unwrap().video_tracks[1].items[0].clone();
+        velocidade(&mut s, c.id, 200.0).unwrap();
+        let depois = s.active_sequence().unwrap().find_item(c.id).unwrap().1.clone();
+        assert!((depois.speed - 2.0).abs() < 1e-9);
+        let razao = depois.duration.0 as f64 / c.duration.0 as f64;
+        assert!((razao - 0.5).abs() < 0.02, "metade da duração: {razao}");
+        let a = s.active_sequence().unwrap().audio_tracks[1].items[0].id;
+        volume(&mut s, a, -6.0).unwrap();
+        assert_eq!(volume_do_clipe(&s, a), -6.0);
+    }
+}
+
 #[cfg(test)]
 mod tests_grupo {
     use super::*;

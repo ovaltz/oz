@@ -1119,9 +1119,17 @@ impl OzVideo {
             ui.add_space(10.0);
             self.painel_transicao(ui, &c);
         }
+        if c.tipo == Tipo::Audio {
+            ui.add_space(14.0);
+            self.painel_volume(ui, &c);
+        }
         if self.cor_do_clipe(&c) == COR_MUSICA {
             ui.add_space(14.0);
             self.painel_musica(ui, &c);
+        }
+        if c.tipo != Tipo::Motion {
+            ui.add_space(10.0);
+            self.painel_velocidade(ui, &c);
         }
         if c.tipo == Tipo::Motion {
             ui.add_space(18.0);
@@ -7242,6 +7250,53 @@ impl OzVideo {
                 }
                 None => edicao::tirar_transicao(&mut self.sessao, c.id, entrada),
             };
+            self.depois_de_editar(r);
+        }
+    }
+}
+
+impl OzVideo {
+    /// VOLUME do clipe de áudio (em dB).
+    fn painel_volume(&mut self, ui: &mut Ui, c: &Clipe) {
+        rotulo(ui, "VOLUME");
+        ui.add_space(6.0);
+        let atual = edicao::volume_do_clipe(&self.sessao, c.id);
+        let mut v = atual;
+        let mut soltar = false;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().slider_width = (ui.available_width() - 90.0).max(80.0);
+            let r = ui.add(egui::Slider::new(&mut v, -40.0..=12.0).step_by(0.5).suffix(" dB").show_value(true));
+            soltar = r.drag_stopped() || (r.changed() && !r.dragged());
+        });
+        if soltar && (v - atual).abs() > 1e-9 {
+            let r = edicao::volume(&mut self.sessao, c.id, v);
+            self.depois_de_editar(r);
+        }
+    }
+
+    /// VELOCIDADE: atalhos 0,5× / 1× / 1,5× / 2× e o valor exato.
+    fn painel_velocidade(&mut self, ui: &mut Ui, c: &Clipe) {
+        rotulo(ui, "VELOCIDADE");
+        ui.add_space(6.0);
+        let atual = c.velocidade * 100.0;
+        let mut escolha: Option<f64> = None;
+        ui.horizontal(|ui| {
+            for (pct, nome) in [(50.0, "0,5×"), (100.0, "1×"), (150.0, "1,5×"), (200.0, "2×")] {
+                if aba(ui, nome, (atual - pct).abs() < 0.5).clicked() {
+                    escolha = Some(pct);
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            let mut v = atual;
+            let r = ui.add(egui::DragValue::new(&mut v).speed(1.0).range(5.0..=2000.0).suffix(" %").fixed_decimals(0));
+            if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                escolha = Some(v);
+            }
+            ui.label(egui::RichText::new("o clipe muda de duração; o resto fica no lugar").size(11.0).color(ROTULO));
+        });
+        if let Some(p) = escolha.filter(|p| (p - atual).abs() > 0.01) {
+            let r = edicao::velocidade(&mut self.sessao, c.id, p);
             self.depois_de_editar(r);
         }
     }
