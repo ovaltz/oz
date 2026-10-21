@@ -27,7 +27,40 @@ pub fn mover(s: &mut Session, clipe: ClipId, inicio: Tick, trilha: Option<&str>)
         Some(t) => t.to_string(),
         None => trilha_do_clipe(s, clipe).ok_or("clipe não encontrado")?,
     };
-    exec(s, "timeline.move", json!({"moves": [{"clip": clipe.0, "time": inicio.0.max(0), "track": trilha}], "insert": false, "linked": true}))
+    // o grupo anda junto (mesmo deslocamento, cada um na sua trilha), num passo só
+    let antes = s.active_sequence().and_then(|q| q.find_item(clipe)).map(|(_, i)| i.start).ok_or("clipe não encontrado")?;
+    let delta = inicio.0.max(0) - antes.0;
+    let mut moves = vec![json!({"clip": clipe.0, "time": inicio.0.max(0), "track": trilha})];
+    for outro in membros_do_grupo(s, clipe).into_iter().filter(|c| *c != clipe) {
+        let (Some(t), Some(ini)) = (trilha_do_clipe(s, outro), s.active_sequence().and_then(|q| q.find_item(outro)).map(|(_, i)| i.start)) else { continue };
+        moves.push(json!({"clip": outro.0, "time": (ini.0 + delta).max(0), "track": t}));
+    }
+    exec(s, "timeline.move", json!({"moves": moves, "insert": false, "linked": true}))
+}
+
+/// Os clipes do mesmo grupo (o próprio clipe incluído; sem grupo, só ele).
+pub fn membros_do_grupo(s: &Session, clipe: ClipId) -> Vec<ClipId> {
+    let Some(q) = s.active_sequence() else { return vec![clipe] };
+    let Some(g) = q.find_item(clipe).and_then(|(_, i)| i.group) else { return vec![clipe] };
+    q.all_tracks().flat_map(|t| t.items.iter()).filter(|i| i.group == Some(g)).map(|i| i.id).collect()
+}
+
+/// Agrupa os clipes (precisa de dois ou mais).
+pub fn agrupar(s: &mut Session, clipes: &[ClipId]) -> Resultado {
+    if clipes.len() < 2 {
+        return Err("Escolha dois ou mais clipes (Shift + clique) para agrupar.".into());
+    }
+    selecionar(s, clipes)?;
+    exec(s, "clip.group", json!({}))
+}
+
+/// Desfaz o grupo dos clipes (e de quem está no mesmo grupo).
+pub fn desagrupar(s: &mut Session, clipes: &[ClipId]) -> Resultado {
+    let mut todos: Vec<ClipId> = clipes.iter().flat_map(|c| membros_do_grupo(s, *c)).collect();
+    todos.sort();
+    todos.dedup();
+    selecionar(s, &todos)?;
+    exec(s, "clip.ungroup", json!({}))
 }
 
 /// Sigla da trilha em que o clipe está ("V1", "A2"…).
@@ -260,6 +293,43 @@ mod tests {
         let alvos = [tick(5.0), tick(5.3)];
         assert_eq!(imantar(tick(5.25), &alvos, tick(0.1)), (tick(5.3), Some(tick(5.3))));
         assert_eq!(imantar(tick(5.6), &alvos, tick(0.1)), (tick(5.6), None));
+    }
+}
+
+#[cfg(test)]
+mod tests_grupo {
+    use super::*;
+
+    #[test]
+    fn grupo_anda_junto_e_desagrupa() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        let q = s.active_sequence().unwrap();
+        let v1: Vec<(ClipId, Tick)> = q.video_tracks[0].items.iter().map(|i| (i.id, i.start)).collect();
+        let (a, b) = (v1[0], v1[3]);
+        assert!(agrupar(&mut s, &[a.0]).is_err(), "um clipe só não agrupa");
+        agrupar(&mut s, &[a.0, b.0]).unwrap();
+        // o grupo leva junto o áudio ligado de cada vídeo
+        let membros = membros_do_grupo(&s, a.0);
+        assert!(membros.contains(&a.0) && membros.contains(&b.0) && membros.len() == 4, "{membros:?}");
+        let audio_de = |s: &Session, c: ClipId| {
+            let q = s.active_sequence().unwrap();
+            let l = q.find_item(c).unwrap().1.link;
+            q.audio_tracks.iter().flat_map(|t| &t.items).find(|i| i.link == l && l.is_some()).map(|i| (i.id, i.start))
+        };
+        let audio_b = audio_de(&s, b.0).expect("áudio ligado");
+        // move o primeiro 1 s para a direita: o outro anda junto
+        let um = Tick(filmcraft_time::TICKS_PER_SECOND);
+        let pos = |s: &Session, c: ClipId| s.active_sequence().unwrap().find_item(c).unwrap().1.start;
+        // abre espaço: some o clipe do lado do primeiro
+        let vizinho = v1[1].0;
+        apagar(&mut s, &[vizinho], false).unwrap();
+        mover(&mut s, a.0, Tick(a.1.0 + um.0), None).unwrap();
+        assert_eq!(pos(&s, a.0), Tick(a.1.0 + um.0));
+        assert_eq!(pos(&s, b.0), Tick(b.1.0 + um.0), "o grupo anda junto");
+        assert_eq!(pos(&s, audio_b.0), Tick(audio_b.1.0 + um.0), "o áudio ligado anda uma vez só");
+        desagrupar(&mut s, &[b.0]).unwrap();
+        assert_eq!(membros_do_grupo(&s, a.0), vec![a.0], "sem grupo");
     }
 }
 

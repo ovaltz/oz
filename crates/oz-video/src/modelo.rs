@@ -44,6 +44,8 @@ pub struct Clipe {
     pub abaixa_na_fala: bool,
     /// Quanto abaixa (dB, negativo).
     pub quanto_abaixa: f64,
+    /// Faz parte de um grupo (Ctrl+G).
+    pub agrupado: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -87,6 +89,7 @@ pub fn trilhas(projeto: &Project, seq: &Sequence) -> Vec<Trilha> {
                         ativo: c.enabled,
                         abaixa_na_fala: c.essential.as_ref().is_some_and(|e| e.ducking.enabled),
                         quanto_abaixa: c.essential.as_ref().map_or(-15.0, |e| e.ducking.reduce_db),
+                        agrupado: c.group.is_some(),
                     }
                 })
                 .collect(),

@@ -133,6 +133,11 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Clipes escolhidos a mais (Shift + clique, ou o grupo do clipe clicado).
+    selecao: Vec<ClipId>,
+    /// Contexto do egui do último quadro (para ler Shift no clique da timeline).
+    ctx_ultimo: egui::Context,
+    shift_no_clique: bool,
     /// Pastas abertas na aba Mídia e a pasta sendo renomeada (id, texto).
     pastas_abertas: std::collections::HashSet<u64>,
     renomear_pasta: Option<(filmcraft_project::BinId, String)>,
@@ -277,6 +282,9 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            selecao: Vec::new(),
+            ctx_ultimo: cc.egui_ctx.clone(),
+            shift_no_clique: false,
             pastas_abertas: std::collections::HashSet::new(),
             renomear_pasta: None,
             menu_forma: None,
@@ -1332,8 +1340,11 @@ impl OzVideo {
                         // a onda acompanha o corte: no arraste da borda do começo, a mídia corre junto
                         let fonte_ini = regua::seg(c.corte_inicio) + regua::seg(Tick(ini.0 - c.inicio.0)) * c.velocidade;
                         let picos = (c.tipo == Tipo::Audio && r.width() > 2.0).then(|| self.ondas.pedir(&self.sessao, c.item, c.trilha_som, ui.ctx())).flatten();
+                        if c.agrupado && r.width() > 4.0 {
+                            p.hline((r.left() + 4.0)..=(r.right() - 4.0), r.bottom() - 2.0, Stroke::new(2.0, Color32::from_white_alpha(150)));
+                        }
                         let palavras = c.arquivo_motion.as_ref().and_then(|a| self.palavras_legenda.get(a));
-                        let selecionado = self.selecionado == Some(c.id) || fantasma;
+                        let selecionado = self.esta_selecionado(c.id) || fantasma;
                         match palavras {
                             Some(pal) => pilulas_da_legenda(&p, r, &self.regua, ini, regua::seg(c.corte_inicio), pal, self.cursor, selecionado),
                             None => desenhar_clipe(&p, r, self.cor_do_clipe(c), &if c.abaixa_na_fala { format!("{} · abaixa sozinha na fala", c.nome) } else { c.nome.clone() }, selecionado, |p, r| {
@@ -1890,12 +1901,14 @@ impl OzVideo {
     }
 
     fn clique_timeline(&mut self, pt: Pos2, linhas: &[(String, Rect)], regua_r: Rect, duplo: bool, tolerancia: Tick) {
+        self.shift_no_clique = self.ctx_ultimo.input(|i| i.modifiers.shift);
         if pt.y <= regua_r.bottom() {
             self.cursor = Tick(self.regua.tempo(pt.x).0.clamp(0, self.duracao.0));
             return;
         }
         let Some((c, _)) = self.clipe_em(pt, linhas) else {
             self.selecionado = None;
+            self.selecao.clear();
             self.cursor = Tick(self.regua.tempo(pt.x).0.clamp(0, self.duracao.0));
             return;
         };
@@ -1910,7 +1923,31 @@ impl OzVideo {
             return;
         }
         match self.ferramenta {
-            Ferramenta::Selecao | Ferramenta::Mao => self.selecionar(c.id),
+            Ferramenta::Selecao | Ferramenta::Mao => {
+                if self.shift_no_clique {
+                    // Shift + clique soma (ou tira) da seleção
+                    let grupo = edicao::membros_do_grupo(&self.sessao, c.id);
+                    if self.selecao.contains(&c.id) {
+                        self.selecao.retain(|x| !grupo.contains(x));
+                    } else {
+                        for g in grupo {
+                            if !self.selecao.contains(&g) {
+                                self.selecao.push(g);
+                            }
+                        }
+                    }
+                    if let Some(s0) = self.selecionado
+                        && !self.selecao.contains(&s0)
+                    {
+                        self.selecao.push(s0);
+                    }
+                    self.selecionado = Some(c.id);
+                    let todos = self.selecao.clone();
+                    let _ = edicao::selecionar(&mut self.sessao, &todos);
+                } else {
+                    self.selecionar(c.id);
+                }
+            }
             Ferramenta::Navalha => {
                 // a navalha também gruda no cursor e nas bordas
                 let (t, _) = edicao::imantar(self.regua.tempo(pt.x), &self.alvos_ima(Some(c.id)), tolerancia);
@@ -1922,7 +1959,25 @@ impl OzVideo {
 
     fn selecionar(&mut self, id: ClipId) {
         self.selecionado = Some(id);
+        // o grupo vem junto
+        self.selecao = edicao::membros_do_grupo(&self.sessao, id);
         let _ = edicao::selecionar(&mut self.sessao, &[id]);
+    }
+
+    /// O clipe está escolhido (o principal, os do Shift + clique e o grupo).
+    fn esta_selecionado(&self, id: ClipId) -> bool {
+        self.selecionado == Some(id) || self.selecao.contains(&id)
+    }
+
+    /// Todos os escolhidos (sem repetir).
+    fn escolhidos(&self) -> Vec<ClipId> {
+        let mut v = self.selecao.clone();
+        if let Some(s) = self.selecionado
+            && !v.contains(&s)
+        {
+            v.push(s);
+        }
+        v
     }
 
     fn depois_de_editar(&mut self, r: edicao::Resultado) {
@@ -2065,9 +2120,20 @@ impl OzVideo {
             self.criar_texto();
             return;
         }
+        if ctrl && tecla(egui::Key::G) {
+            let todos = self.escolhidos();
+            let r = if shift { edicao::desagrupar(&mut self.sessao, &todos) } else { edicao::agrupar(&mut self.sessao, &todos) };
+            self.depois_de_editar(r);
+            if let Some(id) = self.selecionado {
+                self.selecionar(id);
+            }
+            return;
+        }
         if (tecla(egui::Key::Delete) || tecla(egui::Key::Backspace))
-            && let Some(id) = self.selecionado {
-                let r = edicao::apagar(&mut self.sessao, &[id], shift);
+            && self.selecionado.is_some() {
+                let todos = self.escolhidos();
+                self.selecao.clear();
+                let r = edicao::apagar(&mut self.sessao, &todos, shift);
                 self.depois_de_editar(r);
             }
     }
@@ -5249,6 +5315,17 @@ impl OzVideo {
                 }
                 if item_se(ui, self.selecionado.is_some() || self.camada_sel.is_some(), "Renomear", "F2") {
                     self.renomear_agora = true;
+                }
+                ui.separator();
+                if item_se(ui, na_timeline && self.escolhidos().len() >= 2, "Agrupar", "Ctrl+G") {
+                    let todos = self.escolhidos();
+                    let r = edicao::agrupar(&mut self.sessao, &todos);
+                    self.depois_de_editar(r);
+                }
+                if item_se(ui, na_timeline && self.selecionado.is_some(), "Desagrupar", "Ctrl+Shift+G") {
+                    let todos = self.escolhidos();
+                    let r = edicao::desagrupar(&mut self.sessao, &todos);
+                    self.depois_de_editar(r);
                 }
                 ui.separator();
                 if item(ui, "Ferramenta Seleção", "V") {

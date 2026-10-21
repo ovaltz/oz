@@ -1010,3 +1010,31 @@ fn aba_midia_cria_pasta_com_nome() {
     h.run_steps(3);
     assert!(midia::pastas(&h.state().sessao).iter().any(|(_, n, _)| n == "Gameplay"), "{:?}", midia::pastas(&h.state().sessao));
 }
+
+#[test]
+fn shift_clique_e_ctrl_g_agrupam_e_o_grupo_e_escolhido_junto() {
+    let mut h = abrir();
+    let centro = |h: &Harness<'_, OzVideo>, sigla: &str, k: usize| {
+        let app = h.state();
+        let (_, linha) = app.linhas_tela.iter().find(|(s, _)| s == sigla).unwrap();
+        let c = app.trilhas.iter().find(|t| t.sigla == sigla).unwrap().clipes[k].clone();
+        (c.id, Pos2::new(app.regua.x(Tick((c.inicio.0 + c.fim.0) / 2)), linha.center().y))
+    };
+    let (a, pa) = centro(&h, "V1", 0);
+    let (b, pb) = centro(&h, "V1", 3);
+    clicar(&mut h, pa);
+    // Shift + clique no segundo
+    h.event(egui::Event::ModifiersChanged(Modifiers::SHIFT));
+    clicar(&mut h, pb);
+    h.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+    assert!(h.state().esta_selecionado(a) && h.state().esta_selecionado(b), "Shift soma à seleção");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::G);
+    h.run_steps(3);
+    let membros = edicao::membros_do_grupo(&h.state().sessao, a);
+    assert!(membros.contains(&b), "agrupou: {membros:?}");
+    // clicar fora e depois só no primeiro: o grupo vem junto
+    let (_, pfora) = centro(&h, "V2", 0);
+    clicar(&mut h, pfora);
+    clicar(&mut h, pa);
+    assert!(h.state().esta_selecionado(b), "o grupo é escolhido junto");
+}
