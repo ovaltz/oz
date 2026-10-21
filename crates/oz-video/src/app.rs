@@ -225,7 +225,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo"));
         let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
@@ -436,6 +436,24 @@ impl OzVideo {
                 });
                 app.palavra_sel = Some(1);
             }
+        }
+        // `--tarja-demo`: retângulo + texto no mesmo motion (tarja montada no app)
+        if args.iter().any(|a| a == "--tarja-demo") {
+            app.cursor = regua::tick(12.0);
+            app.criar_forma(oz_ponte::formas::TipoForma::Retangulo);
+            app.criar_texto();
+            app.focar_texto = false;
+            app.editar_motion(true, |p, c, _| {
+                let Some(mut t) = oz_ponte::criar::ler_texto(p, c, 0) else { return false };
+                t.texto = "VALTZ · AO VIVO".into();
+                t.cor = [0.04, 0.04, 0.04, 1.0];
+                t.fonte = "Anton".into();
+                t.estilo = "Regular".into();
+                let ok = oz_ponte::criar::escrever_texto(p, c, 0, &t);
+                let Some(mut f) = oz_ponte::formas::ler_forma(p, c, 1) else { return ok };
+                f.cor = [0.96, 0.85, 0.04, 1.0];
+                ok && oz_ponte::formas::escrever_forma(p, c, 1, &f)
+            });
         }
         if args.iter().any(|a| a == "--nova-forma") {
             app.cursor = regua::tick(12.0);
