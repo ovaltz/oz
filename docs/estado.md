@@ -58,6 +58,7 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - **Estilo de texto no painel:** fonte (qualquer uma instalada no Windows, com busca) e estilo, alinhamento, contorno (atrás da letra, acompanha o destaque da legenda) e sombra (Drop Shadow, vai para o pacote do After com a mesma ordem de parâmetros).
 - **Importar vídeo traz imagem e som ligados** (BUG-0005).
 - **Packs de presets:** aba "Presets" no painel da esquerda (miniaturas feitas numa thread; clique põe no cursor, como cópia na pasta do projeto). Pack "OZ Básico" com 5 presets vem com o app (recriado se faltar). "Salvar como preset" (topo do motion aberto ou painel do clipe) guarda o motion num pack existente ou cria um novo. Pack em arquivo único **.ozpack** para distribuir: "Exportar" ao lado do nome do pack; instalar por "Importar pack", arrastando o arquivo para a janela ou abrindo o app com ele (atualiza um pack de mesmo nome; arquivo estragado não instala nada).
+- **Aba Mídia com pastas** (bins do FilmCraft): "+ Pasta" (já abre o nome), pastas que abrem/fecham, botão direito no arquivo → Mover para; na pasta → Renomear / Apagar (os arquivos ficam). Dois cliques põem no cursor.
 - **Música que abaixa sozinha na fala** (ducking do Essential Sound do FilmCraft): chave no painel do clipe de música, quanto abaixa (dB) e Recalcular; o clipe mostra "· abaixa sozinha na fala"; desligar volta o volume de antes.
 - **Ferramenta Forma** (retângulo; botão direito: elipse) com painel FORMA (tamanho, cantos, preenchimento, contorno). **Com o motion aberto, Texto (T) e Forma entram no mesmo motion** (por cima) para montar tarjas; botão direito no elemento ou Ctrl+] / Ctrl+[ mudam a ordem, Delete apaga (o motion fica com pelo menos um).
 - **Estilo por palavra no texto:** linha PALAVRAS no painel de texto; escolhida uma palavra, ela ganha fonte, estilo, tamanho, espaçamento e cor próprios ("Voltar ao estilo do texto inteiro" desfaz). Mudar o texto inteiro só arrasta as palavras que seguem o padrão; corrigir o texto mantém o estilo pela posição da palavra. Texto inteiro ganhou Espaçamento. (Pacote do After ainda não leva fonte/tamanho por palavra.)
@@ -95,7 +96,6 @@ Nada pela metade.
 
 ## Pedidos do dono para depois (anotados 20/10, noite; "não parar o que está fazendo")
 
-- **Aba Mídia** (além de Camadas), com **pastas** para organizar o que foi importado.
 - **Timeline organizada por camadas e grupos** (agrupar clipes/trilhas).
 - **Alinhar com o protótipo** (`docs/prototipo/README.md`, lista do que falta).
 - Menu superior: primeira versão feita (Arquivo, Editar, Texto, Efeitos, Presets, Janela, Ajuda); crescer junto com as funções novas.

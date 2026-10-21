@@ -16,6 +16,7 @@ mod quadros;
 mod propriedades_clipe;
 mod icones;
 mod layout;
+mod midia;
 mod modelo;
 mod regua;
 mod roda;

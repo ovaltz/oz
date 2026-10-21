@@ -991,3 +991,22 @@ fn montar_tarja_forma_mais_texto_no_mesmo_motion() {
     h.run_steps(2);
     assert_eq!(n(&h), 2, "Ctrl+Z volta");
 }
+
+#[test]
+fn aba_midia_cria_pasta_com_nome() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    h.state_mut().mostrar_aba(AbaEsquerda::Midia);
+    h.run_steps(2);
+    let antes = midia::pastas(&h.state().sessao).len();
+    h.get_by_label("+ Pasta").click();
+    h.run_steps(3);
+    assert_eq!(midia::pastas(&h.state().sessao).len(), antes + 1);
+    assert!(h.state().renomear_pasta.is_some(), "já abre o nome para editar");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.event(egui::Event::Text("Gameplay".into()));
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    assert!(midia::pastas(&h.state().sessao).iter().any(|(_, n, _)| n == "Gameplay"), "{:?}", midia::pastas(&h.state().sessao));
+}

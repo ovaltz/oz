@@ -27,6 +27,7 @@ use crate::formatos;
 use crate::configuracoes;
 use crate::icones;
 use crate::layout;
+use crate::midia;
 use crate::ondas;
 use crate::packs;
 use crate::previa_gpu;
@@ -132,6 +133,9 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Pastas abertas na aba Mídia e a pasta sendo renomeada (id, texto).
+    pastas_abertas: std::collections::HashSet<u64>,
+    renomear_pasta: Option<(filmcraft_project::BinId, String)>,
     /// Menu da ferramenta Forma aberto (botão direito), na posição do clique.
     menu_forma: Option<Pos2>,
     /// Palavra escolhida no painel de texto (estilo só dela); `None` = texto inteiro.
@@ -225,7 +229,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia"));
         let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
@@ -273,6 +277,8 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            pastas_abertas: std::collections::HashSet::new(),
+            renomear_pasta: None,
             menu_forma: None,
             palavra_sel: None,
             fora_do_quadro: ForaDoQuadro::Escurecer,
@@ -323,6 +329,12 @@ impl OzVideo {
         app.religar_previa();
         app.recarregar_packs();
         app.recarregar();
+        if args.iter().any(|a| a == "--midia") {
+            app.mostrar_aba(AbaEsquerda::Midia);
+            for (id, _, _) in midia::pastas(&app.sessao) {
+                app.pastas_abertas.insert(id.0);
+            }
+        }
         if args.iter().any(|a| a == "--presets") {
             app.mostrar_aba(AbaEsquerda::Presets);
         }
@@ -5626,17 +5638,114 @@ impl OzVideo {
         }
     }
 
-    /// Mídias do projeto (tudo o que foi importado). Dois cliques põem no cursor.
+    /// Mídia do projeto em pastas (como no Premiere): dois cliques põem no cursor, botão direito
+    /// move entre pastas; pastas abrem e fecham, e se renomeiam e apagam pelo botão direito.
     fn painel_midia(&mut self, ui: &mut Ui) {
+        let arvore = midia::arvore(&self.sessao);
+        let todas = midia::pastas(&self.sessao);
+        let n_itens = self.sessao.project.items.values().filter(|i| matches!(i.kind, filmcraft_project::ItemKind::Media(_))).count();
+        ui.horizontal(|ui| {
+            rotulo(ui, &format!("MÍDIA · {n_itens}"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.small_button("+ Pasta").on_hover_text("Nova pasta para organizar a mídia").clicked() {
+                    let nome = format!("Pasta {}", todas.len() + 1);
+                    match midia::criar_pasta(&mut self.sessao, &nome, None) {
+                        Ok(id) => {
+                            self.pastas_abertas.insert(id.0);
+                            self.renomear_pasta = Some((id, nome));
+                        }
+                        Err(e) => self.aviso = Some(e),
+                    }
+                }
+            });
+        });
+        ui.add_space(8.0);
+        let mut acao: Option<AcaoMidia> = None;
+        egui::ScrollArea::vertical().auto_shrink([false, false]).max_height(ui.available_height() - 40.0).show(ui, |ui| {
+            if arvore.is_empty() {
+                ui.label(egui::RichText::new("Nada importado ainda.").color(TEXTO_FRACO));
+            }
+            self.linhas_midia(ui, &arvore, 0, &todas, &mut acao);
+        });
+        if ui.small_button("Importar mídia…").clicked() {
+            self.dialogo_importar();
+        }
+        match acao {
+            Some(AcaoMidia::Colocar(id)) => {
+                let r = edicao::colocar_item(&mut self.sessao, id, self.cursor).map(|_| ());
+                self.depois_de_editar(r);
+            }
+            Some(AcaoMidia::Mover(id, pasta)) => {
+                let r = midia::mover(&mut self.sessao, id, pasta);
+                if let Err(e) = r {
+                    self.aviso = Some(e);
+                }
+            }
+            Some(AcaoMidia::Renomear(id, nome)) => {
+                if let Err(e) = midia::renomear_pasta(&mut self.sessao, id, &nome) {
+                    self.aviso = Some(e);
+                }
+            }
+            Some(AcaoMidia::Apagar(id)) => {
+                if let Err(e) = midia::apagar_pasta(&mut self.sessao, id) {
+                    self.aviso = Some(e);
+                }
+            }
+            None => {}
+        }
+    }
+
+    fn linhas_midia(&mut self, ui: &mut Ui, nos: &[midia::No], nivel: usize, todas: &[(filmcraft_project::BinId, String, usize)], acao: &mut Option<AcaoMidia>) {
         use filmcraft_project::ItemKind;
-        let mut itens: Vec<(filmcraft_project::ItemId, String, &'static str, Color32, f64)> = self
-            .sessao
-            .project
-            .items
-            .values()
-            .filter_map(|i| match &i.kind {
-                ItemKind::Media(m) => {
-                    let motion = modelo::caminho_motion(&self.sessao.project, i.id).is_some();
+        for no in nos {
+            match no {
+                midia::No::Pasta { id, nome, filhos } => {
+                    let aberta = self.pastas_abertas.contains(&id.0);
+                    // pasta sendo renomeada: caixa de texto no lugar do nome
+                    if let Some((rid, texto)) = &mut self.renomear_pasta
+                        && rid == id
+                    {
+                        let mut t = texto.clone();
+                        let r = ui.horizontal(|ui| {
+                            ui.add_space(nivel as f32 * 14.0);
+                            ui.add(egui::TextEdit::singleline(&mut t).desired_width(ui.available_width()))
+                        }).inner;
+                        if !r.has_focus() && !r.lost_focus() {
+                            r.request_focus();
+                        }
+                        *texto = t.clone();
+                        if r.lost_focus() {
+                            *acao = Some(AcaoMidia::Renomear(*id, t));
+                            self.renomear_pasta = None;
+                        }
+                        continue;
+                    }
+                    let r = linha_pasta(ui, nivel, nome, filhos.len(), aberta);
+                    if r.clicked() {
+                        if aberta {
+                            self.pastas_abertas.remove(&id.0);
+                        } else {
+                            self.pastas_abertas.insert(id.0);
+                        }
+                    }
+                    r.context_menu(|ui| {
+                        if ui.button("Renomear pasta").clicked() {
+                            self.renomear_pasta = Some((*id, nome.clone()));
+                            ui.close();
+                        }
+                        if ui.button("Apagar pasta (os arquivos ficam)").clicked() {
+                            *acao = Some(AcaoMidia::Apagar(*id));
+                            ui.close();
+                        }
+                    });
+                    if aberta {
+                        self.linhas_midia(ui, filhos, nivel + 1, todas, acao);
+                    }
+                }
+                midia::No::Item(item) => {
+                    let Some(pi) = self.sessao.project.item(*item) else { continue };
+                    let ItemKind::Media(m) = &pi.kind else { continue };
+                    let motion = modelo::caminho_motion(&self.sessao.project, *item).is_some();
                     let (tipo, cor) = if motion {
                         ("MOTION", COR_MOTION)
                     } else if m.info.has_video() && m.info.duration.0 <= 0 {
@@ -5644,37 +5753,34 @@ impl OzVideo {
                     } else if m.info.has_video() {
                         ("VÍDEO", COR_VIDEO)
                     } else {
-                        ("ÁUDIO", COR_AUDIO)
+                        ("ÁUDIO", COR_MUSICA)
                     };
-                    Some((i.id, i.name.clone(), tipo, cor, regua::seg(i.duration())))
+                    let nome = pi.name.clone();
+                    let r = ui.horizontal(|ui| {
+                        ui.add_space(nivel as f32 * 14.0);
+                        linha_lista(ui, cor, &nome, tipo, false)
+                    }).inner.on_hover_text("Dois cliques: põe no cursor · botão direito: mover para pasta");
+                    if r.double_clicked() {
+                        *acao = Some(AcaoMidia::Colocar(*item));
+                    }
+                    r.context_menu(|ui| {
+                        ui.label(egui::RichText::new("MOVER PARA").font(tema::mono(10.0)).color(ROTULO));
+                        if ui.button("Fora das pastas").clicked() {
+                            *acao = Some(AcaoMidia::Mover(*item, None));
+                            ui.close();
+                        }
+                        for (pid, pnome, pn) in todas {
+                            if ui.button(format!("{}{pnome}", "   ".repeat(*pn))).clicked() {
+                                *acao = Some(AcaoMidia::Mover(*item, Some(*pid)));
+                                ui.close();
+                            }
+                        }
+                    });
                 }
-                _ => None,
-            })
-            .collect();
-        itens.sort_by_key(|(_, n, ..)| n.to_lowercase());
-        rotulo(ui, &format!("MÍDIA · {}", itens.len()));
-        ui.add_space(8.0);
-        let mut colocar = None;
-        egui::ScrollArea::vertical().auto_shrink([false, false]).max_height(ui.available_height() - 40.0).show(ui, |ui| {
-            if itens.is_empty() {
-                ui.label(egui::RichText::new("Nada importado ainda.").color(TEXTO_FRACO));
             }
-            for (id, nome, tipo, cor, dur) in &itens {
-                let detalhe = if *dur > 0.0 { format!("{tipo} · {}", regua::timecode(regua::tick(*dur), self.fps).trim_start_matches("00:")) } else { tipo.to_string() };
-                let r = linha_lista(ui, *cor, nome, &detalhe, false).on_hover_text("Dois cliques para pôr no cursor");
-                if r.double_clicked() {
-                    colocar = Some(*id);
-                }
-            }
-        });
-        if ui.small_button("Importar mídia…").clicked() {
-            self.dialogo_importar();
-        }
-        if let Some(id) = colocar {
-            let r = edicao::colocar_item(&mut self.sessao, id, self.cursor).map(|_| ());
-            self.depois_de_editar(r);
         }
     }
+
 }
 
 /// Segmentado ocupando a largura toda (Camadas · Mídia · Presets).
@@ -6735,4 +6841,37 @@ impl OzVideo {
             self.depois_de_editar(r);
         }
     }
+}
+
+enum AcaoMidia {
+    Colocar(filmcraft_project::ItemId),
+    Mover(filmcraft_project::ItemId, Option<filmcraft_project::BinId>),
+    Renomear(filmcraft_project::BinId, String),
+    Apagar(filmcraft_project::BinId),
+}
+
+/// Linha de pasta (seta, ícone de pasta, nome e quantos itens).
+fn linha_pasta(ui: &mut Ui, nivel: usize, nome: &str, n: usize, aberta: bool) -> egui::Response {
+    let largura = ui.available_width();
+    let (r, resp) = ui.allocate_exact_size(vec2(largura, 32.0), Sense::click());
+    let p = ui.painter();
+    if resp.hovered() {
+        p.rect_filled(r, 8.0, SUPERFICIE);
+    }
+    let x = r.left() + 8.0 + nivel as f32 * 14.0;
+    let c = Pos2::new(x + 4.0, r.center().y);
+    let seta = if aberta {
+        vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)]
+    } else {
+        vec![c + vec2(-2.0, -4.0), c + vec2(-2.0, 4.0), c + vec2(3.0, 0.0)]
+    };
+    p.add(egui::Shape::convex_polygon(seta, ROTULO, Stroke::NONE));
+    // pasta desenhada
+    let f = Rect::from_min_size(Pos2::new(x + 14.0, r.center().y - 6.0), vec2(16.0, 12.0));
+    p.rect_stroke(f, 2.0, Stroke::new(1.2, TEXTO_FRACO), StrokeKind::Middle);
+    p.line_segment([f.left_top() + vec2(0.0, 0.0), f.left_top() + vec2(6.0, 0.0)], Stroke::new(2.0, TEXTO_FRACO));
+    p.text(Pos2::new(x + 38.0, r.center().y), Align2::LEFT_CENTER, cortar(nome, 22), egui::FontId::proportional(12.5), TEXTO_2);
+    p.text(r.right_center() - vec2(10.0, 0.0), Align2::RIGHT_CENTER, format!("{n}"), tema::mono(10.0), ROTULO);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, nome));
+    resp
 }
