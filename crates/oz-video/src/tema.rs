@@ -34,6 +34,16 @@ pub fn mono(tamanho: f32) -> FontId {
     FontId::new(tamanho, FontFamily::Monospace)
 }
 
+/// Fonte da marca ("oz vídeo"); Unbounded no protótipo.
+pub fn marca(tamanho: f32) -> FontId {
+    FontId::new(tamanho, FontFamily::Name("marca".into()))
+}
+
+/// Anton (preset de legenda "Impacto").
+pub fn anton(tamanho: f32) -> FontId {
+    FontId::new(tamanho, FontFamily::Name("anton".into()))
+}
+
 pub fn forte(tamanho: f32) -> FontId {
     FontId::new(tamanho, FontFamily::Name("forte".into()))
 }
@@ -48,9 +58,14 @@ pub fn aplicar(ctx: &egui::Context) {
     add("inter", include_bytes!("../../../assets/fonts/Inter-Regular.ttf"));
     add("inter-semibold", include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf"));
     add("jetbrains", include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf"));
+    add("inter-bold", include_bytes!("../../../assets/fonts/Inter-Bold.ttf"));
+    // Anton: a fonte dos presets de legenda "Impacto" (OFL)
+    add("anton", include_bytes!("../../../assets/fonts/Anton-Regular.ttf"));
     fontes.families.entry(FontFamily::Proportional).or_default().insert(0, "inter".into());
     fontes.families.entry(FontFamily::Monospace).or_default().insert(0, "jetbrains".into());
     fontes.families.insert(FontFamily::Name("forte".into()), vec!["inter-semibold".into(), "inter".into()]);
+    fontes.families.insert(FontFamily::Name("marca".into()), vec!["inter-bold".into(), "inter".into()]);
+    fontes.families.insert(FontFamily::Name("anton".into()), vec!["anton".into(), "inter".into()]);
     ctx.set_fonts(fontes);
 
     let mut estilo = (*ctx.global_style()).clone();

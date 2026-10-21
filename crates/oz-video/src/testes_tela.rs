@@ -313,7 +313,7 @@ fn legendas_automaticas_criam_um_motion_na_timeline() {
     let mut h = abrir();
     h.state_mut().transcritor_teste = Some(crate::transcricao::tests::transcritor_fixo(&[("Bem", 1.0, 1.3), ("vindos", 1.35, 1.8), ("à", 1.85, 1.95), ("live", 2.0, 2.4)]));
     let antes = h.state().trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.tipo == Tipo::Motion).count();
-    h.get_by_label("Legendas automáticas").click();
+    h.get_by_label("Ver todos").click();
     h.run_steps(2);
     assert!(h.state().legendas.is_some(), "abre a janela");
     h.get_by_label("Gerar legendas").click();

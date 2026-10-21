@@ -41,11 +41,11 @@ use crate::tema::{self, *};
 use crate::visor;
 
 /// Altura padrão de uma trilha da timeline (Alt + roda muda).
-const ALTURA_TRILHA: f32 = 46.0;
+const ALTURA_TRILHA: f32 = 38.0;
 /// Zoom do visor: limites (fração do tamanho real do vídeo).
 const ZOOM_VISOR_MIN: f32 = 0.05;
 const ZOOM_VISOR_MAX: f32 = 8.0;
-const ALTURA_REGUA: f32 = 30.0;
+const ALTURA_REGUA: f32 = 24.0;
 const LARGURA_CABECA: f32 = 132.0;
 /// Pontos da onda de áudio por segundo.
 const PONTOS_ONDA_POR_SEG: u32 = 50;
@@ -773,7 +773,7 @@ impl eframe::App for OzVideo {
         }
 
         let moldura = |cor: Color32| egui::Frame::new().fill(cor).inner_margin(egui::Margin::symmetric(16, 0));
-        egui::Panel::top("topo").exact_size(58.0).frame(moldura(FUNDO)).show(ui, |ui| self.topo(ui));
+        egui::Panel::top("topo").exact_size(52.0).frame(moldura(FUNDO)).show(ui, |ui| self.topo(ui));
         // painéis em abas: o dock sai do app enquanto desenha (as abas usam o app inteiro)
         let mut dock = std::mem::replace(&mut self.dock, egui_dock::DockState::new(Vec::new()));
         egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO)).show(ui, |ui| {
@@ -816,31 +816,30 @@ impl OzVideo {
     fn topo(&mut self, ui: &mut Ui) {
         let area = ui.max_rect();
         ui.horizontal_centered(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
+            ui.spacing_mut().item_spacing.x = 10.0;
+            let (r, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
             ui.painter().rect_filled(r, 8.0, DESTAQUE);
             let c = r.center();
-            ui.painter().add(egui::Shape::convex_polygon(vec![c + vec2(-3.5, -6.0), c + vec2(-3.5, 6.0), c + vec2(6.0, 0.0)], FUNDO, Stroke::NONE));
-            ui.add_space(2.0);
-            ui.label(egui::RichText::new("oz vídeo").font(tema::forte(19.0)));
-            ui.add_space(22.0);
+            ui.painter().add(egui::Shape::convex_polygon(vec![c + vec2(-3.0, -4.5), c + vec2(-3.0, 4.5), c + vec2(4.0, 0.0)], FUNDO, Stroke::NONE));
+            ui.label(egui::RichText::new("oz vídeo").font(tema::marca(16.0)));
+            ui.add_space(10.0);
             self.menu_superior(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let exportar = egui::Button::new(egui::RichText::new("Exportar").color(FUNDO).font(tema::forte(14.0))).fill(DESTAQUE).min_size(vec2(0.0, 36.0));
-                if ui.add(exportar).on_hover_text("Ctrl+M").clicked() {
+                ui.spacing_mut().item_spacing.x = 20.0;
+                if botao_pilula(ui, "Exportar", true, None).on_hover_text("Ctrl+M").clicked() {
                     self.abrir_exportar();
                 }
-                ui.add_space(4.0);
                 if self.motion.is_some() {
-                    if ui.add(egui::Button::new(egui::RichText::new("Voltar à timeline").font(tema::forte(13.0))).min_size(vec2(0.0, 36.0))).clicked() {
+                    if botao_pilula(ui, "Voltar à timeline", false, None).clicked() {
                         self.fechar_motion();
                     }
-                } else if botao_analisar(ui).clicked() {
+                } else if botao_pilula(ui, "Analisar", false, Some(icone_analisar)).on_hover_text("Nota de áudio, falas vazias, ritmo e legendas, com correções").clicked() {
                     self.abrir_analise();
                 }
             });
         });
         // o projeto no centro do topo
-        let centro = Rect::from_center_size(area.center(), vec2(360.0, 36.0));
+        let centro = Rect::from_center_size(area.center(), vec2(360.0, 32.0));
         let mut c = ui.new_child(egui::UiBuilder::new().max_rect(centro).layout(egui::Layout::left_to_right(egui::Align::Center)));
         self.pilula_do_projeto(&mut c, centro);
         let r = ui.max_rect();
@@ -850,25 +849,18 @@ impl OzVideo {
     /// Nome do projeto · tamanho · FPS (com o motion aberto: projeto › motion).
     fn pilula_do_projeto(&mut self, ui: &mut Ui, r: Rect) {
         let marca = if projeto::tem_mudancas(&self.sessao) { " •" } else { "" };
-        let nome = format!("{}{marca}", self.nome_projeto);
         let detalhe = self.sessao.active_sequence().map(|q| format!("{}×{} · {:.0} FPS", q.settings.width, q.settings.height, self.fps)).unwrap_or_default();
         let p = ui.painter();
-        let fonte_nome = tema::forte(14.5);
-        let fonte_det = tema::mono(11.0);
         let (texto_a, texto_b) = match &self.motion {
-            None => (nome, detalhe),
+            None => (format!("{}{marca}", self.nome_projeto), detalhe),
             Some(m) => (format!("{} ›  {}", self.nome_projeto, m.nome), "EDITANDO MOTION".to_string()),
         };
-        let ga = p.layout_no_wrap(texto_a, fonte_nome, TEXTO);
-        let gb = p.layout_no_wrap(texto_b, fonte_det, ROTULO);
-        let largura = (ga.size().x + gb.size().x + 44.0).min(r.width() + 200.0);
-        let caixa = Rect::from_center_size(r.center(), vec2(largura, 36.0));
-        p.rect(caixa, 18.0, SUPERFICIE_2, Stroke::new(1.0, BORDA), StrokeKind::Inside);
+        let ga = p.layout_no_wrap(texto_a, tema::forte(13.0), TEXTO);
+        let gb = p.layout_no_wrap(texto_b, tema::mono(11.0), ROTULO);
+        let caixa = Rect::from_center_size(r.center(), vec2(ga.size().x + gb.size().x + 38.0, 32.0));
+        p.rect(caixa, 16.0, SUPERFICIE, Stroke::new(1.0, Color32::from_gray(0x22)), StrokeKind::Inside);
         let y = caixa.center().y;
-        let xa = caixa.left() + 18.0;
-        if self.motion.is_some() {
-            p.circle_filled(Pos2::new(xa - 4.0, y), 0.0, COR_MOTION);
-        }
+        let xa = caixa.left() + 14.0;
         p.galley(Pos2::new(xa, y - ga.size().y / 2.0), ga.clone(), TEXTO);
         p.galley(Pos2::new(xa + ga.size().x + 10.0, y - gb.size().y / 2.0 + 0.5), gb, ROTULO);
     }
@@ -904,7 +896,8 @@ impl OzVideo {
         }
         let mut alternar = None;
         for c in no_cursor {
-            let (r, olho) = linha_camada(ui, cor_tipo(c.tipo), &c.nome, c.tipo.rotulo(), self.selecionado == Some(c.id), c.ativo);
+            let (cor, tipo) = (self.cor_do_clipe(&c), self.tipo_do_clipe(&c));
+            let (r, olho) = linha_camada(ui, cor, &c.nome, tipo, self.selecionado == Some(c.id), c.ativo);
             let r = r.on_hover_text("Dois cliques para renomear");
             if r.clicked() || r.double_clicked() {
                 self.selecionado = Some(c.id);
@@ -921,12 +914,11 @@ impl OzVideo {
             let r = self.sessao.execute("clip.enable", json!({"clips": [id.0]})).map(|_| ()).map_err(|e| e.to_string());
             self.depois_de_editar(r);
         }
-        ui.add_space(18.0);
-        rotulo(ui, "LEGENDA");
-        ui.add_space(6.0);
-        if ui.add(egui::Button::new("Legendas automáticas").min_size(vec2(ui.available_width(), 34.0))).on_hover_text("Transcreve a fala e cria a legenda palavra por palavra").clicked() {
-            self.abrir_legendas();
-        }
+        ui.add_space(12.0);
+        let r = ui.available_rect_before_wrap();
+        ui.painter().hline(r.x_range(), r.top(), Stroke::new(1.0, DIVISOR));
+        ui.add_space(14.0);
+        self.presets_de_legenda(ui);
         ui.add_space(14.0);
         ui.label(egui::RichText::new("Arraste vídeos ou arquivos .ozmotion para cá para importar.").small().color(TEXTO_FRACO));
         if let Some(a) = &self.aviso {
@@ -994,16 +986,16 @@ impl OzVideo {
     fn area_visor(&mut self, ui: &mut Ui) {
         let total_com_faixa = ui.available_rect_before_wrap();
         // ferramentas coladas à esquerda do visor
-        let faixa = Rect::from_min_max(total_com_faixa.min, Pos2::new(total_com_faixa.left() + 48.0, total_com_faixa.bottom()));
+        let faixa = Rect::from_min_max(total_com_faixa.min, Pos2::new(total_com_faixa.left() + 52.0, total_com_faixa.bottom()));
         self.faixa_ferramentas(ui, faixa);
         let total = Rect::from_min_max(Pos2::new(faixa.right(), total_com_faixa.top()), total_com_faixa.max);
         ui.painter().rect_filled(total, 0.0, FUNDO_VISOR);
         // barra de cima: vídeo completo / só motion (ou os formatos)
-        let barra = Rect::from_min_size(total.min, vec2(total.width(), 52.0));
+        let barra = Rect::from_min_size(total.min, vec2(total.width(), 48.0));
         let transporte = Rect::from_min_max(Pos2::new(total.left(), total.bottom() - 52.0), total.max);
         let palco = Rect::from_min_max(Pos2::new(total.left(), barra.bottom()), Pos2::new(total.right(), transporte.top()));
 
-        let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra.shrink2(vec2(16.0, 9.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra.shrink2(vec2(16.0, 8.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
         if self.motion.is_some() {
             let mut v = self.vista;
             segmentado(&mut b, &mut v, &[(Vista::VideoCompleto, "Vídeo completo"), (Vista::SoMotion, "Só motion")]);
@@ -1065,7 +1057,7 @@ impl OzVideo {
     fn timeline(&mut self, ui: &mut Ui) {
         let area = ui.available_rect_before_wrap();
         ui.painter().hline(area.x_range(), area.top(), Stroke::new(1.0, DIVISOR));
-        let cabecalho = Rect::from_min_size(area.min, vec2(area.width(), 48.0));
+        let cabecalho = Rect::from_min_size(area.min, vec2(area.width(), 40.0));
         let corpo = Rect::from_min_max(Pos2::new(area.left(), cabecalho.bottom()), area.max);
         // à esquerda: TIMELINE e o tempo do cursor; à direita: Ímã e Zoom (como no protótipo)
         let titulo = match &self.motion {
@@ -1073,20 +1065,20 @@ impl OzVideo {
             Some(m) => format!("TIMELINE DO MOTION · {}", m.nome.to_uppercase()),
         };
         let p0 = ui.painter();
-        let g = p0.layout_no_wrap(titulo, tema::mono(11.0), ROTULO);
-        let x = cabecalho.left() + 22.0;
+        let g = p0.layout_no_wrap(titulo, tema::mono(10.5), ROTULO);
+        let x = cabecalho.left() + 16.0;
         p0.galley(Pos2::new(x, cabecalho.center().y - g.size().y / 2.0), g.clone(), ROTULO);
-        p0.text(Pos2::new(x + g.size().x + 18.0, cabecalho.center().y), Align2::LEFT_CENTER, regua::timecode(self.cursor, self.fps), tema::mono(13.0), TEXTO);
-        let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 520.0, cabecalho.top()), Pos2::new(cabecalho.right() - 22.0, cabecalho.bottom()));
+        p0.text(Pos2::new(x + g.size().x + 14.0, cabecalho.center().y), Align2::LEFT_CENTER, regua::timecode(self.cursor, self.fps), tema::mono(12.0), TEXTO);
+        let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 520.0, cabecalho.top()), Pos2::new(cabecalho.right() - 16.0, cabecalho.bottom()));
         let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra).layout(egui::Layout::right_to_left(egui::Align::Center)));
         self.barra_zoom_timeline(&mut b);
-        b.label(egui::RichText::new("Zoom").color(TEXTO_FRACO));
-        b.add_space(18.0);
+        b.label(egui::RichText::new("Zoom").size(12.0).color(TEXTO_FRACO));
+        b.add_space(14.0);
         let mut ima = self.ima;
         if chave(&mut b, &mut ima).on_hover_text("Ímã: clipes e keyframes grudam no cursor e nas bordas").changed() {
             self.ima = ima;
         }
-        b.label(egui::RichText::new("Ímã").color(TEXTO_FRACO));
+        b.label(egui::RichText::new("Ímã").size(12.0).color(TEXTO_FRACO));
         ui.painter().hline(area.x_range(), cabecalho.bottom(), Stroke::new(1.0, DIVISOR_FRACO));
 
         let cabecas = Rect::from_min_max(corpo.min, Pos2::new(corpo.left() + LARGURA_CABECA, corpo.bottom()));
@@ -1182,8 +1174,8 @@ impl OzVideo {
                 }
                 // 3) desenho
                 for (tr, (sigla, linha)) in self.trilhas.iter().zip(&linhas) {
-                    cab.text(Pos2::new(cabecas.left() + 18.0, linha.center().y), Align2::LEFT_CENTER, sigla, tema::mono(11.0), ROTULO);
-                    cab.text(Pos2::new(cabecas.left() + 46.0, linha.center().y), Align2::LEFT_CENTER, self.nome_da_trilha(tr), egui::FontId::proportional(14.0), TEXTO_2);
+                    cab.text(Pos2::new(cabecas.left() + 12.0, linha.center().y), Align2::LEFT_CENTER, sigla, tema::mono(10.5), ROTULO);
+                    cab.text(Pos2::new(cabecas.left() + 38.0, linha.center().y), Align2::LEFT_CENTER, self.nome_da_trilha(tr), egui::FontId::proportional(12.0), TEXTO_2);
                     linhas_h.hline(corpo.x_range(), linha.top(), Stroke::new(1.0, DIVISOR_FRACO));
                     for c in &tr.clipes {
                         let (mut ini, mut fim, mut destino) = (c.inicio, c.fim, *linha);
@@ -1210,7 +1202,7 @@ impl OzVideo {
                             let r0 = Rect::from_x_y_ranges(self.regua.x(c.inicio)..=self.regua.x(c.fim), (linha.top() + 5.0)..=(linha.bottom() - 5.0));
                             p.rect_stroke(r0, 5.0, Stroke::new(1.0, BORDA_FORTE), StrokeKind::Inside);
                         }
-                        let r = Rect::from_x_y_ranges(self.regua.x(ini)..=self.regua.x(fim), (destino.top() + 5.0)..=(destino.bottom() - 5.0));
+                        let r = Rect::from_x_y_ranges(self.regua.x(ini)..=self.regua.x(fim), (destino.top() + 6.0)..=(destino.bottom() - 6.0));
                         // a onda acompanha o corte: no arraste da borda do começo, a mídia corre junto
                         let fonte_ini = regua::seg(c.corte_inicio) + regua::seg(Tick(ini.0 - c.inicio.0)) * c.velocidade;
                         let picos = (c.tipo == Tipo::Audio && r.width() > 2.0).then(|| self.ondas.pedir(&self.sessao, c.item, c.trilha_som, ui.ctx())).flatten();
@@ -1218,7 +1210,7 @@ impl OzVideo {
                         let selecionado = self.selecionado == Some(c.id) || fantasma;
                         match palavras {
                             Some(pal) => pilulas_da_legenda(&p, r, &self.regua, ini, regua::seg(c.corte_inicio), pal, self.cursor, selecionado),
-                            None => desenhar_clipe(&p, r, cor_tipo(c.tipo), &c.nome, selecionado, |p, r| {
+                            None => desenhar_clipe(&p, r, self.cor_do_clipe(c), &c.nome, selecionado, |p, r| {
                                 if let Some(picos) = &picos {
                                     onda_do_clipe(p, r, &self.regua, ini, fonte_ini, c.velocidade, picos);
                                 }
@@ -1391,8 +1383,8 @@ impl OzVideo {
             if !r.x_range().contains(x) {
                 continue;
             }
-            p.vline(x, (r.top() + 8.0)..=r.bottom(), Stroke::new(1.0, Color32::from_gray(0x2A)));
-            p.text(Pos2::new(x + 4.0, r.top() + 10.0), Align2::LEFT_TOP, regua::rotulo(s), tema::mono(10.0), ROTULO);
+            p.vline(x, (r.top() + 6.0)..=(r.top() + 19.0), Stroke::new(1.0, Color32::from_gray(0x2A)));
+            p.text(Pos2::new(x + 4.0, r.top() + 6.0), Align2::LEFT_TOP, regua::rotulo(s), tema::mono(10.0), ROTULO);
         }
         if let Some(m) = &self.motion {
             // barra fina de "trecho do motion" na régua
@@ -1422,22 +1414,18 @@ fn desenhar_clipe(p: &egui::Painter, r: Rect, cor: Color32, nome: &str, selecion
     if r.width() < 1.0 {
         return;
     }
-    let fundo = Color32::from_rgb(cor.r() / 3, cor.g() / 3, cor.b() / 3);
+    let (fundo, texto) = paleta_clipe(cor);
     let borda = if selecionado { Stroke::new(1.5, DESTAQUE) } else { Stroke::new(1.0, cor) };
-    p.rect_filled(r, 5.0, fundo);
-    // trilha alta: nome no alto e o resto (onda) embaixo; baixa: nome no meio, por cima
-    let alta = r.height() >= 32.0;
-    let miolo = if alta { Rect::from_min_max(r.min + vec2(0.0, 4.0), r.max) } else { r };
-    dentro(&p.with_clip_rect(r.shrink(1.0).intersect(p.clip_rect())), miolo);
-    p.rect_stroke(r, 5.0, borda, StrokeKind::Inside);
-    p.rect_filled(Rect::from_min_size(r.min, vec2(r.width(), 3.0)), CornerRadius { nw: 5, ne: 5, sw: 0, se: 0 }, cor);
+    p.rect_filled(r, 6.0, fundo);
+    dentro(&p.with_clip_rect(r.shrink(1.0).intersect(p.clip_rect())), r);
+    p.rect_stroke(r, 6.0, borda, StrokeKind::Inside);
     if r.width() > 30.0 {
-        let max = ((r.width() - 12.0) / 6.5) as usize;
-        let pos = if alta { r.left_top() + vec2(8.0, 12.0) } else { r.left_center() + vec2(8.0, 1.0) };
-        let galeria = p.layout_no_wrap(cortar(nome, max), egui::FontId::proportional(11.5), TEXTO);
+        let max = ((r.width() - 16.0) / 6.2) as usize;
+        let galeria = p.layout_no_wrap(cortar(nome, max), egui::FontId::proportional(11.0), texto);
+        let pos = r.left_center() + vec2(8.0, -galeria.size().y / 2.0);
         // fundo do nome: legível em cima da onda
-        p.rect_filled(Rect::from_min_size(pos - vec2(4.0, galeria.size().y / 2.0 + 1.0), galeria.size() + vec2(8.0, 2.0)), 3.0, fundo.gamma_multiply(0.85));
-        p.galley(pos - vec2(0.0, galeria.size().y / 2.0), galeria, TEXTO);
+        p.rect_filled(Rect::from_min_size(pos - vec2(3.0, 0.0), galeria.size() + vec2(6.0, 0.0)), 3.0, fundo.gamma_multiply(0.9));
+        p.galley(pos, galeria, texto);
     }
 }
 
@@ -4777,11 +4765,11 @@ impl OzVideo {
     fn barra_zoom_timeline(&mut self, ui: &mut Ui) {
         let (min, max) = (4.0_f32.ln(), 2000.0_f32.ln());
         let mut z = self.regua.px_por_seg.ln();
-        ui.spacing_mut().slider_width = 170.0;
+        ui.spacing_mut().slider_width = 120.0;
         let v = ui.visuals_mut();
         v.slider_trailing_fill = true;
-        v.selection.bg_fill = TEXTO_2;
-        v.widgets.inactive.bg_fill = BORDA_FORTE;
+        v.selection.bg_fill = Color32::from_rgb(0xBD, 0xBD, 0xBD);
+        v.widgets.inactive.bg_fill = BORDA;
         v.widgets.inactive.corner_radius = egui::CornerRadius::same(2);
         v.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXTO);
         v.widgets.hovered.bg_fill = TEXTO;
@@ -4918,7 +4906,7 @@ impl egui_dock::TabViewer for Abas<'_> {
         let app = &mut *self.app;
         match tab {
             layout::Painel::Esquerda => {
-                egui::Frame::new().inner_margin(egui::Margin { left: 16, right: 16, top: 18, bottom: 12 }).show(ui, |ui| {
+                egui::Frame::new().inner_margin(egui::Margin { left: 12, right: 12, top: 14, bottom: 12 }).show(ui, |ui| {
                     ui.set_min_size(ui.available_size());
                     app.painel_da_esquerda(ui);
                 });
@@ -4928,7 +4916,7 @@ impl egui_dock::TabViewer for Abas<'_> {
                 app.area_visor(ui);
             }
             layout::Painel::Propriedades => {
-                egui::Frame::new().inner_margin(egui::Margin { left: 20, right: 20, top: 22, bottom: 12 }).show(ui, |ui| {
+                egui::Frame::new().inner_margin(egui::Margin { left: 16, right: 16, top: 14, bottom: 12 }).show(ui, |ui| {
                     ui.set_min_size(ui.available_size());
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| app.painel_direito(ui));
                 });
@@ -5015,8 +5003,9 @@ impl OzVideo {
     fn menu_superior(&mut self, ui: &mut Ui) {
         ui.scope(|ui| {
             ui.style_mut().visuals.override_text_color = Some(TEXTO_FRACO);
-            ui.style_mut().spacing.button_padding = vec2(8.0, 4.0);
-            ui.style_mut().text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(14.0));
+            ui.style_mut().spacing.button_padding = vec2(10.0, 6.0);
+            ui.style_mut().spacing.item_spacing.x = 4.0;
+            ui.style_mut().text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(13.0));
             self.menu_superior_itens(ui);
         });
     }
@@ -5233,9 +5222,9 @@ impl OzVideo {
         ui.painter().rect_filled(r, 0.0, FUNDO);
         ui.painter().vline(r.right(), r.y_range(), Stroke::new(1.0, DIVISOR));
         ui.painter().vline(r.left(), r.y_range(), Stroke::new(1.0, DIVISOR));
-        let mut f = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(6.0, 12.0))).layout(egui::Layout::top_down(egui::Align::Center)));
+        let mut f = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(r.min + vec2(8.0, 14.0), r.max - vec2(8.0, 0.0))).layout(egui::Layout::top_down(egui::Align::Center)));
         let ui = &mut f;
-        ui.spacing_mut().item_spacing.y = 8.0;
+        ui.spacing_mut().item_spacing.y = 6.0;
         let timeline = self.motion.is_none();
         let em_breve = "em breve";
         if botao_ferramenta(ui, Icone::Selecao, self.ferramenta == Ferramenta::Selecao, true, "Seleção (V)") {
@@ -5271,17 +5260,17 @@ enum Icone {
 
 /// Botão quadrado com ícone desenhado (sem fonte de ícones).
 fn botao_ferramenta(ui: &mut Ui, icone: Icone, ativo: bool, habilitado: bool, dica: &str) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(34.0, 34.0), if habilitado { Sense::click() } else { Sense::hover() });
+    let (r, resp) = ui.allocate_exact_size(vec2(36.0, 36.0), if habilitado { Sense::click() } else { Sense::hover() });
     let p = ui.painter();
     if ativo {
-        p.rect_filled(r, 8.0, DESTAQUE);
+        p.rect_filled(r, 10.0, DESTAQUE);
     } else if resp.hovered() && habilitado {
-        p.rect_filled(r, 8.0, SUPERFICIE);
+        p.rect_filled(r, 10.0, SUPERFICIE);
     }
     let cor = if ativo {
         FUNDO
     } else if habilitado {
-        TEXTO_FRACO
+        Color32::from_gray(0xBD)
     } else {
         Color32::from_gray(0x55)
     };
@@ -5348,11 +5337,11 @@ enum AbaEsquerda {
 
 /// Controle segmentado (fundo escuro, a opção escolhida em branco), como no protótipo.
 fn segmentado<T: Copy + PartialEq>(ui: &mut Ui, valor: &mut T, opcoes: &[(T, &str)]) -> bool {
-    let fonte = egui::FontId::proportional(13.0);
-    let larguras: Vec<f32> = opcoes.iter().map(|(_, n)| ui.painter().layout_no_wrap(n.to_string(), fonte.clone(), TEXTO).size().x + 30.0).collect();
-    let total = larguras.iter().sum::<f32>() + 8.0;
-    let (r, _) = ui.allocate_exact_size(vec2(total, 34.0), Sense::hover());
-    ui.painter().rect_filled(r, 17.0, SUPERFICIE_2);
+    let fonte = egui::FontId::proportional(12.0);
+    let larguras: Vec<f32> = opcoes.iter().map(|(_, n)| ui.painter().layout_no_wrap(n.to_string(), fonte.clone(), TEXTO).size().x + 24.0).collect();
+    let total = larguras.iter().sum::<f32>() + 4.0 * (opcoes.len() as f32 + 1.0);
+    let (r, _) = ui.allocate_exact_size(vec2(total, 32.0), Sense::hover());
+    ui.painter().rect_filled(r, 16.0, SUPERFICIE_2);
     let mut x = r.left() + 4.0;
     let mut mudou = false;
     for ((v, nome), w) in opcoes.iter().zip(larguras) {
@@ -5360,11 +5349,12 @@ fn segmentado<T: Copy + PartialEq>(ui: &mut Ui, valor: &mut T, opcoes: &[(T, &st
         let resp = ui.interact(b, ui.id().with(("seg", *nome)), Sense::click());
         let ativo = *valor == *v;
         if ativo {
-            ui.painter().rect_filled(b, 13.0, DESTAQUE);
+            ui.painter().rect_filled(b, 12.0, DESTAQUE);
         } else if resp.hovered() {
-            ui.painter().rect_filled(b, 13.0, SELECIONADO);
+            ui.painter().rect_filled(b, 12.0, SELECIONADO);
         }
-        ui.painter().text(b.center(), Align2::CENTER_CENTER, *nome, fonte.clone(), if ativo { FUNDO } else { TEXTO_FRACO });
+        let f = if ativo { tema::forte(12.0) } else { fonte.clone() };
+        ui.painter().text(b.center(), Align2::CENTER_CENTER, *nome, f, if ativo { FUNDO } else { TEXTO_FRACO });
         if resp.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
@@ -5373,34 +5363,44 @@ fn segmentado<T: Copy + PartialEq>(ui: &mut Ui, valor: &mut T, opcoes: &[(T, &st
             *valor = *v;
             mudou = true;
         }
-        x += w;
+        x += w + 4.0;
     }
     mudou
 }
 
-/// Botão "Analisar" com o ícone de barras.
-fn botao_analisar(ui: &mut Ui) -> egui::Response {
-    let fonte = tema::forte(14.0);
-    let g = ui.painter().layout_no_wrap("Analisar".into(), fonte, TEXTO);
-    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 54.0, 36.0), Sense::click());
-    ui.painter().rect(r, 18.0, if resp.hovered() { SELECIONADO } else { SUPERFICIE_2 }, Stroke::new(1.0, BORDA), StrokeKind::Inside);
-    let c = Pos2::new(r.left() + 22.0, r.center().y);
-    for (dx, h) in [(-4.0, 5.0), (0.0, 10.0), (4.0, 7.5)] {
-        ui.painter().line_segment([c + vec2(dx, 5.0), c + vec2(dx, 5.0 - h)], Stroke::new(2.0, TEXTO));
+/// Ícone de barras do "Analisar".
+fn icone_analisar(p: &egui::Painter, c: Pos2, cor: Color32) {
+    for (dx, a, b) in [(-5.0, 1.0, 5.0), (-1.5, -2.0, 5.0), (2.0, 0.0, 5.0), (5.5, -4.5, 5.0)] {
+        p.line_segment([c + vec2(dx, b), c + vec2(dx, a)], Stroke::new(1.4, cor));
     }
-    ui.painter().galley(Pos2::new(r.left() + 34.0, r.center().y - g.size().y / 2.0), g, TEXTO);
+}
+
+/// Botão em pílula do topo: cheio (Exportar) ou contornado (Analisar), com ícone opcional.
+fn botao_pilula(ui: &mut Ui, texto: &str, cheio: bool, icone: Option<fn(&egui::Painter, Pos2, Color32)>) -> egui::Response {
+    let fonte = tema::forte(13.0);
+    let (fundo, cor) = if cheio { (DESTAQUE, FUNDO) } else { (SUPERFICIE, TEXTO) };
+    let g = ui.painter().layout_no_wrap(texto.to_string(), fonte, cor);
+    let pad = if cheio { 18.0 } else { 14.0 };
+    let extra = if icone.is_some() { 22.0 } else { 0.0 };
+    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + pad * 2.0 + extra, 34.0), Sense::click());
+    let fundo = if resp.hovered() && !cheio { SELECIONADO } else { fundo };
+    ui.painter().rect(r, 17.0, fundo, if cheio { Stroke::NONE } else { Stroke::new(1.0, BORDA) }, StrokeKind::Inside);
+    if let Some(f) = icone {
+        f(ui.painter(), Pos2::new(r.left() + pad + 7.0, r.center().y), cor);
+    }
+    ui.painter().galley(Pos2::new(r.left() + pad + extra, r.center().y - g.size().y / 2.0), g, cor);
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Análise"));
-    resp.on_hover_text("Nota de áudio, falas vazias, ritmo e legendas, com correções")
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, if texto == "Analisar" { "Análise" } else { texto }));
+    resp
 }
 
 /// Botão redondo com triângulo (quadro anterior/próximo, play).
-fn botao_redondo(ui: &mut Ui, diametro: f32, cheio: bool, desenho: impl FnOnce(&egui::Painter, Pos2, Color32), dica: &str) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(diametro, diametro), Sense::click());
-    let (fundo, cor) = if cheio { (DESTAQUE, FUNDO) } else { (if resp.hovered() { SELECIONADO } else { SUPERFICIE_2 }, TEXTO) };
-    ui.painter().circle(r.center(), diametro / 2.0, fundo, if cheio { Stroke::NONE } else { Stroke::new(1.0, BORDA) });
+fn botao_redondo(ui: &mut Ui, tamanho: egui::Vec2, cheio: bool, desenho: impl FnOnce(&egui::Painter, Pos2, Color32), dica: &str) -> bool {
+    let (r, resp) = ui.allocate_exact_size(tamanho, Sense::click());
+    let (fundo, cor) = if cheio { (DESTAQUE, FUNDO) } else { (if resp.hovered() { SELECIONADO } else { SUPERFICIE }, TEXTO_2) };
+    ui.painter().rect(r, r.height() / 2.0, fundo, if cheio { Stroke::NONE } else { Stroke::new(1.0, Color32::from_gray(0x22)) }, StrokeKind::Inside);
     desenho(ui.painter(), r.center(), cor);
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -5414,30 +5414,30 @@ impl OzVideo {
     fn transporte(&mut self, ui: &mut Ui, r: Rect) {
         let c = r.center();
         let dur = if let Some(m) = &self.motion { Tick(m.mapa.fim_clipe().0 - m.mapa.inicio_clipe.0) } else { self.duracao };
-        ui.painter().text(c - vec2(118.0, 0.0), Align2::RIGHT_CENTER, regua::timecode(self.cursor, self.fps), tema::mono(14.0), TEXTO);
-        ui.painter().text(c + vec2(118.0, 0.0), Align2::LEFT_CENTER, regua::timecode(dur, self.fps), tema::mono(14.0), ROTULO);
-        let botoes = Rect::from_center_size(c, vec2(178.0, 46.0));
+        ui.painter().text(c - vec2(76.0, 0.0), Align2::RIGHT_CENTER, regua::timecode(self.cursor, self.fps), tema::mono(12.0), TEXTO);
+        ui.painter().text(c + vec2(76.0, 0.0), Align2::LEFT_CENTER, regua::timecode(dur, self.fps), tema::mono(12.0), ROTULO);
+        let botoes = Rect::from_center_size(c, vec2(116.0, 32.0));
         let mut t = ui.new_child(egui::UiBuilder::new().max_rect(botoes).layout(egui::Layout::left_to_right(egui::Align::Center)));
-        t.spacing_mut().item_spacing.x = 12.0;
+        t.spacing_mut().item_spacing.x = 6.0;
         let quadro = regua::tick(1.0 / self.fps);
-        if botao_redondo(&mut t, 36.0, false, |p, c, cor| {
-            p.add(egui::Shape::convex_polygon(vec![c + vec2(3.0, -4.5), c + vec2(3.0, 4.5), c + vec2(-4.0, 0.0)], cor, Stroke::NONE));
+        if botao_redondo(&mut t, vec2(32.0, 32.0), false, |p, c, cor| {
+            p.add(egui::Shape::convex_polygon(vec![c + vec2(2.5, -3.5), c + vec2(2.5, 3.5), c + vec2(-2.5, 0.0)], cor, Stroke::NONE));
         }, "Quadro anterior (←)") {
             self.cursor = Tick((self.cursor.0 - quadro.0).max(0));
         }
         let tocando = self.tocando.is_some();
-        if botao_redondo(&mut t, 46.0, true, |p, c, cor| {
+        if botao_redondo(&mut t, vec2(40.0, 32.0), true, |p, c, cor| {
             if tocando {
-                p.rect_filled(Rect::from_center_size(c - vec2(3.5, 0.0), vec2(3.5, 13.0)), 1.0, cor);
-                p.rect_filled(Rect::from_center_size(c + vec2(3.5, 0.0), vec2(3.5, 13.0)), 1.0, cor);
+                p.rect_filled(Rect::from_center_size(c - vec2(2.5, 0.0), vec2(2.5, 9.0)), 1.0, cor);
+                p.rect_filled(Rect::from_center_size(c + vec2(2.5, 0.0), vec2(2.5, 9.0)), 1.0, cor);
             } else {
-                p.add(egui::Shape::convex_polygon(vec![c + vec2(-4.0, -7.0), c + vec2(-4.0, 7.0), c + vec2(7.0, 0.0)], cor, Stroke::NONE));
+                p.add(egui::Shape::convex_polygon(vec![c + vec2(-2.5, -4.0), c + vec2(-2.5, 4.0), c + vec2(4.0, 0.0)], cor, Stroke::NONE));
             }
         }, if tocando { "Pausa (Espaço)" } else { "Play (Espaço)" }) {
             self.alternar_play();
         }
-        if botao_redondo(&mut t, 36.0, false, |p, c, cor| {
-            p.add(egui::Shape::convex_polygon(vec![c + vec2(-3.0, -4.5), c + vec2(-3.0, 4.5), c + vec2(4.0, 0.0)], cor, Stroke::NONE));
+        if botao_redondo(&mut t, vec2(32.0, 32.0), false, |p, c, cor| {
+            p.add(egui::Shape::convex_polygon(vec![c + vec2(-2.5, -3.5), c + vec2(-2.5, 3.5), c + vec2(2.5, 0.0)], cor, Stroke::NONE));
         }, "Próximo quadro (→)") {
             self.cursor = Tick((self.cursor.0 + quadro.0).min(self.duracao.0));
         }
@@ -5457,7 +5457,7 @@ impl OzVideo {
             segmentado_largo(ui, &mut a, &[(AbaEsquerda::Camadas, "Camadas"), (AbaEsquerda::Midia, "Mídia"), (AbaEsquerda::Presets, "Presets")]);
         });
         self.aba_esquerda = a;
-        ui.add_space(16.0);
+        ui.add_space(14.0);
         match self.aba_esquerda {
             AbaEsquerda::Camadas => {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.painel_esquerdo(ui));
@@ -5520,19 +5520,21 @@ impl OzVideo {
 
 /// Segmentado ocupando a largura toda (Camadas · Mídia · Presets).
 fn segmentado_largo<T: Copy + PartialEq>(ui: &mut Ui, valor: &mut T, opcoes: &[(T, &str)]) {
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::hover());
-    ui.painter().rect_filled(r, 19.0, SUPERFICIE_2);
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+    ui.painter().rect_filled(r, 17.0, SUPERFICIE_2);
     let w = (r.width() - 8.0) / opcoes.len() as f32;
     for (k, (v, nome)) in opcoes.iter().enumerate() {
         let b = Rect::from_min_size(Pos2::new(r.left() + 4.0 + w * k as f32, r.top() + 4.0), vec2(w, r.height() - 8.0));
         let resp = ui.interact(b, ui.id().with(("segl", *nome)), Sense::click());
         let ativo = *valor == *v;
+        let b = b.shrink2(vec2(2.0, 0.0));
         if ativo {
-            ui.painter().rect_filled(b, 15.0, DESTAQUE);
+            ui.painter().rect_filled(b, 13.0, DESTAQUE);
         } else if resp.hovered() {
-            ui.painter().rect_filled(b, 15.0, SELECIONADO);
+            ui.painter().rect_filled(b, 13.0, SELECIONADO);
         }
-        ui.painter().text(b.center(), Align2::CENTER_CENTER, *nome, egui::FontId::proportional(13.5), if ativo { FUNDO } else { TEXTO_FRACO });
+        let f = if ativo { tema::forte(12.0) } else { egui::FontId::proportional(12.0) };
+        ui.painter().text(b.center(), Align2::CENTER_CENTER, *nome, f, if ativo { FUNDO } else { TEXTO_FRACO });
         if resp.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
@@ -5547,8 +5549,8 @@ fn segmentado_largo<T: Copy + PartialEq>(ui: &mut Ui, valor: &mut T, opcoes: &[(
 /// se o olho foi clicado.
 fn linha_camada(ui: &mut Ui, cor: Color32, nome: &str, tipo: &str, selecionado: bool, ativo: bool) -> (egui::Response, bool) {
     let largura = ui.available_width();
-    let (r, resp) = ui.allocate_exact_size(vec2(largura, 40.0), Sense::click());
-    let olho_r = Rect::from_center_size(r.right_center() - vec2(18.0, 0.0), vec2(26.0, 26.0));
+    let (r, resp) = ui.allocate_exact_size(vec2(largura, 33.0), Sense::click());
+    let olho_r = Rect::from_center_size(r.right_center() - vec2(17.0, 0.0), vec2(22.0, 22.0));
     let olho = ui.interact(olho_r, ui.id().with(("olho", nome, r.top() as i32)), Sense::click());
     let p = ui.painter();
     if selecionado {
@@ -5557,19 +5559,21 @@ fn linha_camada(ui: &mut Ui, cor: Color32, nome: &str, tipo: &str, selecionado: 
         p.rect_filled(r, 10.0, SUPERFICIE);
     }
     let apagado = |c: Color32| if ativo { c } else { c.gamma_multiply(0.4) };
-    p.rect_filled(Rect::from_center_size(r.left_center() + vec2(16.0, 0.0), vec2(11.0, 11.0)), 3.0, apagado(cor));
-    p.text(r.left_center() + vec2(32.0, 0.0), Align2::LEFT_CENTER, cortar(nome, 22), egui::FontId::proportional(14.0), apagado(if selecionado { Color32::WHITE } else { TEXTO_2 }));
-    p.text(olho_r.left_center() - vec2(6.0, 0.0), Align2::RIGHT_CENTER, tipo, tema::mono(10.5), ROTULO);
+    p.rect_filled(Rect::from_center_size(r.left_center() + vec2(15.0, 0.0), vec2(10.0, 10.0)), 3.0, apagado(cor));
+    let largura_tipo = p.layout_no_wrap(tipo.to_string(), tema::mono(10.0), ROTULO).size().x;
+    let cabe = ((olho_r.left() - 10.0 - largura_tipo - (r.left() + 30.0)) / 6.6).max(4.0) as usize;
+    p.text(r.left_center() + vec2(30.0, 0.0), Align2::LEFT_CENTER, cortar(nome, cabe), egui::FontId::proportional(12.5), apagado(if selecionado { Color32::WHITE } else { TEXTO_2 }));
+    p.text(olho_r.left_center() - vec2(6.0, 0.0), Align2::RIGHT_CENTER, tipo, tema::mono(10.0), ROTULO);
     // olho desenhado: aberto (ativo) ou riscado
     let c = olho_r.center();
     let cor_olho = if olho.hovered() { TEXTO } else { ROTULO };
     let mut contorno = Vec::new();
     for k in 0..=16 {
         let t = k as f32 / 16.0 * std::f32::consts::TAU;
-        contorno.push(c + vec2(7.0 * t.cos(), 4.2 * t.sin()));
+        contorno.push(c + vec2(5.5 * t.cos(), 3.4 * t.sin()));
     }
-    p.add(egui::Shape::closed_line(contorno, Stroke::new(1.3, cor_olho)));
-    p.circle_filled(c, 2.0, cor_olho);
+    p.add(egui::Shape::closed_line(contorno, Stroke::new(1.2, cor_olho)));
+    p.circle_stroke(c, 1.6, Stroke::new(1.2, cor_olho));
     if !ativo {
         p.line_segment([c + vec2(-7.0, 6.0), c + vec2(7.0, -6.0)], Stroke::new(1.4, cor_olho));
     }
@@ -5580,16 +5584,16 @@ fn linha_camada(ui: &mut Ui, cor: Color32, nome: &str, tipo: &str, selecionado: 
 
 /// Chave liga/desliga (como a do Ímã no protótipo).
 fn chave(ui: &mut Ui, ligado: &mut bool) -> egui::Response {
-    let (r, mut resp) = ui.allocate_exact_size(vec2(38.0, 22.0), Sense::click());
+    let (r, mut resp) = ui.allocate_exact_size(vec2(28.0, 16.0), Sense::click());
     if resp.clicked() {
         *ligado = !*ligado;
         resp.mark_changed();
     }
     let t = ui.ctx().animate_bool_responsive(resp.id, *ligado);
     let fundo = if *ligado { DESTAQUE } else { BORDA_FORTE };
-    ui.painter().rect_filled(r, 11.0, fundo);
-    let x = egui::lerp((r.left() + 11.0)..=(r.right() - 11.0), t);
-    ui.painter().circle_filled(Pos2::new(x, r.center().y), 8.0, if *ligado { FUNDO } else { TEXTO_FRACO });
+    ui.painter().rect_filled(r, 8.0, fundo);
+    let x = egui::lerp((r.left() + 8.0)..=(r.right() - 8.0), t);
+    ui.painter().circle_filled(Pos2::new(x, r.center().y), 6.0, if *ligado { FUNDO } else { TEXTO_FRACO });
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -5619,7 +5623,21 @@ impl OzVideo {
 // ---------------------------------------------------------------------------------------------
 
 /// Cor da legenda (dourada, como no protótipo).
-const COR_LEGENDA: Color32 = Color32::from_rgb(0xC9, 0xA2, 0x3A);
+const COR_LEGENDA: Color32 = Color32::from_rgb(0xC9, 0x9A, 0x3A);
+/// Música (áudio sem imagem), verde como no protótipo.
+const COR_MUSICA: Color32 = Color32::from_rgb(0x3E, 0x9A, 0x7A);
+
+/// Fundo e texto de um clipe pela cor da borda (valores do protótipo).
+fn paleta_clipe(borda: Color32) -> (Color32, Color32) {
+    match borda {
+        c if c == COR_MOTION => (Color32::from_rgb(0x3A, 0x2A, 0x4A), Color32::from_rgb(0xE6, 0xD6, 0xF5)),
+        c if c == COR_VIDEO => (Color32::from_rgb(0x23, 0x34, 0x4A), Color32::from_rgb(0xCF, 0xE0, 0xF5)),
+        c if c == COR_AUDIO => (Color32::from_rgb(0x1A, 0x2A, 0x38), Color32::from_rgb(0xCF, 0xE0, 0xF5)),
+        c if c == COR_MUSICA => (Color32::from_rgb(0x18, 0x3A, 0x31), Color32::from_rgb(0xCD, 0xEF, 0xE3)),
+        c if c == COR_LEGENDA => (Color32::from_rgb(0x4A, 0x3B, 0x1C), Color32::from_rgb(0xF3, 0xE2, 0xBC)),
+        c => (Color32::from_rgb(c.r() / 3, c.g() / 3, c.b() / 3), TEXTO),
+    }
+}
 
 /// O motion de um clipe lido do disco (Nível rápido).
 struct MotionRapido {
@@ -5640,7 +5658,7 @@ fn pilulas_da_legenda(p: &egui::Painter, r: Rect, regua: &Regua, inicio: Tick, c
     }
     let t0 = regua::seg(inicio) - corte;
     let agora = regua::seg(cursor);
-    let fundo = Color32::from_rgb(0x3A, 0x2E, 0x10);
+    let fundo = Color32::from_rgb(0x4A, 0x3B, 0x1C);
     for (a, b, texto) in palavras {
         let (ta, tb) = (t0 + a, t0 + b);
         let x0 = regua.x(regua::tick(ta)).max(r.left());
@@ -5650,10 +5668,10 @@ fn pilulas_da_legenda(p: &egui::Painter, r: Rect, regua: &Regua, inicio: Tick, c
         }
         let pr = Rect::from_x_y_ranges(x0..=x1, (r.top() + 3.0)..=(r.bottom() - 3.0));
         let falando = agora >= ta && agora < tb;
-        p.rect(pr, 5.0, fundo, Stroke::new(if falando { 1.5 } else { 1.0 }, if falando { DESTAQUE } else { COR_LEGENDA }), StrokeKind::Inside);
-        if pr.width() > 18.0 {
-            let max = ((pr.width() - 6.0) / 7.0) as usize;
-            p.text(pr.center(), Align2::CENTER_CENTER, cortar(&texto.to_uppercase(), max.max(1)), tema::mono(10.5), Color32::from_rgb(0xF1, 0xD9, 0x8C));
+        p.rect(pr, 5.0, fundo, Stroke::new(if falando { 1.5 } else { 1.0 }, if falando { Color32::WHITE } else { COR_LEGENDA }), StrokeKind::Inside);
+        if pr.width() > 14.0 {
+            let max = ((pr.width() - 4.0) / 6.0) as usize;
+            p.text(pr.center(), Align2::CENTER_CENTER, cortar(&texto.to_uppercase(), max.max(1)), tema::mono(9.5), Color32::from_rgb(0xF3, 0xE2, 0xBC));
         }
     }
 }
@@ -5675,10 +5693,10 @@ fn campo_caixa<R>(ui: &mut Ui, rotulo_txt: &str, largura: f32, dentro: impl FnOn
 /// Botão de cor do protótipo: amostra + nome; o clique abre o seletor. Devolve se mudou e se
 /// terminou (soltou o arraste ou fechou).
 fn chip_cor(ui: &mut Ui, nome: &str, cor: &mut [f32; 4], ligado: Option<&mut bool>, largura: f32) -> (bool, bool) {
-    let (r, resp) = ui.allocate_exact_size(vec2(largura, 42.0), Sense::click());
+    let (r, resp) = ui.allocate_exact_size(vec2(largura, 34.0), Sense::click());
     let ativo = ligado.as_ref().is_none_or(|l| **l);
-    ui.painter().rect(r, 10.0, if resp.hovered() { SUPERFICIE } else { SUPERFICIE_2 }, Stroke::new(1.0, BORDA), StrokeKind::Inside);
-    let amostra = Rect::from_center_size(r.left_center() + vec2(22.0, 0.0), vec2(22.0, 22.0));
+    ui.painter().rect(r, 10.0, if resp.hovered() { SELECIONADO } else { SUPERFICIE }, Stroke::new(1.0, BORDA), StrokeKind::Inside);
+    let amostra = Rect::from_center_size(r.left_center() + vec2(18.0, 0.0), vec2(18.0, 18.0));
     let c32: Color32 = egui::Rgba::from_rgba_unmultiplied(cor[0], cor[1], cor[2], cor[3]).into();
     if ativo {
         ui.painter().rect_filled(amostra, 5.0, c32);
@@ -5687,7 +5705,7 @@ fn chip_cor(ui: &mut Ui, nome: &str, cor: &mut [f32; 4], ligado: Option<&mut boo
     if !ativo {
         ui.painter().line_segment([amostra.left_bottom(), amostra.right_top()], Stroke::new(1.2, ROTULO));
     }
-    ui.painter().text(r.left_center() + vec2(44.0, 0.0), Align2::LEFT_CENTER, nome, egui::FontId::proportional(13.5), if ativo { TEXTO } else { ROTULO });
+    ui.painter().text(r.left_center() + vec2(35.0, 0.0), Align2::LEFT_CENTER, nome, egui::FontId::proportional(12.0), if ativo { TEXTO } else { ROTULO });
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -5696,11 +5714,11 @@ fn chip_cor(ui: &mut Ui, nome: &str, cor: &mut [f32; 4], ligado: Option<&mut boo
     let mut fim = false;
     let mut ligado = ligado;
     egui::Popup::from_toggle_button_response(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-        if let Some(l) = ligado.as_deref_mut() {
-            if ui.checkbox(l, "Ligado").changed() {
-                mudou = true;
-                fim = true;
-            }
+        if let Some(l) = ligado.as_deref_mut()
+            && ui.checkbox(l, "Ligado").changed()
+        {
+            mudou = true;
+            fim = true;
         }
         let mut c = egui::Color32::from(egui::Rgba::from_rgba_unmultiplied(cor[0], cor[1], cor[2], cor[3]));
         let r = egui::widgets::color_picker::color_picker_color32(ui, &mut c, egui::widgets::color_picker::Alpha::Opaque);
@@ -5708,8 +5726,8 @@ fn chip_cor(ui: &mut Ui, nome: &str, cor: &mut [f32; 4], ligado: Option<&mut boo
             let f = egui::Rgba::from(c).to_rgba_unmultiplied();
             *cor = [f[0], f[1], f[2], f[3]];
             mudou = true;
-            if let Some(l) = ligado.as_deref_mut() {
-                *l = true;
+            if let Some(l) = ligado.as_mut() {
+                **l = true;
             }
         }
         if ui.input(|i| i.pointer.any_released()) {
@@ -5924,4 +5942,101 @@ impl OzVideo {
             self.gravar_rapido(&c, projeto, comp, None, passo || mudou_sombra || entrada.is_some());
         }
     }
+}
+
+impl OzVideo {
+    /// Cor do clipe: legenda (dourada), música (verde, áudio sem imagem), motion, vídeo, áudio.
+    fn cor_do_clipe(&self, c: &Clipe) -> Color32 {
+        if c.arquivo_motion.as_ref().is_some_and(|a| self.palavras_legenda.contains_key(a)) {
+            return COR_LEGENDA;
+        }
+        if c.tipo == Tipo::Audio && !self.sessao.project.source_streams(c.item).0 {
+            return COR_MUSICA;
+        }
+        cor_tipo(c.tipo)
+    }
+
+    /// Tipo mostrado na lista de camadas (LEGENDA, MÚSICA, MOTION, VÍDEO, ÁUDIO).
+    fn tipo_do_clipe(&self, c: &Clipe) -> &'static str {
+        match self.cor_do_clipe(c) {
+            x if x == COR_LEGENDA => "LEGENDA",
+            x if x == COR_MUSICA => "MÚSICA",
+            _ => c.tipo.rotulo(),
+        }
+    }
+}
+
+impl OzVideo {
+    /// PRESETS DE LEGENDA (como no protótipo): 2×2, cada nome no seu estilo. Com uma legenda
+    /// escolhida, troca o estilo dela; senão abre as legendas automáticas com o preset.
+    fn presets_de_legenda(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            rotulo(ui, "PRESETS DE LEGENDA");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let r = ui.add(egui::Label::new(egui::RichText::new("Ver todos").size(12.0).color(TEXTO_FRACO)).sense(Sense::click()));
+                if r.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if r.on_hover_text("Legendas automáticas, com todos os presets").clicked() {
+                    self.abrir_legendas();
+                }
+            });
+        });
+        ui.add_space(10.0);
+        // a legenda escolhida na timeline (se houver) e o estilo dela
+        let legenda = self.selecionado.and_then(|id| self.clipe(id)).filter(|c| c.arquivo_motion.as_ref().is_some_and(|a| self.palavras_legenda.contains_key(a))).cloned();
+        let atual = legenda.as_ref().and_then(|c| c.arquivo_motion.as_ref()).and_then(|a| std::fs::read(a).ok()).and_then(|b| oz_ponte::ler_extras(&b)).and_then(|e| e.get(oz_ponte::legendas::CHAVE_EXTRA).cloned()).and_then(|d| serde_json::from_value::<oz_ponte::legendas::DadosLegendas>(d).ok());
+        let presets = oz_ponte::legendas::presets();
+        let largura = (ui.available_width() - 8.0) / 2.0;
+        let mut escolhido = None;
+        for linha in presets.iter().take(4).collect::<Vec<_>>().chunks(2) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                for pr in linha {
+                    let ativo = atual.as_ref().is_some_and(|d| d.estilo == pr.estilo);
+                    if cartao_legenda(ui, pr, largura, ativo).clicked() {
+                        escolhido = Some(pr.estilo.clone());
+                    }
+                }
+            });
+            ui.add_space(8.0);
+        }
+        ui.label(egui::RichText::new("Todo preset é editável: cor, fonte, contorno e animação.").size(11.5).color(ROTULO));
+        let Some(estilo) = escolhido else { return };
+        match (legenda, atual) {
+            (Some(c), Some(dados)) => {
+                let Some(arq) = &c.arquivo_motion else { return };
+                let Ok((projeto, comp)) = std::fs::read(arq).map_err(|e| e.to_string()).and_then(|b| oz_ponte::ler_arquivo(&b).map_err(|e| e.to_string())) else { return };
+                let Some(k) = projeto.comp(comp) else { return };
+                let (w, h, fps) = (k.width, k.height, (k.frame_rate.num, k.frame_rate.den));
+                if let Some((projeto, comp, _)) = oz_ponte::legendas::motion_legendas(w, h, fps, &dados.palavras, &estilo) {
+                    self.gravar_rapido(&c, projeto, comp, Some(oz_ponte::legendas::DadosLegendas { palavras: dados.palavras, estilo }), true);
+                }
+            }
+            _ => {
+                self.escolha_legendas.estilo = estilo;
+                self.abrir_legendas();
+            }
+        }
+    }
+}
+
+/// Cartão de preset de legenda do protótipo (64 px, nome no estilo do preset).
+fn cartao_legenda(ui: &mut Ui, pr: &oz_ponte::legendas::Preset, largura: f32, ativo: bool) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(largura, 64.0), Sense::click());
+    let borda = if ativo { Stroke::new(1.5, DESTAQUE) } else if resp.hovered() { Stroke::new(1.0, BORDA_FORTE) } else { Stroke::new(1.0, BORDA) };
+    ui.painter().rect(r, 12.0, SUPERFICIE, borda, StrokeKind::Inside);
+    let (texto, fonte) = match pr.id {
+        "classico" => ("IMPACTO".to_string(), tema::anton(16.0)),
+        "pop" => ("Pop".to_string(), tema::forte(14.0)),
+        "neon" => ("Neon".to_string(), tema::marca(12.5)),
+        "uma-palavra" => ("Uma_".to_string(), tema::mono(13.0)),
+        _ => (pr.nome.to_string(), tema::forte(14.0)),
+    };
+    ui.painter().text(r.center(), Align2::CENTER_CENTER, texto, fonte, if ativo { Color32::WHITE } else { TEXTO });
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, pr.nome));
+    resp.on_hover_text(pr.nome)
 }
