@@ -133,6 +133,10 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Onde as transições estão na tela (desenhadas por cima dos clipes).
+    transicoes_tela: Vec<Rect>,
+    /// Duração das transições novas (quadros).
+    quadros_transicao: i64,
     /// Arraste de uma borda do recorte: (lado 0..4, recorte no começo, primeiro passo feito).
     arraste_recorte: Option<(usize, [f64; 4], bool)>,
     /// Clipes escolhidos a mais (Shift + clique, ou o grupo do clipe clicado).
@@ -236,7 +240,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo"));
         let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
@@ -284,6 +288,8 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            transicoes_tela: Vec::new(),
+            quadros_transicao: 12,
             arraste_recorte: None,
             selecao: Vec::new(),
             ctx_ultimo: cc.egui_ctx.clone(),
@@ -389,6 +395,14 @@ impl OzVideo {
                 app.cursor = meio;
                 app.selecionar(id);
             }
+        }
+        // `--transicao-demo`: dissolver na entrada do segundo clipe da V1, escolhido
+        if args.iter().any(|a| a == "--transicao-demo")
+            && let Some(c) = app.trilhas.iter().find(|t| t.sigla == "V1").and_then(|t| t.clipes.get(1)).map(|c| c.id)
+        {
+            let _ = edicao::aplicar_transicao(&mut app.sessao, c, true, "cross_dissolve", 24);
+            app.recarregar();
+            app.selecionar(c);
         }
         // `--recorte-demo`: o vídeo do canto recortado, com a ferramenta Recorte
         if args.iter().any(|a| a == "--recorte-demo") {
@@ -1101,6 +1115,10 @@ impl OzVideo {
             ui.add_space(10.0);
             self.painel_recorte(ui, &c);
         }
+        if c.tipo != Tipo::Audio {
+            ui.add_space(10.0);
+            self.painel_transicao(ui, &c);
+        }
         if self.cor_do_clipe(&c) == COR_MUSICA {
             ui.add_space(14.0);
             self.painel_musica(ui, &c);
@@ -1332,6 +1350,13 @@ impl OzVideo {
                     }
                 }
                 // 3) desenho
+                self.transicoes_tela = self
+                    .trilhas
+                    .iter()
+                    .zip(&linhas)
+                    .flat_map(|(tr, (_, linha))| tr.transicoes.iter().map(move |(a, b)| (*a, *b, *linha)))
+                    .map(|(a, b, linha)| Rect::from_x_y_ranges(self.regua.x(a)..=self.regua.x(b), (linha.top() + 6.0)..=(linha.bottom() - 6.0)))
+                    .collect();
                 for (tr, (sigla, linha)) in self.trilhas.iter().zip(&linhas) {
                     cab.text(Pos2::new(cabecas.left() + 12.0, linha.center().y), Align2::LEFT_CENTER, sigla, tema::mono(10.5), ROTULO);
                     cab.text(Pos2::new(cabecas.left() + 38.0, linha.center().y), Align2::LEFT_CENTER, self.nome_da_trilha(tr), egui::FontId::proportional(12.0), TEXTO_2);
@@ -1537,6 +1562,12 @@ impl OzVideo {
                 self.fechar_motion();
             }
 
+        // transições: faixa riscada por cima do corte (como no Premiere)
+        if self.motion.is_none() {
+            for r in &self.transicoes_tela {
+                desenhar_transicao(&p, *r);
+            }
+        }
         // trilhas roladas para cima passam por baixo da régua: ela é desenhada de novo por cima
         if self.motion.is_none() && self.rolagem_trilhas > 0.0 {
             p.rect_filled(regua_r, 0.0, FUNDO);
@@ -7153,6 +7184,65 @@ impl OzVideo {
                 }
             }
             Err(e) => self.depois_de_editar(Err(e)),
+        }
+    }
+}
+
+/// Transição na timeline: faixa clara riscada por cima do corte.
+fn desenhar_transicao(p: &egui::Painter, r: Rect) {
+    if r.width() < 2.0 {
+        return;
+    }
+    p.rect_filled(r, 4.0, Color32::from_black_alpha(110));
+    let cp = p.with_clip_rect(r.intersect(p.clip_rect()));
+    let mut x = r.left() - r.height();
+    while x < r.right() {
+        cp.line_segment([Pos2::new(x, r.bottom()), Pos2::new(x + r.height(), r.top())], Stroke::new(1.0, Color32::from_white_alpha(90)));
+        x += 5.0;
+    }
+    p.rect_stroke(r, 4.0, Stroke::new(1.0, Color32::from_white_alpha(170)), StrokeKind::Inside);
+}
+
+impl OzVideo {
+    /// TRANSIÇÃO: na entrada e na saída do clipe (Dissolver, Preto, Branco, Desfoque…).
+    fn painel_transicao(&mut self, ui: &mut Ui, c: &Clipe) {
+        rotulo(ui, "TRANSIÇÃO");
+        ui.add_space(6.0);
+        let mut acao: Option<(bool, Option<&'static str>)> = None;
+        for (entrada, nome) in [(true, "Entrada"), (false, "Saída")] {
+            let atual = edicao::transicao_do_clipe(&self.sessao, c.id, entrada);
+            let texto = atual
+                .as_ref()
+                .map(|(_, e, q)| format!("{} · {q}q", edicao::TRANSICOES.iter().find(|(id, _)| id == e).map_or(e.as_str(), |(_, n)| *n)))
+                .unwrap_or_else(|| "Nenhuma".into());
+            ui.horizontal(|ui| {
+                ui.add_sized([60.0, 20.0], egui::Label::new(egui::RichText::new(nome).size(12.0).color(TEXTO_FRACO)));
+                egui::ComboBox::from_id_salt(("transicao", entrada, c.id.0)).width(ui.available_width() - 4.0).selected_text(texto).show_ui(ui, |ui| {
+                    if ui.selectable_label(atual.is_none(), "Nenhuma").clicked() {
+                        acao = Some((entrada, None));
+                    }
+                    for (id, n) in edicao::TRANSICOES {
+                        if ui.selectable_label(atual.as_ref().is_some_and(|(_, e, _)| e == id), n).clicked() {
+                            acao = Some((entrada, Some(id)));
+                        }
+                    }
+                });
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Duração das novas").size(11.5).color(TEXTO_FRACO));
+            ui.add(egui::DragValue::new(&mut self.quadros_transicao).range(2..=240).suffix(" quadros"));
+        });
+        if let Some((entrada, efeito)) = acao {
+            let r = match efeito {
+                Some(e) => {
+                    // mantém a duração que a transição já tinha
+                    let q = edicao::transicao_do_clipe(&self.sessao, c.id, entrada).map_or(self.quadros_transicao, |t| t.2);
+                    edicao::aplicar_transicao(&mut self.sessao, c.id, entrada, e, q)
+                }
+                None => edicao::tirar_transicao(&mut self.sessao, c.id, entrada),
+            };
+            self.depois_de_editar(r);
         }
     }
 }

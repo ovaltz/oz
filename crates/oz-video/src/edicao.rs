@@ -360,6 +360,69 @@ mod tests_copiar {
     }
 }
 
+/// Transições oferecidas (id no FilmCraft, nome no OZ). As mais usadas em vídeo curto.
+pub const TRANSICOES: [(&str, &str); 7] = [
+    ("cross_dissolve", "Dissolver"),
+    ("dip_to_black", "Preto"),
+    ("dip_to_white", "Branco"),
+    ("blur_dissolve", "Desfoque"),
+    ("push", "Empurrar"),
+    ("slide", "Deslizar"),
+    ("film_dissolve", "Filme"),
+];
+
+/// A transição na entrada (`entrada`) ou na saída do clipe: (id, efeito, duração em quadros).
+pub fn transicao_do_clipe(s: &Session, clipe: ClipId, entrada: bool) -> Option<(filmcraft_project::TransitionId, String, i64)> {
+    let q = s.active_sequence()?;
+    let taxa = q.settings.frame_rate;
+    q.all_tracks().flat_map(|t| t.transitions.iter()).find(|tr| if entrada { tr.to == Some(clipe) } else { tr.from == Some(clipe) }).map(|tr| {
+        let quadros = (tr.duration.0 as f64 / taxa.frame_duration().0.max(1) as f64).round() as i64;
+        (tr.id, tr.effect.effect.clone(), quadros)
+    })
+}
+
+/// Põe (ou troca) a transição na borda do clipe. `quadros` = duração.
+pub fn aplicar_transicao(s: &mut Session, clipe: ClipId, entrada: bool, efeito: &str, quadros: i64) -> Resultado {
+    let antiga = transicao_do_clipe(s, clipe, entrada).map(|t| t.0);
+    let quadros = quadros.clamp(2, 240);
+    s.edit_group("Transição", |s| {
+        if let Some(id) = antiga {
+            s.execute("sequence.removeTransition", json!({"transitions": [id.0]}))?;
+        }
+        s.execute("sequence.applyVideoTransition", json!({"clip": clipe.0, "edge": if entrada { "in" } else { "out" }, "effect": efeito, "frames": quadros}))?;
+        Ok(())
+    })
+    .map_err(|e| e.to_string())
+}
+
+pub fn tirar_transicao(s: &mut Session, clipe: ClipId, entrada: bool) -> Resultado {
+    let Some((id, ..)) = transicao_do_clipe(s, clipe, entrada) else { return Ok(()) };
+    exec(s, "sequence.removeTransition", json!({"transitions": [id.0]}))
+}
+
+#[cfg(test)]
+mod tests_transicao {
+    use super::*;
+
+    #[test]
+    fn transicao_entra_troca_e_sai() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        let segundo = s.active_sequence().unwrap().video_tracks[0].items[1].id;
+        aplicar_transicao(&mut s, segundo, true, "cross_dissolve", 12).unwrap();
+        let depois = s.active_sequence().unwrap().video_tracks[0].transitions.len();
+        let (_, efeito, q) = transicao_do_clipe(&s, segundo, true).expect("transição na entrada");
+        assert_eq!((efeito.as_str(), q), ("cross_dissolve", 12));
+        // trocar não acumula
+        aplicar_transicao(&mut s, segundo, true, "dip_to_black", 20).unwrap();
+        assert_eq!(s.active_sequence().unwrap().video_tracks[0].transitions.len(), depois, "troca, não soma");
+        assert_eq!(transicao_do_clipe(&s, segundo, true).unwrap().1, "dip_to_black");
+        tirar_transicao(&mut s, segundo, true).unwrap();
+        assert!(transicao_do_clipe(&s, segundo, true).is_none());
+        assert!(TRANSICOES.iter().all(|(id, _)| filmcraft_project::vtransition::find_transition(id, filmcraft_project::EffectKind::VideoTransition).is_some()), "todas existem no FilmCraft");
+    }
+}
+
 #[cfg(test)]
 mod tests_grupo {
     use super::*;

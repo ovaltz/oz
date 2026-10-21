@@ -53,6 +53,8 @@ pub struct Trilha {
     /// "V1", "V2", "A1"…
     pub sigla: String,
     pub clipes: Vec<Clipe>,
+    /// Transições da trilha (início, fim) na timeline.
+    pub transicoes: Vec<(Tick, Tick)>,
 }
 
 /// Trilhas na ordem da tela: vídeo de cima para baixo (V3, V2, V1), depois áudio (A1, A2…).
@@ -93,6 +95,7 @@ pub fn trilhas(projeto: &Project, seq: &Sequence) -> Vec<Trilha> {
                     }
                 })
                 .collect(),
+            transicoes: t.transitions.iter().map(|tr| (tr.start, tr.end())).collect(),
         })
         .collect()
 }
