@@ -40,6 +40,10 @@ pub struct Clipe {
     pub trilha_som: usize,
     /// Ligado (o olho da camada); desligado não aparece nem toca.
     pub ativo: bool,
+    /// Música que abaixa sozinha quando há fala (ducking do Essential Sound).
+    pub abaixa_na_fala: bool,
+    /// Quanto abaixa (dB, negativo).
+    pub quanto_abaixa: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -81,6 +85,8 @@ pub fn trilhas(projeto: &Project, seq: &Sequence) -> Vec<Trilha> {
                         velocidade: c.speed,
                         trilha_som: c.audio_stream,
                         ativo: c.enabled,
+                        abaixa_na_fala: c.essential.as_ref().is_some_and(|e| e.ducking.enabled),
+                        quanto_abaixa: c.essential.as_ref().map_or(-15.0, |e| e.ducking.reduce_db),
                     }
                 })
                 .collect(),

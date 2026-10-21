@@ -1059,6 +1059,10 @@ impl OzVideo {
             ui.add_space(14.0);
             self.painel_transformacao_clipe(ui, &c);
         }
+        if self.cor_do_clipe(&c) == COR_MUSICA {
+            ui.add_space(14.0);
+            self.painel_musica(ui, &c);
+        }
         if c.tipo == Tipo::Motion {
             ui.add_space(18.0);
             if botao_abrir_motion(ui).on_hover_text("Editor completo: camadas, keyframes e curvas (ou dois cliques no clipe)").clicked() {
@@ -1320,7 +1324,7 @@ impl OzVideo {
                         let selecionado = self.selecionado == Some(c.id) || fantasma;
                         match palavras {
                             Some(pal) => pilulas_da_legenda(&p, r, &self.regua, ini, regua::seg(c.corte_inicio), pal, self.cursor, selecionado),
-                            None => desenhar_clipe(&p, r, self.cor_do_clipe(c), &c.nome, selecionado, |p, r| {
+                            None => desenhar_clipe(&p, r, self.cor_do_clipe(c), &if c.abaixa_na_fala { format!("{} · abaixa sozinha na fala", c.nome) } else { c.nome.clone() }, selecionado, |p, r| {
                                 if let Some(picos) = &picos {
                                     onda_do_clipe(p, r, &self.regua, ini, fonte_ini, c.velocidade, picos);
                                 }
@@ -6693,6 +6697,42 @@ impl OzVideo {
             }
             AcaoCamada::Apagar(_) => self.aviso = Some("O motion precisa de pelo menos um elemento.".into()),
             _ => {}
+        }
+    }
+}
+
+impl OzVideo {
+    /// MÚSICA: abaixar sozinha quando alguém fala (ducking), como no protótipo.
+    fn painel_musica(&mut self, ui: &mut Ui, c: &Clipe) {
+        rotulo(ui, "MÚSICA");
+        ui.add_space(8.0);
+        let mut ligado = c.abaixa_na_fala;
+        let mut quanto = c.quanto_abaixa;
+        let mut fazer = false;
+        ui.horizontal(|ui| {
+            if chave(ui, &mut ligado).on_hover_text("Abaixa o volume da música onde há fala nas outras trilhas").changed() {
+                fazer = true;
+            }
+            ui.label(egui::RichText::new("Abaixa sozinha na fala").size(12.5));
+        });
+        if ligado {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                campo_caixa(ui, "Quanto abaixa", 130.0, |ui| {
+                    let r = ui.add(egui::DragValue::new(&mut quanto).speed(0.2).range(-40.0..=-1.0).clamp_existing_to_range(false).fixed_decimals(0).suffix(" dB"));
+                    if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                        fazer = true;
+                    }
+                });
+                ui.add_space(8.0);
+                if ui.button("Recalcular").on_hover_text("Depois de mexer nas falas, refaz os pontos de volume").clicked() {
+                    fazer = true;
+                }
+            });
+        }
+        if fazer {
+            let r = edicao::abaixar_na_fala(&mut self.sessao, c.id, ligado, quanto);
+            self.depois_de_editar(r);
         }
     }
 }

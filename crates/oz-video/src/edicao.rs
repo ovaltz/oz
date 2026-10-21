@@ -132,6 +132,46 @@ pub fn colocar_item(s: &mut Session, item: filmcraft_project::ItemId, t: Tick) -
     Ok(json!({"clip": clip, "clips": r["clips"]}))
 }
 
+/// Música que abaixa sozinha na fala: a música vira "Music" no Essential Sound, abaixa sob
+/// qualquer outro som sem tipo ou de fala, e os keyframes de volume são gerados pelo FilmCraft.
+/// Desligar deixa o volume reto de novo.
+pub fn abaixar_na_fala(s: &mut Session, musica: ClipId, ligar: bool, quanto_db: f64) -> Resultado {
+    let e = |e: filmcraft_engine::EngineError| e.to_string();
+    let tipo = s.active_sequence().and_then(|q| q.find_item(musica)).and_then(|(_, it)| it.essential.as_ref().map(|x| x.kind));
+    if tipo != Some(filmcraft_project::essential::AudioType::Music) {
+        s.execute("essentialSound.setType", json!({"clips": [musica.0], "type": "music"})).map_err(e)?;
+    }
+    if !ligar {
+        return desligar_abaixar(s, musica);
+    }
+    s.execute(
+        "essentialSound.set",
+        json!({"clips": [musica.0], "values": {"ducking.enabled": true, "ducking.againstUntyped": true, "ducking.reduceDb": quanto_db.min(-1.0), "ducking.fadeS": 0.5}}),
+    )
+    .map_err(e)?;
+    s.execute("essentialSound.generateDucking", json!({"clips": [musica.0]})).map_err(e)?;
+    Ok(())
+}
+
+/// Volta o volume da música ao de antes do ducking e desliga. O volume de antes: o maior
+/// keyframe quando eles variam; quando são todos iguais (abaixou o tempo todo), esse valor menos
+/// a redução que estava ligada; sem keyframes, nada tinha abaixado.
+fn desligar_abaixar(s: &mut Session, musica: ClipId) -> Resultado {
+    let e = |e: filmcraft_engine::EngineError| e.to_string();
+    let Some((_, it)) = s.active_sequence().and_then(|q| q.find_item(musica)) else { return Ok(()) };
+    let reducao = it.essential.as_ref().filter(|x| x.ducking.enabled).map_or(0.0, |x| x.ducking.reduce_db);
+    let nivel = it.effect("volume").and_then(|ef| ef.param("level")).cloned();
+    s.execute("essentialSound.set", json!({"clips": [musica.0], "key": "ducking.enabled", "value": false})).map_err(e)?;
+    let Some(nivel) = nivel.filter(|n| n.is_animated()) else { return Ok(()) };
+    let vals: Vec<f64> = nivel.keyframes.iter().filter_map(|k| k.value.as_f64()).collect();
+    let (min, max) = vals.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(*v), b.max(*v)));
+    let base = if max - min > 0.01 { max } else { max - reducao };
+    // tira a animação do volume e põe o valor de antes
+    s.execute("effects.toggleAnimation", json!({"clip": musica.0, "effect": "volume", "param": "level", "mask": null})).map_err(e)?;
+    s.execute("effects.setParam", json!({"clip": musica.0, "effect": "volume", "param": "level", "value": base, "begin": true, "merge": true, "mask": null})).map_err(e)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -220,5 +260,35 @@ mod tests {
         let alvos = [tick(5.0), tick(5.3)];
         assert_eq!(imantar(tick(5.25), &alvos, tick(0.1)), (tick(5.3), Some(tick(5.3))));
         assert_eq!(imantar(tick(5.6), &alvos, tick(0.1)), (tick(5.6), None));
+    }
+}
+
+#[cfg(test)]
+mod tests_musica {
+    use super::*;
+
+    #[test]
+    fn musica_abaixa_na_fala_e_desliga() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        let q = s.active_sequence().unwrap();
+        // a trilha de música do exemplo (A2, áudio sem imagem)
+        let musica = q.audio_tracks.iter().flat_map(|t| &t.items).find(|i| !s.project.source_streams(i.item).0).expect("música no exemplo").id;
+        let nivel = |s: &Session| {
+            let it = s.active_sequence().unwrap().find_item(musica).unwrap().1.clone();
+            let lvl = it.effect("volume").and_then(|e| e.param("level")).cloned().expect("volume");
+            let vals: Vec<f64> = if lvl.keyframes.is_empty() { vec![lvl.value.as_f64().unwrap_or(0.0)] } else { lvl.keyframes.iter().filter_map(|k| k.value.as_f64()).collect() };
+            (it.essential.as_ref().is_some_and(|e| e.ducking.enabled), vals)
+        };
+        let base = nivel(&s).1.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        abaixar_na_fala(&mut s, musica, true, -12.0).unwrap();
+        let (ligado, vals) = nivel(&s);
+        assert!(ligado);
+        // o som do exemplo toca o tempo todo: a música fica 12 dB abaixo do volume dela
+        assert!(vals.iter().any(|v| (v - (base - 12.0)).abs() < 1e-6), "{vals:?} (base {base})");
+        abaixar_na_fala(&mut s, musica, false, -12.0).unwrap();
+        let (ligado, vals) = nivel(&s);
+        assert!(!ligado);
+        assert!(vals.iter().all(|v| (v - base).abs() < 1e-6), "desligado: volume reto {vals:?}");
     }
 }
