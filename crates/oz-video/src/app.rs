@@ -131,6 +131,8 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// O que aparece fora da janela do formato no visor (protótipo: Escurecer/Ocultar/Mostrar).
+    fora_do_quadro: ForaDoQuadro,
     /// Curva mostrada na SUAVIZAÇÃO DO KEYFRAME (a última escolhida).
     suavizacao_vista: Suavizacao,
     /// Palavras da legenda de cada motion de legenda (arquivo → (início relativo, fim, texto)),
@@ -266,6 +268,7 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            fora_do_quadro: ForaDoQuadro::Escurecer,
             suavizacao_vista: Suavizacao::Saida,
             palavras_legenda: HashMap::new(),
             motion_rapido: None,
@@ -1040,12 +1043,25 @@ impl OzVideo {
                 if aba(&mut b, &format!("Janela {}", f.rotulo()), self.janela_formato).on_hover_text("Mostra onde o formato corta; arraste a janela para enquadrar").clicked() {
                     self.janela_formato = !self.janela_formato;
                 }
+
             }
         }
 
         // zoom e qualidade, à direita da barra do visor
         let mut d = ui.new_child(egui::UiBuilder::new().max_rect(barra.shrink2(vec2(16.0, 8.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
-        self.seletores_do_visor(&mut d);
+        // com a janela do formato à mostra, o canto direito vira "Fora do quadro" (protótipo)
+        let janela_visivel = self.janela_formato
+            && self.motion.is_none()
+            && self.sessao.state.active_sequence.is_some_and(|a| formatos::clipe_aninhado(&self.sessao, a).is_none())
+            && !self.formatos_derivados().is_empty();
+        if janela_visivel {
+            let mut fq = self.fora_do_quadro;
+            segmentado(&mut d, &mut fq, &[(ForaDoQuadro::Escurecer, "Escurecer"), (ForaDoQuadro::Ocultar, "Ocultar"), (ForaDoQuadro::Mostrar, "Mostrar")]);
+            d.label(egui::RichText::new("Fora do quadro").size(12.0).color(TEXTO_FRACO));
+            self.fora_do_quadro = fq;
+        } else {
+            self.seletores_do_visor(&mut d);
+        }
 
         let mut imagem: Option<Rect> = None;
         let fonte_imagem = match self.visor_gpu {
@@ -3988,7 +4004,15 @@ impl OzVideo {
         lista.extend(self.formatos_derivados());
         let mut abrir = None;
         for f in &lista {
-            if aba(ui, &f.rotulo(), ativa == Some(f.seq)).on_hover_text(&f.nome).clicked() && ativa != Some(f.seq) {
+            // como no protótipo: "16:9 · principal", "9:16 · editando"
+            let texto = if f.seq == p {
+                format!("{} · principal", f.rotulo())
+            } else if ativa == Some(f.seq) {
+                format!("{} · editando", f.rotulo())
+            } else {
+                f.rotulo()
+            };
+            if aba(ui, &texto, ativa == Some(f.seq)).on_hover_text(&f.nome).clicked() && ativa != Some(f.seq) {
                 abrir = Some(f.seq);
             }
         }
@@ -4025,14 +4049,23 @@ impl OzVideo {
         let tela = |x: f64, y: f64| Pos2::new(r.left() + (x / sw) as f32 * r.width(), r.top() + (y / sh) as f32 * r.height());
         let j = Rect::from_min_max(tela(x0, y0), tela(x1, y1));
         let p = ui.painter_at(r);
-        // o que fica de fora do formato, escurecido
-        let sombra = Color32::from_black_alpha(160);
+        // o que fica de fora do formato: escurecido, escondido ou à mostra
+        let sombra = match self.fora_do_quadro {
+            ForaDoQuadro::Escurecer => Color32::from_black_alpha(170),
+            ForaDoQuadro::Ocultar => FUNDO_VISOR,
+            ForaDoQuadro::Mostrar => Color32::TRANSPARENT,
+        };
         p.rect_filled(Rect::from_min_max(r.min, Pos2::new(j.left(), r.bottom())), 0.0, sombra);
         p.rect_filled(Rect::from_min_max(Pos2::new(j.right(), r.top()), r.max), 0.0, sombra);
         p.rect_filled(Rect::from_min_max(Pos2::new(j.left(), r.top()), Pos2::new(j.right(), j.top())), 0.0, sombra);
         p.rect_filled(Rect::from_min_max(Pos2::new(j.left(), j.bottom()), Pos2::new(j.right(), r.bottom())), 0.0, sombra);
         p.rect_stroke(j, 0.0, Stroke::new(1.5, DESTAQUE), StrokeKind::Outside);
-        p.text(j.left_top() + vec2(8.0, 8.0), Align2::LEFT_TOP, f.rotulo(), tema::mono(11.0), DESTAQUE);
+        // etiqueta "9:16 · 1080×1920" no canto, como no protótipo
+        let etiqueta = format!("{} · {}×{}", f.rotulo(), f.tamanho.0, f.tamanho.1);
+        let g = ui.fonts_mut(|fo| fo.layout_no_wrap(etiqueta, tema::mono(10.5), FUNDO));
+        let caixa = Rect::from_min_size(j.left_top(), g.size() + vec2(14.0, 8.0));
+        p.rect_filled(caixa, CornerRadius { nw: 0, ne: 0, sw: 0, se: 6 }, DESTAQUE);
+        p.galley(caixa.min + vec2(7.0, 4.0), g, FUNDO);
         // avisos: o que fica cortado pelo formato neste ponto
         // recalcula só quando algo muda (lê os arquivos dos motions)
         let chave = (self.cursor.0, self.sessao.revision, self.revisao_motion, [x0, y0, x1, y1].map(|v| v.round() as i64));
@@ -4045,13 +4078,31 @@ impl OzVideo {
             *self.avisos_cache.borrow_mut() = Some((chave, v.clone()));
             v
         });
-        if !avisos.is_empty() {
-            let texto = format!("CORTADO NO {}: {}", f.rotulo(), avisos.join(" · "));
-            let pos = Pos2::new(r.center().x, r.bottom() - 18.0);
-            let galeria = ui.fonts_mut(|fo| fo.layout_no_wrap(texto, tema::mono(10.5), FUNDO));
-            let caixa = Rect::from_center_size(pos, galeria.size() + vec2(20.0, 10.0));
-            p.rect_filled(caixa, 255.0, Color32::from_rgb(0xF5, 0xD9, 0x0A));
-            p.galley(caixa.min + vec2(10.0, 5.0), galeria, FUNDO);
+        // avisos em cartões (protótipo): bolinha âmbar, o que acontece e uma ação
+        let mut mostrar: Option<String> = None;
+        for (k, a) in avisos.iter().take(3).enumerate() {
+            let largura = (r.width() - 24.0).min(620.0);
+            let caixa = Rect::from_center_size(Pos2::new(r.center().x, r.bottom() - 26.0 - k as f32 * 46.0), vec2(largura, 40.0));
+            let pinta = ui.painter();
+            pinta.rect(caixa, 12.0, SUPERFICIE, Stroke::new(1.0, BORDA), StrokeKind::Inside);
+            pinta.circle_filled(caixa.left_center() + vec2(18.0, 0.0), 4.0, Color32::from_rgb(0xE8, 0xA8, 0x3A));
+            pinta.text(caixa.left_center() + vec2(32.0, 0.0), Align2::LEFT_CENTER, format!("{a} fica fora do {}.", f.rotulo()), egui::FontId::proportional(12.5), TEXTO);
+            let b = Rect::from_min_max(caixa.right_center() + vec2(-96.0, -14.0), caixa.right_center() + vec2(-8.0, 14.0));
+            let rb = ui.interact(b, ui.id().with(("aviso-formato", k)), Sense::click());
+            pinta.rect_filled(b, 14.0, if rb.hovered() { Color32::WHITE } else { DESTAQUE });
+            pinta.text(b.center(), Align2::CENTER_CENTER, "Mostrar", tema::forte(12.0), FUNDO);
+            if rb.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if rb.on_hover_text("Escolhe o elemento para reposicionar (ajuste só no formato: em breve)").clicked() {
+                mostrar = Some(a.clone());
+            }
+        }
+        if let Some(nome) = mostrar {
+            let alvo = nome.split(" › ").next().unwrap_or(&nome).to_string();
+            if let Some(id) = self.trilhas.iter().flat_map(|t| &t.clipes).find(|c| c.nome == alvo || c.nome.trim_end_matches(".ozmotion") == alvo).map(|c| c.id) {
+                self.selecionar(id);
+            }
         }
 
         let resp = ui.interact(j, ui.id().with("janela-formato"), Sense::click_and_drag());
@@ -6295,4 +6346,11 @@ fn linha_elemento(ui: &mut Ui, icone: IconeCamada, nome: &str, selecionado: bool
 fn losango_pequeno(p: &egui::Painter, c: Pos2) {
     let pts = vec![c + vec2(0.0, -4.5), c + vec2(4.5, 0.0), c + vec2(0.0, 4.5), c + vec2(-4.5, 0.0)];
     p.add(egui::Shape::convex_polygon(pts, TEXTO_2, Stroke::NONE));
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ForaDoQuadro {
+    Escurecer,
+    Ocultar,
+    Mostrar,
 }
