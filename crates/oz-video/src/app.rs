@@ -131,6 +131,8 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Curva mostrada na SUAVIZAÇÃO DO KEYFRAME (a última escolhida).
+    suavizacao_vista: Suavizacao,
     /// Palavras da legenda de cada motion de legenda (arquivo → (início relativo, fim, texto)),
     /// para a timeline desenhar uma pílula por palavra.
     palavras_legenda: HashMap<String, Vec<(f64, f64, String)>>,
@@ -264,6 +266,7 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            suavizacao_vista: Suavizacao::Saida,
             palavras_legenda: HashMap::new(),
             motion_rapido: None,
             desfazer_rapido: Vec::new(),
@@ -871,8 +874,9 @@ impl OzVideo {
             ui.add_space(6.0);
             let mut escolhida = None;
             let mut renomear = false;
+            let fontes: Vec<IconeCamada> = m.fonte.projeto().comp(m.fonte.comp()).map(|c| c.layers.iter().map(|l| icone_da_camada(&l.source)).collect()).unwrap_or_default();
             for (i, f) in m.faixas.iter().enumerate() {
-                let r = linha_lista(ui, COR_MOTION, &f.nome, &format!("{} KEYS", f.keyframes.len()), self.camada_sel == Some(i)).on_hover_text("Dois cliques para renomear");
+                let r = linha_elemento(ui, fontes.get(i).copied().unwrap_or(IconeCamada::Forma), &f.nome, self.camada_sel == Some(i)).on_hover_text("Dois cliques para renomear");
                 if r.clicked() || r.double_clicked() {
                     escolhida = Some(i);
                 }
@@ -884,8 +888,36 @@ impl OzVideo {
             if renomear {
                 self.renomear_agora = true;
             }
-            ui.add_space(12.0);
-            ui.label(egui::RichText::new("O tempo da régua é o do vídeo inteiro: o motion começa onde o clipe está.").small().color(TEXTO_FRACO));
+            // ENTRADAS PRONTAS (2×2) para o elemento escolhido
+            ui.add_space(10.0);
+            let r = ui.available_rect_before_wrap();
+            ui.painter().hline(r.x_range(), r.top(), Stroke::new(1.0, DIVISOR));
+            ui.add_space(14.0);
+            rotulo(ui, "ENTRADAS PRONTAS");
+            ui.add_space(10.0);
+            let largura = (ui.available_width() - 8.0) / 2.0;
+            let mut entrada = None;
+            for linha in oz_ponte::criar::Entrada::TODAS.chunks(2) {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    for e in linha {
+                        let (r, resp) = ui.allocate_exact_size(vec2(largura, 52.0), Sense::click());
+                        ui.painter().rect(r, 12.0, if resp.hovered() { SELECIONADO } else { SUPERFICIE }, Stroke::new(1.0, BORDA), StrokeKind::Inside);
+                        ui.painter().text(r.center(), Align2::CENTER_CENTER, e.nome(), egui::FontId::proportional(12.5), TEXTO);
+                        if resp.hovered() {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                        }
+                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, e.nome()));
+                        if resp.on_hover_text("Refaz o começo da animação do elemento escolhido; a saída continua igual").clicked() {
+                            entrada = Some(*e);
+                        }
+                    }
+                });
+                ui.add_space(8.0);
+            }
+            if let (Some(e), Some(i)) = (entrada, self.camada_sel) {
+                self.editar_motion(true, move |p, c, _| oz_ponte::criar::aplicar_entrada(p, c, i, e));
+            }
             return;
         }
         let no_cursor: Vec<Clipe> = self.trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.inicio <= self.cursor && self.cursor < c.fim).cloned().collect();
@@ -1068,7 +1100,11 @@ impl OzVideo {
         let g = p0.layout_no_wrap(titulo, tema::mono(10.5), ROTULO);
         let x = cabecalho.left() + 16.0;
         p0.galley(Pos2::new(x, cabecalho.center().y - g.size().y / 2.0), g.clone(), ROTULO);
-        p0.text(Pos2::new(x + g.size().x + 14.0, cabecalho.center().y), Align2::LEFT_CENTER, regua::timecode(self.cursor, self.fps), tema::mono(12.0), TEXTO);
+        let agora = match &self.motion {
+            Some(m) => Tick((self.cursor.0 - m.mapa.inicio_clipe.0).max(0)),
+            None => self.cursor,
+        };
+        p0.text(Pos2::new(x + g.size().x + 14.0, cabecalho.center().y), Align2::LEFT_CENTER, regua::timecode(agora, self.fps), tema::mono(12.0), TEXTO);
         let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 520.0, cabecalho.top()), Pos2::new(cabecalho.right() - 16.0, cabecalho.bottom()));
         let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra).layout(egui::Layout::right_to_left(egui::Align::Center)));
         self.barra_zoom_timeline(&mut b);
@@ -1224,10 +1260,15 @@ impl OzVideo {
                 let ini = self.regua.x(m.mapa.inicio_clipe).max(pista.left());
                 let fim = self.regua.x(m.mapa.fim_clipe()).min(pista.right());
                 let mut linhas_camadas: Vec<Rect> = Vec::new();
+                let (proj_m, comp_m, mapa_m) = (m.fonte.projeto(), m.fonte.comp(), m.mapa);
                 for (i, f) in m.faixas.iter().enumerate() {
-                    let linha = Rect::from_min_size(Pos2::new(pista.left(), y), vec2(pista.width(), 32.0));
+                    let linha = Rect::from_min_size(Pos2::new(pista.left(), y), vec2(pista.width(), 34.0));
                     linhas_camadas.push(linha);
-                    cab.text(Pos2::new(cabecas.left() + 16.0, linha.center().y), Align2::LEFT_CENTER, cortar(&f.nome, 16), tema::mono(11.0), TEXTO_2);
+                    let escolhida = self.camada_sel == Some(i);
+                    if escolhida {
+                        cab.rect_filled(Rect::from_x_y_ranges(cabecas.x_range(), linha.y_range()), 0.0, SUPERFICIE_2);
+                    }
+                    cab.text(Pos2::new(cabecas.left() + 16.0, linha.center().y), Align2::LEFT_CENTER, cortar(&f.nome, 18), if escolhida { tema::forte(12.5) } else { egui::FontId::proportional(12.5) }, if escolhida { TEXTO } else { TEXTO_2 });
                     linhas_h.hline(corpo.x_range(), linha.top(), Stroke::new(1.0, DIVISOR_FRACO));
                     let r = Rect::from_x_y_ranges(self.regua.x(f.inicio)..=self.regua.x(f.fim), (linha.top() + 7.0)..=(linha.bottom() - 7.0));
                     p.rect(r, 5.0, MOTION_BARRA, Stroke::new(1.0, MOTION_BORDA), StrokeKind::Inside);
@@ -1242,7 +1283,23 @@ impl OzVideo {
                         }
                         losango(&p, Pos2::new(self.regua.x(t), linha.center().y), if selecionado { GUIA } else { DESTAQUE });
                     }
-                    y += 32.0;
+                    y += 34.0;
+                    // a camada escolhida abre uma sub-linha por propriedade animada (protótipo)
+                    if escolhida {
+                        for prop in Prop::TODAS {
+                            let ks = propriedades::keys(proj_m, comp_m, i, prop, &mapa_m);
+                            if ks.is_empty() {
+                                continue;
+                            }
+                            let sub = Rect::from_min_size(Pos2::new(pista.left(), y), vec2(pista.width(), 28.0));
+                            linhas_h.hline(corpo.x_range(), sub.top(), Stroke::new(1.0, DIVISOR_FRACO));
+                            cab.text(Pos2::new(cabecas.left() + 32.0, sub.center().y), Align2::LEFT_CENTER, prop.nome(), egui::FontId::proportional(12.0), TEXTO_FRACO);
+                            for k in ks {
+                                losango_pequeno(&p, Pos2::new(self.regua.x(k), sub.center().y));
+                            }
+                            y += 28.0;
+                        }
+                    }
                 }
                 let camadas_tela = linhas_camadas.clone();
                 // faixa de referência: o vídeo inteiro numa linha só
@@ -1374,6 +1431,29 @@ impl OzVideo {
     }
 
     fn desenhar_regua(&self, p: &egui::Painter, r: Rect) {
+        if let Some(m) = &self.motion {
+            // quadro a quadro, do começo do motion (0f, 10f, 20f…), como no protótipo
+            let px_quadro = self.regua.px_por_seg / self.fps as f32;
+            let passo = [1, 2, 5, 10, 15, 30, 60, 120, 300].into_iter().find(|q| *q as f32 * px_quadro >= 56.0).unwrap_or(600) as i64;
+            let ini = regua::seg(m.mapa.inicio_clipe);
+            let primeiro = (((self.regua.inicio_seg - ini) * self.fps) / passo as f64).floor() as i64;
+            let ultimo = (((self.regua.inicio_seg + f64::from(r.width() / self.regua.px_por_seg) - ini) * self.fps) / passo as f64).ceil() as i64;
+            for k in primeiro..=ultimo {
+                let q = k * passo;
+                let x = self.regua.x(regua::tick(ini + q as f64 / self.fps));
+                if !r.x_range().contains(x) {
+                    continue;
+                }
+                p.vline(x, (r.top() + 6.0)..=(r.top() + 19.0), Stroke::new(1.0, Color32::from_gray(0x2A)));
+                p.text(Pos2::new(x + 4.0, r.top() + 6.0), Align2::LEFT_TOP, format!("{q}f"), tema::mono(10.0), if q < 0 { BORDA_FORTE } else { ROTULO });
+            }
+            let a = self.regua.x(m.mapa.inicio_clipe).max(r.left());
+            let b = self.regua.x(m.mapa.fim_clipe()).min(r.right());
+            if b > a {
+                p.rect_filled(Rect::from_x_y_ranges(a..=b, (r.top() + 1.0)..=(r.top() + 3.0)), 1.0, COR_MOTION);
+            }
+            return;
+        }
         let passo = self.regua.passo_marcas();
         let primeiro = (self.regua.inicio_seg / passo).floor() as i64;
         let ultimo = ((self.regua.inicio_seg + f64::from(r.width() / self.regua.px_por_seg)) / passo).ceil() as i64;
@@ -1963,8 +2043,10 @@ impl OzVideo {
         let estados: Vec<(Prop, propriedades::Estado)> = Prop::TODAS.iter().filter_map(|p| propriedades::ler(projeto, comp, i, *p, &mapa, t).map(|e| (*p, e))).collect();
         let algum_key_no_cursor = estados.iter().any(|(_, e)| e.key_no_cursor);
 
-        for (prop, e) in estados {
-            match linha_propriedade(ui, prop, e.valor, e.animada, e.key_no_cursor) {
+        let lista: Vec<(Prop, Valor, bool, bool)> = estados.iter().map(|(p, e)| (*p, e.valor, e.animada, e.key_no_cursor)).collect();
+        for (prop, acao) in grade_propriedades(ui, &lista) {
+            let Some((_, e)) = estados.iter().find(|(p, _)| *p == prop) else { continue };
+            match acao {
                 AcaoProp::Nada => {}
                 AcaoProp::Animar => {
                     let ligar = !e.animada;
@@ -1975,19 +2057,19 @@ impl OzVideo {
             }
         }
 
+        ui.add_space(6.0);
         if algum_key_no_cursor {
-            ui.add_space(4.0);
             rotulo(ui, "SUAVIZAÇÃO DO KEYFRAME");
-            ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                for (s, nome) in [(Suavizacao::Linear, "Linear"), (Suavizacao::Entrada, "Ease in"), (Suavizacao::Saida, "Ease out"), (Suavizacao::EntradaESaida, "Ease in-out")] {
-                    if ui.button(nome).clicked() {
-                        self.editar_motion(true, move |p, c, mp| propriedades::suavizar(p, c, i, mp, t, s) > 0);
-                    }
-                }
-            });
+            ui.add_space(8.0);
+            curva_suavizacao(ui, self.suavizacao_vista);
+            ui.add_space(8.0);
+            let mut escolha = self.suavizacao_vista;
+            if segmentado(ui, &mut escolha, &[(Suavizacao::Saida, "Ease out"), (Suavizacao::Entrada, "Ease in"), (Suavizacao::EntradaESaida, "In-out"), (Suavizacao::Linear, "Linear")]) {
+                self.suavizacao_vista = escolha;
+                self.editar_motion(true, move |p, c, mp| propriedades::suavizar(p, c, i, mp, t, escolha) > 0);
+            }
         } else {
-            ui.label(egui::RichText::new("Com o cronômetro ligado, mudar um valor cria um keyframe no cursor.").small().color(TEXTO_FRACO));
+            ui.label(egui::RichText::new("Clique no losango de uma propriedade para animar; com ela animada, mudar o valor cria um keyframe no cursor.").size(11.5).color(ROTULO));
         }
     }
 
@@ -2227,25 +2309,6 @@ impl OzVideo {
 /// mudanças entram no mesmo passo.
 fn comeco_de_gesto(r: &egui::Response) -> bool {
     r.drag_started() || (r.changed() && !r.dragged())
-}
-
-fn botao_pequeno(ui: &mut Ui, texto: &str, ligado: bool) -> egui::Response {
-    let (fundo, cor) = if ligado { (DESTAQUE, FUNDO) } else { (SUPERFICIE, TEXTO_FRACO) };
-    ui.add(egui::Button::new(egui::RichText::new(texto).font(tema::mono(9.5)).color(cor)).fill(fundo).min_size(vec2(64.0, 20.0)))
-}
-
-/// O losango de keyframe: cheio quando há keyframe no cursor, vazado quando não há.
-fn botao_losango(ui: &mut Ui, cheio: bool) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::click());
-    let c = r.center();
-    let pontos = vec![c + vec2(0.0, -6.0), c + vec2(6.0, 0.0), c + vec2(0.0, 6.0), c + vec2(-6.0, 0.0)];
-    let cor = if resp.hovered() { Color32::WHITE } else { DESTAQUE };
-    if cheio {
-        ui.painter().add(egui::Shape::convex_polygon(pontos, cor, Stroke::NONE));
-    } else {
-        ui.painter().add(egui::Shape::closed_line(pontos, Stroke::new(1.2, cor)));
-    }
-    resp
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2798,16 +2861,6 @@ impl OzVideo {
             let valor = ligada.then_some(nova);
             self.editar_motion(passo_sombra, move |p, c, _| oz_ponte::criar::escrever_sombra(p, c, i, valor));
         }
-        ui.add_space(10.0);
-        rotulo(ui, "ENTRADA");
-        ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            for e in oz_ponte::criar::Entrada::TODAS {
-                if ui.button(e.nome()).on_hover_text("Refaz o começo da animação; a saída continua igual").clicked() {
-                    self.editar_motion(true, move |p, c, _| oz_ponte::criar::aplicar_entrada(p, c, i, e));
-                }
-            }
-        });
         ui.add_space(14.0);
     }
 }
@@ -2823,49 +2876,6 @@ enum AcaoProp {
     Mudar(Valor, bool),
 }
 
-/// Uma propriedade no painel: cronômetro, nome, losango e o(s) número(s). Igual para camada de
-/// motion e para clipe comum.
-fn linha_propriedade(ui: &mut Ui, prop: Prop, valor: Valor, animada: bool, key_no_cursor: bool) -> AcaoProp {
-    let mut acao = AcaoProp::Nada;
-    ui.horizontal(|ui| {
-        if botao_pequeno(ui, if animada { "ANIMADO" } else { "ANIMAR" }, animada).on_hover_text("Liga ou desliga a animação desta propriedade").clicked() {
-            acao = AcaoProp::Animar;
-        }
-        ui.label(egui::RichText::new(prop.nome()).color(TEXTO_2));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if animada && botao_losango(ui, key_no_cursor).on_hover_text(if key_no_cursor { "Apagar o keyframe do cursor" } else { "Criar keyframe no cursor" }).clicked() {
-                acao = AcaoProp::Key;
-            }
-        });
-    });
-    let mut novo = valor;
-    let (mudou, comeco) = match &mut novo {
-        Valor::XY(x, y) => {
-            let mut r = (false, false);
-            ui.horizontal(|ui| {
-                let a = ui.add(egui::DragValue::new(x).speed(1.0).prefix("X  ").fixed_decimals(0));
-                let b = ui.add(egui::DragValue::new(y).speed(1.0).prefix("Y  ").fixed_decimals(0));
-                r = (a.changed() || b.changed(), comeco_de_gesto(&a) || comeco_de_gesto(&b));
-            });
-            r
-        }
-        Valor::Um(v) => {
-            let (sufixo, vel, min, max) = match prop {
-                Prop::Escala => ("%", 0.5, -10_000.0, 10_000.0),
-                Prop::Rotacao => ("°", 0.5, -36_000.0, 36_000.0),
-                _ => ("%", 0.5, 0.0, 100.0),
-            };
-            let a = ui.add(egui::DragValue::new(v).speed(vel).range(min..=max).clamp_existing_to_range(false).suffix(sufixo).fixed_decimals(1));
-            (a.changed(), comeco_de_gesto(&a))
-        }
-    };
-    if mudou {
-        acao = AcaoProp::Mudar(novo, comeco);
-    }
-    ui.add_space(10.0);
-    acao
-}
-
 impl OzVideo {
     /// Transformação de um clipe comum, no instante do cursor.
     fn painel_transformacao_clipe(&mut self, ui: &mut Ui, c: &Clipe) {
@@ -2876,9 +2886,9 @@ impl OzVideo {
         rotulo(ui, &format!("TRANSFORMAÇÃO · NO CURSOR {}", regua::timecode(self.cursor, self.fps)));
         ui.add_space(6.0);
         let t = self.cursor;
-        for prop in Prop::TODAS {
-            let Some(e) = propriedades_clipe::ler(&self.sessao, c.id, prop, t) else { continue };
-            let r = match linha_propriedade(ui, prop, e.valor, e.animada, e.key_no_cursor) {
+        let lista: Vec<(Prop, Valor, bool, bool)> = Prop::TODAS.iter().filter_map(|p| propriedades_clipe::ler(&self.sessao, c.id, *p, t).map(|e| (*p, e.valor, e.animada, e.key_no_cursor))).collect();
+        for (prop, acao) in grade_propriedades(ui, &lista) {
+            let r = match acao {
                 AcaoProp::Nada => continue,
                 AcaoProp::Animar => propriedades_clipe::animar(&mut self.sessao, c.id, prop, t),
                 AcaoProp::Key => propriedades_clipe::alternar_key(&mut self.sessao, c.id, prop, t),
@@ -4827,6 +4837,14 @@ impl OzVideo {
     /// protótipo; cada um abre o seu menu).
     fn seletores_do_visor(&mut self, ui: &mut Ui) {
         ui.style_mut().visuals.button_frame = false;
+        if let Some(m) = &self.motion {
+            // QUADRO 18 / 60, como no protótipo (no tempo do motion)
+            let q = |t: Tick| (regua::seg(t) * self.fps).round() as i64;
+            let agora = q(Tick(self.cursor.0 - m.mapa.inicio_clipe.0)).max(0);
+            let total = q(Tick(m.mapa.fim_clipe().0 - m.mapa.inicio_clipe.0));
+            ui.label(egui::RichText::new(format!("QUADRO {agora} / {total}")).font(tema::mono(11.0)).color(ROTULO));
+            ui.label(egui::RichText::new("|").font(tema::mono(11.0)).color(BORDA_FORTE));
+        }
         ui.spacing_mut().button_padding = vec2(4.0, 2.0);
         let mono = |t: String, ligado: bool| egui::RichText::new(t).font(tema::mono(11.0)).color(if ligado { TEXTO } else { ROTULO });
         let pct = (self.zoom_mostrado * 100.0).round();
@@ -5413,8 +5431,12 @@ impl OzVideo {
     /// Tempo atual · ◀ ▶ ▶ · duração (como no protótipo).
     fn transporte(&mut self, ui: &mut Ui, r: Rect) {
         let c = r.center();
-        let dur = if let Some(m) = &self.motion { Tick(m.mapa.fim_clipe().0 - m.mapa.inicio_clipe.0) } else { self.duracao };
-        ui.painter().text(c - vec2(76.0, 0.0), Align2::RIGHT_CENTER, regua::timecode(self.cursor, self.fps), tema::mono(12.0), TEXTO);
+        // com o motion aberto, o tempo conta do começo do motion (como no protótipo)
+        let (agora, dur) = match &self.motion {
+            Some(m) => (Tick((self.cursor.0 - m.mapa.inicio_clipe.0).max(0)), Tick(m.mapa.fim_clipe().0 - m.mapa.inicio_clipe.0)),
+            None => (self.cursor, self.duracao),
+        };
+        ui.painter().text(c - vec2(76.0, 0.0), Align2::RIGHT_CENTER, regua::timecode(agora, self.fps), tema::mono(12.0), TEXTO);
         ui.painter().text(c + vec2(76.0, 0.0), Align2::LEFT_CENTER, regua::timecode(dur, self.fps), tema::mono(12.0), ROTULO);
         let botoes = Rect::from_center_size(c, vec2(116.0, 32.0));
         let mut t = ui.new_child(egui::UiBuilder::new().max_rect(botoes).layout(egui::Layout::left_to_right(egui::Align::Center)));
@@ -6061,4 +6083,209 @@ fn cartao_legenda(ui: &mut Ui, pr: &oz_ponte::legendas::Preset, largura: f32, at
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, pr.nome));
     resp.on_hover_text(pr.nome)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Propriedades em caixas e curva de suavização (protótipo, tela 2)
+// ---------------------------------------------------------------------------------------------
+
+/// Losango de animação ao lado do nome: apagado = sem animação (clique liga), contornado = animado
+/// (clique cria keyframe), cheio = keyframe no cursor (clique apaga). Botão direito: desligar.
+fn losango_animar(ui: &mut Ui, nome: &str, animada: bool, key: bool) -> AcaoProp {
+    let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
+    let c = r.center();
+    let pts = vec![c + vec2(0.0, -5.0), c + vec2(5.0, 0.0), c + vec2(0.0, 5.0), c + vec2(-5.0, 0.0)];
+    let cor = if !animada {
+        if resp.hovered() { TEXTO_FRACO } else { Color32::from_gray(0x4A) }
+    } else if resp.hovered() {
+        Color32::WHITE
+    } else {
+        DESTAQUE
+    };
+    if key {
+        ui.painter().add(egui::Shape::convex_polygon(pts, cor, Stroke::NONE));
+    } else {
+        ui.painter().add(egui::Shape::closed_line(pts, Stroke::new(1.2, cor)));
+    }
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let dica = match (animada, key) {
+        (false, _) => format!("Animar {nome}"),
+        (true, false) => format!("Keyframe de {nome} no cursor"),
+        (true, true) => format!("Apagar o keyframe de {nome}"),
+    };
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &dica));
+    let mut acao = AcaoProp::Nada;
+    resp.context_menu(|ui| {
+        if animada && ui.button(format!("Desligar a animação de {nome}")).clicked() {
+            acao = AcaoProp::Animar;
+            ui.close();
+        }
+    });
+    if resp.on_hover_text(&dica).clicked() {
+        acao = if animada { AcaoProp::Key } else { AcaoProp::Animar };
+    }
+    acao
+}
+
+/// X | Y, Escala | Rotação, Opacidade: caixas como no protótipo. Devolve as ações do quadro.
+fn grade_propriedades(ui: &mut Ui, lista: &[(Prop, Valor, bool, bool)]) -> Vec<(Prop, AcaoProp)> {
+    let mut acoes = Vec::new();
+    let largura = ui.available_width();
+    let meia = (largura - 10.0) / 2.0;
+    let caixa = |ui: &mut Ui, rotulo_txt: &str, w: f32, losango: Option<(&str, bool, bool)>, valor: &mut f64, sufixo: &str, vel: f64, faixa: std::ops::RangeInclusive<f64>, casas: usize| -> (AcaoProp, bool, bool) {
+        let mut acao = AcaoProp::Nada;
+        let mut mudou = (false, false);
+        ui.allocate_ui_with_layout(vec2(w, 60.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+            ui.set_width(w);
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(rotulo_txt).size(11.5).color(TEXTO_FRACO));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match losango {
+                    Some((nome, animada, key)) => acao = losango_animar(ui, nome, animada, key),
+                    // mesma altura das caixas com losango
+                    None => {
+                        ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                    }
+                });
+            });
+            egui::Frame::new().fill(SUPERFICIE).stroke(Stroke::new(1.0, BORDA)).corner_radius(8).inner_margin(egui::Margin::symmetric(9, 6)).show(ui, |ui| {
+                ui.set_width(w - 20.0);
+                ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::NONE;
+                ui.style_mut().visuals.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+                ui.style_mut().visuals.widgets.hovered.weak_bg_fill = Color32::TRANSPARENT;
+                ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;
+                let r = ui.add(egui::DragValue::new(valor).speed(vel).range(faixa).clamp_existing_to_range(false).suffix(sufixo).fixed_decimals(casas).custom_formatter(move |v, _| if casas == 0 { format!("{v:.0}") } else { format!("{v:.1}") }));
+                mudou = (r.changed(), comeco_de_gesto(&r));
+            });
+        });
+        (acao, mudou.0, mudou.1)
+    };
+    let achar = |p: Prop| lista.iter().find(|(q, ..)| *q == p).copied();
+    // posição: X | Y (o losango fica no X)
+    if let Some((prop, Valor::XY(mut x, mut y), anim, key)) = achar(Prop::Posicao) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            let (a, m1, c1) = caixa(ui, "X", meia, Some(("posição", anim, key)), &mut x, "", 1.0, f64::MIN..=f64::MAX, 0);
+            let (_, m2, c2) = caixa(ui, "Y", meia, None, &mut y, "", 1.0, f64::MIN..=f64::MAX, 0);
+            if !matches!(a, AcaoProp::Nada) {
+                acoes.push((prop, a));
+            }
+            if m1 || m2 {
+                acoes.push((prop, AcaoProp::Mudar(Valor::XY(x, y), c1 || c2)));
+            }
+        });
+    }
+    let mut um = |ui: &mut Ui, prop: Prop, nome: &str, w: f32, sufixo: &str, faixa: std::ops::RangeInclusive<f64>| {
+        if let Some((_, Valor::Um(mut v), anim, key)) = achar(prop) {
+            let (a, m, c) = caixa(ui, nome, w, Some((&nome.to_lowercase(), anim, key)), &mut v, sufixo, 0.5, faixa, 1);
+            if !matches!(a, AcaoProp::Nada) {
+                acoes.push((prop, a));
+            }
+            if m {
+                acoes.push((prop, AcaoProp::Mudar(Valor::Um(v), c)));
+            }
+        }
+    };
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        um(ui, Prop::Escala, "Escala", meia, "%", -10_000.0..=10_000.0);
+        um(ui, Prop::Rotacao, "Rotação", meia, "°", -36_000.0..=36_000.0);
+    });
+    ui.horizontal(|ui| {
+        um(ui, Prop::Opacidade, "Opacidade", meia, "%", 0.0..=100.0);
+    });
+    acoes
+}
+
+/// Gráfico da curva de suavização (tempo × valor), como no protótipo.
+fn curva_suavizacao(ui: &mut Ui, s: Suavizacao) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
+    ui.painter().rect(r, 12.0, SUPERFICIE_2, Stroke::new(1.0, BORDA), StrokeKind::Inside);
+    let a = Pos2::new(r.left() + 22.0, r.bottom() - 18.0);
+    let b = Pos2::new(r.right() - 22.0, r.top() + 18.0);
+    // alças da bézier (como no After: 0..1 nos dois eixos)
+    let (h1, h2) = match s {
+        Suavizacao::Linear => ((0.33, 0.33), (0.67, 0.67)),
+        Suavizacao::Entrada => ((0.0, 0.0), (0.42, 1.0)),
+        Suavizacao::Saida => ((0.58, 0.0), (1.0, 1.0)),
+        Suavizacao::EntradaESaida => ((0.42, 0.0), (0.58, 1.0)),
+        Suavizacao::Hold => ((0.0, 0.0), (1.0, 0.0)),
+    };
+    let ponto = |x: f32, y: f32| Pos2::new(egui::lerp(a.x..=b.x, x), egui::lerp(a.y..=b.y, y));
+    let (c1, c2) = (ponto(h1.0, h1.1), ponto(h2.0, h2.1));
+    let pts: Vec<Pos2> = (0..=40)
+        .map(|k| {
+            let t = k as f32 / 40.0;
+            let u = 1.0 - t;
+            let f = |p0: f32, p1: f32, p2: f32, p3: f32| u * u * u * p0 + 3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t * p3;
+            Pos2::new(f(a.x, c1.x, c2.x, b.x), f(a.y, c1.y, c2.y, b.y))
+        })
+        .collect();
+    let p = ui.painter();
+    p.line_segment([a, c1], Stroke::new(1.0, BORDA_FORTE));
+    p.line_segment([b, c2], Stroke::new(1.0, BORDA_FORTE));
+    p.add(egui::Shape::line(pts, Stroke::new(2.0, TEXTO)));
+    for c in [c1, c2] {
+        p.circle(c, 4.5, SUPERFICIE_2, Stroke::new(1.5, TEXTO));
+    }
+}
+
+#[derive(Clone, Copy)]
+enum IconeCamada {
+    Texto,
+    Forma,
+    Imagem,
+    Grupo,
+}
+
+fn icone_da_camada(f: &effectcraft_project::LayerSource) -> IconeCamada {
+    use effectcraft_project::LayerSource as L;
+    match f {
+        L::Text => IconeCamada::Texto,
+        L::Footage { .. } => IconeCamada::Imagem,
+        L::Comp { .. } | L::Null => IconeCamada::Grupo,
+        _ => IconeCamada::Forma,
+    }
+}
+
+/// Elemento do motion (protótipo: ícone do tipo + nome).
+fn linha_elemento(ui: &mut Ui, icone: IconeCamada, nome: &str, selecionado: bool) -> egui::Response {
+    let largura = ui.available_width();
+    let (r, resp) = ui.allocate_exact_size(vec2(largura, 36.0), Sense::click());
+    let p = ui.painter();
+    if selecionado {
+        p.rect(r, 10.0, SELECIONADO, Stroke::new(1.0, BORDA_FORTE), StrokeKind::Inside);
+    } else if resp.hovered() {
+        p.rect_filled(r, 10.0, SUPERFICIE);
+    }
+    let c = r.left_center() + vec2(18.0, 0.0);
+    let cor = if selecionado { TEXTO } else { TEXTO_FRACO };
+    let traco = Stroke::new(1.2, cor);
+    match icone {
+        IconeCamada::Texto => {
+            p.line_segment([c + vec2(-4.5, -5.0), c + vec2(4.5, -5.0)], traco);
+            p.line_segment([c + vec2(0.0, -5.0), c + vec2(0.0, 5.5)], traco);
+        }
+        IconeCamada::Forma => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(11.0, 11.0)), 2.5, traco, StrokeKind::Middle);
+        }
+        IconeCamada::Imagem => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(12.0, 10.0)), 2.0, traco, StrokeKind::Middle);
+            p.line_segment([c + vec2(-4.0, 3.0), c + vec2(0.0, -1.0)], traco);
+            p.line_segment([c + vec2(0.0, -1.0), c + vec2(4.0, 3.0)], traco);
+        }
+        IconeCamada::Grupo => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(13.0, 8.0)), 4.0, traco, StrokeKind::Middle);
+        }
+    }
+    p.text(r.left_center() + vec2(34.0, 0.0), Align2::LEFT_CENTER, cortar(nome, 26), egui::FontId::proportional(13.0), if selecionado { Color32::WHITE } else { TEXTO_2 });
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, nome));
+    resp
+}
+
+/// Losango pequeno das sub-linhas de propriedade (só mostra; arrastar é na linha da camada).
+fn losango_pequeno(p: &egui::Painter, c: Pos2) {
+    let pts = vec![c + vec2(0.0, -4.5), c + vec2(4.5, 0.0), c + vec2(0.0, 4.5), c + vec2(-4.5, 0.0)];
+    p.add(egui::Shape::convex_polygon(pts, TEXTO_2, Stroke::NONE));
 }

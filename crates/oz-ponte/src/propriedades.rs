@@ -119,6 +119,13 @@ pub fn ler(p: &EcProject, comp: EcItemId, i: usize, prop: Prop, mapa: &MapaTempo
     Some(Estado { valor: para_valor(prop, &pr.value_at(lt)), animada: pr.is_animated(), key_no_cursor: key_perto(pr, lt).is_some(), quantos_keys: pr.keys.len() })
 }
 
+/// Instantes (no tempo do vídeo) dos keyframes de uma propriedade da camada `i`.
+pub fn keys(p: &EcProject, comp: EcItemId, i: usize, prop: Prop, mapa: &MapaTempo) -> Vec<Tick> {
+    let Some(l) = camada(p, comp, i) else { return Vec::new() };
+    let Some(pr) = l.props.prop(prop.caminho()) else { return Vec::new() };
+    pr.keys.iter().map(|k| mapa.motion_para_video(Tick(l.comp_time(k.time).0))).collect()
+}
+
 /// Muda o valor no instante do cursor (keyframe se animada; valor fixo se não).
 pub fn escrever(p: &mut EcProject, comp: EcItemId, i: usize, prop: Prop, mapa: &MapaTempo, t: Tick, valor: Valor) -> bool {
     let Some(l) = camada_mut(p, comp, i) else { return false };

@@ -167,8 +167,7 @@ fn painel_liga_a_animacao_e_cria_keyframe() {
     assert_eq!(h.state().camada_sel, Some(0), "abre com o primeiro elemento escolhido");
     let antes = estado_rotacao(&h);
     assert!(!antes.animada);
-    // os botões aparecem na ordem Posição, Escala, Rotação, Opacidade
-    h.get_all_by_label("ANIMAR").nth(2).expect("botão da rotação").click();
+    h.get_by_label("Animar rotação").click();
     h.run_steps(3);
     let depois = estado_rotacao(&h);
     assert!(depois.animada, "cronômetro ligado");
@@ -299,7 +298,7 @@ fn painel_do_clipe_anima_a_opacidade() {
     let _ = h.get_by_label_contains("TRANSFORMAÇÃO");
     let t = h.state().cursor;
     assert!(!propriedades_clipe::ler(&h.state().sessao, c.id, Prop::Opacidade, t).unwrap().animada);
-    h.get_all_by_label("ANIMAR").nth(3).expect("botão da opacidade").click();
+    h.get_by_label("Animar opacidade").click();
     h.run_steps(2);
     assert!(propriedades_clipe::ler(&h.state().sessao, c.id, Prop::Opacidade, t).unwrap().animada, "cronômetro ligado no clipe");
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
