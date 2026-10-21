@@ -16,6 +16,7 @@
 
 pub mod after;
 pub mod criar;
+pub mod formas;
 pub mod legendas;
 pub mod propriedades;
 pub mod timeline_motion;

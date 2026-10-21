@@ -132,6 +132,8 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Menu da ferramenta Forma aberto (botão direito), na posição do clique.
+    menu_forma: Option<Pos2>,
     /// Palavra escolhida no painel de texto (estilo só dela); `None` = texto inteiro.
     palavra_sel: Option<usize>,
     /// O que aparece fora da janela do formato no visor (protótipo: Escurecer/Ocultar/Mostrar).
@@ -223,7 +225,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma"));
         let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
@@ -271,6 +273,7 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            menu_forma: None,
             palavra_sel: None,
             fora_do_quadro: ForaDoQuadro::Escurecer,
             suavizacao_vista: Suavizacao::Saida,
@@ -433,6 +436,10 @@ impl OzVideo {
                 });
                 app.palavra_sel = Some(1);
             }
+        }
+        if args.iter().any(|a| a == "--nova-forma") {
+            app.cursor = regua::tick(12.0);
+            app.criar_forma(oz_ponte::formas::TipoForma::Retangulo);
         }
         if args.iter().any(|a| a == "--exportar") {
             app.abrir_exportar();
@@ -2061,6 +2068,7 @@ impl OzVideo {
         ui.add_space(10.0);
         self.painel_estilo_legenda(ui);
         self.painel_texto(ui, i);
+        self.painel_forma(ui, i);
         let Some(m) = &self.motion else { return };
 
         let (projeto, comp, mapa, t) = (m.fonte.projeto(), m.fonte.comp(), m.mapa, self.cursor);
@@ -5187,6 +5195,13 @@ impl OzVideo {
                     self.abrir_legendas();
                 }
                 ui.separator();
+                if item(ui, "Nova forma: retângulo", "") {
+                    self.criar_forma(oz_ponte::formas::TipoForma::Retangulo);
+                }
+                if item(ui, "Nova forma: elipse", "") {
+                    self.criar_forma(oz_ponte::formas::TipoForma::Elipse);
+                }
+                ui.separator();
                 let texto = self.texto_escolhido();
                 ui.add_enabled_ui(texto.is_some(), |ui| {
                     ui.menu_button("Alinhar", |ui| {
@@ -5323,7 +5338,32 @@ impl OzVideo {
         if botao_ferramenta(ui, Icone::Texto, false, true, "Texto (T): novo texto no cursor") {
             self.criar_texto();
         }
-        botao_ferramenta(ui, Icone::Forma, false, false, &format!("Forma · {em_breve}"));
+        let forma = ui.scope(|ui| botao_ferramenta(ui, Icone::Forma, false, true, "Forma: retângulo no cursor (botão direito: elipse)")).inner;
+        if forma {
+            self.criar_forma(oz_ponte::formas::TipoForma::Retangulo);
+        }
+        if ui.ctx().input(|i| i.pointer.secondary_clicked())
+            && let Some(pt) = ui.ctx().pointer_interact_pos()
+            && ui.min_rect().contains(pt)
+        {
+            self.menu_forma = Some(pt);
+        }
+        if let Some(pt) = self.menu_forma {
+            let mut fechar = false;
+            egui::Area::new(egui::Id::new("menu-forma")).fixed_pos(pt).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    for t in [oz_ponte::formas::TipoForma::Retangulo, oz_ponte::formas::TipoForma::Elipse] {
+                        if ui.button(t.nome()).clicked() {
+                            self.criar_forma(t);
+                            fechar = true;
+                        }
+                    }
+                });
+            });
+            if fechar || ui.ctx().input(|i| i.key_pressed(egui::Key::Escape)) || (ui.ctx().input(|i| i.pointer.primary_clicked()) && !fechar) {
+                self.menu_forma = None;
+            }
+        }
         botao_ferramenta(ui, Icone::Caneta, false, false, &format!("Caneta · {em_breve}"));
         if botao_ferramenta(ui, Icone::Navalha, self.ferramenta == Ferramenta::Navalha, timeline, "Navalha (C): clique no clipe para cortar") {
             self.ferramenta = Ferramenta::Navalha;
@@ -6463,5 +6503,100 @@ impl OzVideo {
             self.editar_motion(passo, move |p, c, _| oz_ponte::criar::escrever_estilo_trecho(p, c, i, a, b, &e));
         }
         ui.add_space(10.0);
+    }
+}
+
+impl OzVideo {
+    /// Ferramenta Forma: um motion com a forma no cursor, já aberto para editar.
+    fn criar_forma(&mut self, tipo: oz_ponte::formas::TipoForma) {
+        let Some(seq) = self.sessao.active_sequence() else { return };
+        let (w, h) = (seq.settings.width, seq.settings.height);
+        let fps = (seq.settings.frame_rate.num, seq.settings.frame_rate.den);
+        let (proj, comp) = oz_ponte::formas::motion_forma(w, h, fps, 3.0, tipo);
+        let pasta = self.pasta_de_motions_novos();
+        let resultado = std::fs::create_dir_all(&pasta).map_err(|e| e.to_string()).and_then(|_| {
+            let arquivo = projeto::livre(&pasta.join(format!("{}.ozmotion", tipo.nome())));
+            std::fs::write(&arquivo, oz_ponte::escrever_arquivo(&proj, comp)).map_err(|e| e.to_string())?;
+            self.sessao.execute("graphics.newFromFile", json!({"path": arquivo.to_string_lossy(), "time": self.cursor.0})).map_err(|e| e.to_string())
+        });
+        match resultado {
+            Ok(r) => {
+                self.recarregar();
+                if let Some(clip) = r["clip"].as_u64().map(ClipId) {
+                    self.selecionar(clip);
+                    self.cursor = Tick(self.cursor.0 + regua::tick(0.5).0);
+                    self.abrir_motion(clip);
+                }
+            }
+            Err(e) => self.aviso = Some(format!("Não consegui criar a forma: {e}")),
+        }
+    }
+
+    /// FORMA: tamanho, cantos, preenchimento e contorno (camada de forma do motion).
+    fn painel_forma(&mut self, ui: &mut Ui, i: usize) {
+        let Some(m) = &self.motion else { return };
+        let Some(atual) = oz_ponte::formas::ler_forma(m.fonte.projeto(), m.fonte.comp(), i) else { return };
+        let mut f = atual.clone();
+        let mut mudou = false;
+        let mut passo = false;
+        rotulo(ui, &format!("FORMA · {}", f.tipo.nome().to_uppercase()));
+        ui.add_space(6.0);
+        let meia = (ui.available_width() - 10.0) / 2.0;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            for (nome, v) in [("Largura", &mut f.largura), ("Altura", &mut f.altura)] {
+                campo_caixa(ui, nome, meia, |ui| {
+                    let r = ui.add(egui::DragValue::new(v).speed(1.0).range(1.0..=8000.0).clamp_existing_to_range(false).fixed_decimals(0).suffix(" px"));
+                    if r.changed() {
+                        mudou = true;
+                        passo |= comeco_de_gesto(&r);
+                    }
+                });
+            }
+        });
+        if f.tipo == oz_ponte::formas::TipoForma::Retangulo {
+            ui.horizontal(|ui| {
+                campo_caixa(ui, "Cantos", meia, |ui| {
+                    let r = ui.add(egui::DragValue::new(&mut f.arredondamento).speed(0.5).range(0.0..=2000.0).clamp_existing_to_range(false).fixed_decimals(0).suffix(" px"));
+                    if r.changed() {
+                        mudou = true;
+                        passo |= comeco_de_gesto(&r);
+                    }
+                });
+            });
+        }
+        ui.add_space(4.0);
+        rotulo(ui, "CORES");
+        ui.add_space(6.0);
+        let mut ligado = f.contorno > 0.0;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            let (a, fa) = chip_cor(ui, "Preenchimento", &mut f.cor, None, meia);
+            let (b, fb) = chip_cor(ui, "Contorno", &mut f.cor_contorno, Some(&mut ligado), meia);
+            if a || b {
+                mudou = true;
+                passo |= fa || fb;
+            }
+        });
+        if ligado != (f.contorno > 0.0) {
+            f.contorno = if ligado { 4.0 } else { 0.0 };
+            mudou = true;
+            passo = true;
+        }
+        if ligado {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Espessura do contorno").size(11.5).color(TEXTO_FRACO));
+                let r = ui.add(egui::DragValue::new(&mut f.contorno).speed(0.2).range(0.5..=200.0).clamp_existing_to_range(false).fixed_decimals(1).suffix(" px"));
+                if r.changed() {
+                    mudou = true;
+                    passo |= comeco_de_gesto(&r);
+                }
+            });
+        }
+        ui.add_space(14.0);
+        if mudou && f != atual {
+            self.editar_motion(passo, move |p, c, _| oz_ponte::formas::escrever_forma(p, c, i, &f));
+        }
     }
 }

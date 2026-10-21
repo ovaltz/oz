@@ -934,3 +934,29 @@ fn estilo_so_de_uma_palavra_pelo_painel() {
     h.run_steps(2);
     assert_eq!(estilo(&h, 2).tamanho, antes, "Ctrl+Z volta");
 }
+
+#[test]
+fn ferramenta_forma_cria_retangulo_e_o_painel_muda() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    let motions = |h: &Harness<'_, OzVideo>| h.state().trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.tipo == Tipo::Motion).count();
+    let antes = motions(&h);
+    h.get_by_label("Forma: retângulo no cursor (botão direito: elipse)").click();
+    h.run_steps(4);
+    assert_eq!(motions(&h), antes + 1, "a forma entrou na timeline");
+    assert!(h.state().motion.is_some(), "abre o motion da forma");
+    let forma = |h: &Harness<'_, OzVideo>| {
+        let m = h.state().motion.as_ref().unwrap();
+        oz_ponte::formas::ler_forma(m.fonte.projeto(), m.fonte.comp(), 0).unwrap()
+    };
+    let f = forma(&h);
+    assert_eq!(f.tipo, oz_ponte::formas::TipoForma::Retangulo);
+    let _ = h.get_by_label_contains("FORMA");
+    let nova = oz_ponte::formas::Forma { largura: f.largura + 100.0, ..f.clone() };
+    h.state_mut().editar_motion(true, move |p, c, _| oz_ponte::formas::escrever_forma(p, c, 0, &nova));
+    h.run_steps(2);
+    assert_eq!(forma(&h).largura, f.largura + 100.0);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    assert_eq!(forma(&h).largura, f.largura);
+}

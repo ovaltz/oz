@@ -48,7 +48,7 @@ fn definir(l: &mut Layer, caminho: &str, v: Value) {
 }
 
 /// Keyframes com suavização de saída (o movimento freia ao chegar).
-fn animar(l: &mut Layer, caminho: &str, chaves: Vec<(Tick, Value)>) {
+pub(crate) fn animar(l: &mut Layer, caminho: &str, chaves: Vec<(Tick, Value)>) {
     let Some(pr) = l.props.prop_mut(caminho) else { return };
     pr.keys = chaves
         .into_iter()
