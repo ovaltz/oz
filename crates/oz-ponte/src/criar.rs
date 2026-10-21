@@ -105,19 +105,28 @@ pub enum Entrada {
     Escala,
     Deslizar,
     Aparecer,
+    /// Revela da esquerda para a direita (Linear Wipe).
+    Revelar,
+    /// Entra tremendo: saltos de posição e piscadas, sem suavizar.
+    Glitch,
 }
 
 impl Entrada {
-    pub const TODAS: [Entrada; 4] = [Entrada::Subir, Entrada::Escala, Entrada::Deslizar, Entrada::Aparecer];
+    pub const TODAS: [Entrada; 6] = [Entrada::Subir, Entrada::Escala, Entrada::Deslizar, Entrada::Aparecer, Entrada::Revelar, Entrada::Glitch];
     pub fn nome(self) -> &'static str {
         match self {
             Entrada::Subir => "Subir",
             Entrada::Escala => "Escala",
             Entrada::Deslizar => "Deslizar",
             Entrada::Aparecer => "Aparecer",
+            Entrada::Revelar => "Revelar",
+            Entrada::Glitch => "Glitch",
         }
     }
 }
+
+/// Nome do Linear Wipe que o Revelar põe (para trocar ou tirar depois).
+const NOME_REVELAR: &str = "Revelar (OZ)";
 
 /// Duração das entradas.
 const ENTRA: f64 = 0.35;
@@ -125,6 +134,13 @@ const ENTRA: f64 = 0.35;
 /// Troca a entrada da camada `i`: refaz os keyframes do começo (posição, escala, opacidade) e
 /// mantém tudo o que vem depois (a saída, por exemplo). O começo é o início da camada.
 pub fn aplicar_entrada(p: &mut EcProject, comp: EcItemId, i: usize, entrada: Entrada) -> bool {
+    let mut proximo = p.next_id;
+    let feito = aplicar_entrada_com_ids(p, comp, i, entrada, &mut proximo);
+    p.next_id = p.next_id.max(proximo);
+    feito
+}
+
+fn aplicar_entrada_com_ids(p: &mut EcProject, comp: EcItemId, i: usize, entrada: Entrada, proximo: &mut u64) -> bool {
     let Some(c) = p.comp_mut(comp) else { return false };
     let largura = f64::from(c.width);
     let taxa = c.frame_rate;
@@ -170,11 +186,67 @@ pub fn aplicar_entrada(p: &mut EcProject, comp: EcItemId, i: usize, entrada: Ent
         Entrada::Subir => (Some(Value::Vec3([x, y + tamanho * 0.6, 0.0])), None),
         Entrada::Deslizar => (Some(Value::Vec3([x - largura * 0.12, y, 0.0])), None),
         Entrada::Escala => (None, Some(Value::Vec3([0.0, 0.0, 100.0]))),
-        Entrada::Aparecer => (None, None),
+        Entrada::Aparecer | Entrada::Revelar | Entrada::Glitch => (None, None),
     };
-    refazer("transform/position", pos0, parado);
+    refazer("transform/position", pos0, parado.clone());
     refazer("transform/scale", esc0, Value::Vec3([100.0, 100.0, 100.0]));
-    refazer("transform/opacity", Some(Value::Scalar(0.0)), Value::Scalar(100.0));
+    match entrada {
+        // o Revelar não esmaece: aparece pela cortina
+        Entrada::Revelar => refazer("transform/opacity", None, Value::Scalar(100.0)),
+        _ => refazer("transform/opacity", Some(Value::Scalar(0.0)), Value::Scalar(100.0)),
+    }
+    // o Linear Wipe do Revelar sai quando a entrada é outra
+    if let Some(fx) = l.props.sub_mut("effects") {
+        fx.children.retain(|c| !c.as_group().is_some_and(|g| g.name == NOME_REVELAR));
+    }
+    match entrada {
+        Entrada::Revelar => {
+            let Some(spec) = effectcraft_effects::lookup("ec.transition.linearwipe") else { return true };
+            let mut g = effectcraft_effects::instantiate(spec, &mut build::Ids(proximo), NOME_REVELAR, [largura, largura]);
+            if let Some(pr) = g.get_mut("feather") {
+                pr.value = Value::Scalar(tamanho * 0.5);
+            }
+            if let Some(pr) = g.get_mut("angle") {
+                // 270°: some da direita para a esquerda, então revela da esquerda para a direita
+                pr.value = Value::Scalar(270.0);
+            }
+            if let Some(pr) = g.get_mut("completion") {
+                let mut a = Keyframe::new(t0, Value::Scalar(100.0));
+                let mut b = Keyframe::new(Tick(t0.0 + no_quadro(ENTRA * 1.6, taxa).0), Value::Scalar(0.0));
+                easy_ease(&mut a, true, true);
+                easy_ease(&mut b, true, true);
+                pr.keys = vec![a, b];
+            }
+            if let Some(fx) = l.props.sub_mut("effects") {
+                fx.children.push(g.into());
+            }
+        }
+        Entrada::Glitch => {
+            // saltos de posição em quadros seguidos, segurando o valor (sem suavizar), e piscadas
+            let q = |n: i64| Tick(t0.0 + no_quadro(n as f64 * taxa.den as f64 / taxa.num.max(1) as f64, taxa).0);
+            let d = (tamanho * 0.25).max(6.0);
+            let saltos = [(-d, 0.0), (d * 0.7, -d * 0.3), (-d * 0.4, d * 0.2), (d * 0.2, 0.0), (0.0, 0.0)];
+            if let Some(pr) = l.props.prop_mut("transform/position") {
+                pr.keys.retain(|k| k.time > q(saltos.len() as i64));
+                for (n, (dx, dy)) in saltos.iter().enumerate().rev() {
+                    let mut k = Keyframe::new(q(n as i64), Value::Vec3([x + dx, y + dy, 0.0]));
+                    k.in_interp = effectcraft_keyframe::Interp::Hold;
+                    k.out_interp = effectcraft_keyframe::Interp::Hold;
+                    pr.keys.insert(0, k);
+                }
+            }
+            if let Some(pr) = l.props.prop_mut("transform/opacity") {
+                pr.keys.retain(|k| k.time > q(5));
+                for (n, v) in [(0, 100.0), (1, 30.0), (2, 100.0), (3, 55.0), (4, 100.0), (5, 100.0)].into_iter().rev() {
+                    let mut k = Keyframe::new(q(n), Value::Scalar(v));
+                    k.in_interp = effectcraft_keyframe::Interp::Hold;
+                    k.out_interp = effectcraft_keyframe::Interp::Hold;
+                    pr.keys.insert(0, k);
+                }
+            }
+        }
+        _ => {}
+    }
     true
 }
 
@@ -550,8 +622,11 @@ mod tests {
             let (mut p, comp) = motion_texto(1920, 1080, (30, 1), 3.0, "Oi");
             let final_antes = valor(&p, comp, "transform/opacity", 2.95);
             assert!(aplicar_entrada(&mut p, comp, 0, e), "{e:?}");
-            // no começo está invisível, depois da entrada aparece inteiro e no lugar
-            assert_eq!(valor(&p, comp, "transform/opacity", 0.0), Value::Scalar(0.0), "{e:?}");
+            // no começo está invisível (o Revelar esconde pela cortina e o Glitch entra piscando),
+            // depois da entrada aparece inteiro e no lugar
+            if !matches!(e, Entrada::Revelar | Entrada::Glitch) {
+                assert_eq!(valor(&p, comp, "transform/opacity", 0.0), Value::Scalar(0.0), "{e:?}");
+            }
             let Value::Scalar(op) = valor(&p, comp, "transform/opacity", 1.0) else { panic!() };
             assert!((op - 100.0).abs() < 1e-6, "{e:?}: {op}");
             assert_eq!(valor(&p, comp, "transform/scale", 1.0), Value::Vec3([100.0, 100.0, 100.0]), "{e:?}");
@@ -714,5 +789,40 @@ mod tests {
         assert!(apagar_camada(&mut p, comp, 0));
         assert!(!apagar_camada(&mut p, comp, 0), "a última camada fica");
         assert!(ler_texto(&p, comp, 0).is_some());
+    }
+
+    #[test]
+    fn revelar_e_glitch() {
+        let (mut p, comp) = motion_texto(1920, 1080, (30, 1), 3.0, "OZ");
+        assert!(aplicar_entrada(&mut p, comp, 0, Entrada::Revelar));
+        let l = &p.comp(comp).unwrap().layers[0];
+        let fx = l.effects().unwrap();
+        let wipe = fx.groups().find(|g| g.name == NOME_REVELAR).expect("Linear Wipe");
+        assert_eq!(wipe.get("completion").unwrap().keys.len(), 2);
+        // trocar para Glitch tira o wipe e põe saltos sem suavizar
+        assert!(aplicar_entrada(&mut p, comp, 0, Entrada::Glitch));
+        let l = &p.comp(comp).unwrap().layers[0];
+        assert!(l.effects().unwrap().groups().all(|g| g.name != NOME_REVELAR));
+        let pos = l.props.prop("transform/position").unwrap();
+        assert!(pos.keys.len() >= 5 && pos.keys[0].out_interp == effectcraft_keyframe::Interp::Hold);
+        // o quadro do meio do motion continua com o texto no lugar
+        let arq = crate::escrever_arquivo(&p, comp);
+        assert!(crate::FonteMotion::from_bytes("g", arq.as_bytes()).is_ok());
+    }
+
+    #[test]
+    fn revelar_abre_da_esquerda_para_a_direita() {
+        let (mut p, comp) = motion_texto(640, 360, (30, 1), 3.0, "OZOZOZOZOZ");
+        aplicar_entrada(&mut p, comp, 0, Entrada::Revelar);
+        let arq = crate::escrever_arquivo(&p, comp);
+        let f = crate::FonteMotion::from_bytes("r", arq.as_bytes()).unwrap();
+        // no meio da cortina: só a parte da esquerda do texto aparece
+        let q = f.quadro(filmcraft_time::Tick(seg(0.28).0), 1.0);
+        let filmcraft_frame::PixelData::RgbaF32(px) = &q.data else { panic!() };
+        let w = q.width as usize;
+        let xs: Vec<usize> = (0..px.len() / 4).filter(|k| px[k * 4 + 3] > 0.5).map(|k| k % w).collect();
+        assert!(!xs.is_empty(), "algo já aparece");
+        let media = xs.iter().sum::<usize>() as f64 / xs.len() as f64;
+        assert!(media < w as f64 * 0.5, "a parte que aparece é a da esquerda: média x = {media} de {w}");
     }
 }
