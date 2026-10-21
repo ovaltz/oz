@@ -5804,14 +5804,37 @@ impl OzVideo {
 
         if let Some(dados) = &m.legendas {
             let atual = dados.estilo.clone();
-            rotulo(ui, "PRESET DA LEGENDA");
-            ui.add_space(6.0);
-            let mut novo = galeria_presets(ui, &atual, 2);
-            let mut e = atual.clone();
+            // o preset se escolhe no painel da esquerda (PRESETS DE LEGENDA); aqui só qual é
+            let presets = oz_ponte::legendas::presets();
+            let nome = match presets.iter().find(|p| p.estilo == atual) {
+                Some(p) => p.nome.to_string(),
+                None => presets.iter().find(|p| p.estilo.palavras_por_bloco == atual.palavras_por_bloco && p.estilo.escala_destaque == atual.escala_destaque).map(|p| format!("{} (editado)", p.nome)).unwrap_or_else(|| "Personalizado".into()),
+            };
+            ui.label(egui::RichText::new(format!("Preset: {nome}")).size(12.0).color(TEXTO_FRACO));
             ui.add_space(12.0);
-            rotulo(ui, "CORES");
+            let mut novo: Option<oz_ponte::legendas::Estilo> = None;
+            let mut e = atual.clone();
+            rotulo(ui, "TEXTO");
             ui.add_space(6.0);
             let mut fim = false;
+            ui.horizontal(|ui| {
+                campo_caixa(ui, "Tamanho", 100.0, |ui| {
+                    let mut pct = e.tamanho * 1000.0;
+                    let r = ui.add(egui::DragValue::new(&mut pct).speed(0.5).range(20.0..=300.0).clamp_existing_to_range(false).fixed_decimals(0));
+                    if r.changed() {
+                        e.tamanho = pct / 1000.0;
+                    }
+                    fim |= r.drag_stopped() || (r.changed() && !r.dragged());
+                });
+                campo_caixa(ui, "Palavras por vez", largura - 110.0, |ui| {
+                    if ui.add(egui::DragValue::new(&mut e.palavras_por_bloco).range(1..=8).clamp_existing_to_range(false)).changed() {
+                        fim = true;
+                    }
+                });
+            });
+            ui.add_space(10.0);
+            rotulo(ui, "CORES");
+            ui.add_space(6.0);
             ui.horizontal(|ui| {
                 let (a, fa) = chip_cor(ui, "Texto", &mut e.cor, None, meia);
                 let (b, fb) = chip_cor(ui, "Destaque", &mut e.cor_destaque, None, meia);
@@ -5823,8 +5846,7 @@ impl OzVideo {
                     fim = true;
                 }
                 ui.add_space(12.0);
-                ui.label(egui::RichText::new("Palavras por vez").color(TEXTO_FRACO));
-                if ui.add(egui::DragValue::new(&mut e.palavras_por_bloco).range(1..=8).clamp_existing_to_range(false)).changed() {
+                if ui.checkbox(&mut e.maiusculas, "Maiúsculas").changed() {
                     fim = true;
                 }
             });
