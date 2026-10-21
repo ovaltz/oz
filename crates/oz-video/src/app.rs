@@ -25,6 +25,7 @@ use crate::edicao;
 use crate::exportar;
 use crate::formatos;
 use crate::configuracoes;
+use crate::icones;
 use crate::layout;
 use crate::ondas;
 use crate::packs;
@@ -825,8 +826,7 @@ impl OzVideo {
             ui.spacing_mut().item_spacing.x = 10.0;
             let (r, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
             ui.painter().rect_filled(r, 8.0, DESTAQUE);
-            let c = r.center();
-            ui.painter().add(egui::Shape::convex_polygon(vec![c + vec2(-3.0, -4.5), c + vec2(-3.0, 4.5), c + vec2(4.0, 0.0)], FUNDO, Stroke::NONE));
+            icones::marca(ui.painter(), Rect::from_center_size(r.center(), vec2(14.0, 14.0)), FUNDO);
             ui.label(egui::RichText::new("oz vídeo").font(tema::marca(16.0)));
             ui.add_space(10.0);
             self.menu_superior(ui);
@@ -1003,7 +1003,7 @@ impl OzVideo {
         }
         if c.tipo == Tipo::Motion {
             ui.add_space(18.0);
-            if ui.add(egui::Button::new(egui::RichText::new("◇  Abrir no motion").font(tema::forte(13.5))).min_size(vec2(ui.available_width(), 40.0))).on_hover_text("Editor completo: camadas, keyframes e curvas (ou dois cliques no clipe)").clicked() {
+            if botao_abrir_motion(ui).on_hover_text("Editor completo: camadas, keyframes e curvas (ou dois cliques no clipe)").clicked() {
                 self.abrir_motion(c.id);
             }
             ui.add_space(10.0);
@@ -5343,48 +5343,17 @@ fn botao_ferramenta(ui: &mut Ui, icone: Icone, ativo: bool, habilitado: bool, di
         Color32::from_gray(0x55)
     };
     let c = r.center();
-    let traco = Stroke::new(1.6, cor);
-    let seta = |p: &egui::Painter, cheia: bool| {
-        let pts = vec![c + vec2(-4.5, -7.5), c + vec2(-4.5, 6.5), c + vec2(-1.0, 3.0), c + vec2(1.8, 8.0), c + vec2(3.8, 7.0), c + vec2(1.2, 2.0), c + vec2(6.0, 2.0)];
-        if cheia {
-            p.add(egui::Shape::convex_polygon(vec![pts[0], pts[1], pts[2], pts[6]], cor, Stroke::NONE));
-        }
-        p.add(egui::Shape::closed_line(pts, Stroke::new(1.4, cor)));
+    let f = match icone {
+        Icone::Selecao => icones::Ferramenta::Selecao,
+        Icone::SelecaoDireta => icones::Ferramenta::SelecaoDireta,
+        Icone::Texto => icones::Ferramenta::Texto,
+        Icone::Forma => icones::Ferramenta::Forma,
+        Icone::Caneta => icones::Ferramenta::Caneta,
+        Icone::Navalha => icones::Ferramenta::Navalha,
+        Icone::Recorte => icones::Ferramenta::Recorte,
+        Icone::Mao => icones::Ferramenta::Mao,
     };
-    match icone {
-        Icone::Selecao => seta(p, true),
-        Icone::SelecaoDireta => seta(p, false),
-        Icone::Texto => {
-            p.line_segment([c + vec2(-6.0, -7.0), c + vec2(6.0, -7.0)], Stroke::new(1.8, cor));
-            p.line_segment([c + vec2(0.0, -7.0), c + vec2(0.0, 8.0)], Stroke::new(1.8, cor));
-        }
-        Icone::Forma => {
-            p.rect_stroke(Rect::from_center_size(c, vec2(14.0, 14.0)), 3.5, traco, StrokeKind::Middle);
-        }
-        Icone::Caneta => {
-            let pts = vec![c + vec2(0.0, -8.0), c + vec2(6.0, 1.0), c + vec2(2.5, 7.0), c + vec2(-2.5, 7.0), c + vec2(-6.0, 1.0)];
-            p.add(egui::Shape::closed_line(pts, traco));
-            p.circle_filled(c + vec2(0.0, 0.5), 1.6, cor);
-        }
-        Icone::Navalha => {
-            p.circle_stroke(c + vec2(-4.5, 5.0), 2.6, traco);
-            p.circle_stroke(c + vec2(4.5, 5.0), 2.6, traco);
-            p.line_segment([c + vec2(-2.8, 3.0), c + vec2(4.0, -7.0)], traco);
-            p.line_segment([c + vec2(2.8, 3.0), c + vec2(-4.0, -7.0)], traco);
-        }
-        Icone::Recorte => {
-            p.line_segment([c + vec2(-4.0, -8.0), c + vec2(-4.0, 4.0)], traco);
-            p.line_segment([c + vec2(-8.0, 4.0), c + vec2(4.0, 4.0)], traco);
-            p.line_segment([c + vec2(-4.0, -4.0), c + vec2(4.0, -4.0)], traco);
-            p.line_segment([c + vec2(4.0, -4.0), c + vec2(4.0, 8.0)], traco);
-        }
-        Icone::Mao => {
-            for (dx, topo) in [(-4.5, -3.0), (-1.5, -6.5), (1.5, -6.0), (4.5, -3.5)] {
-                p.line_segment([c + vec2(dx, topo), c + vec2(dx, 1.0)], Stroke::new(1.6, cor));
-            }
-            p.add(egui::Shape::line(vec![c + vec2(-6.0, 0.5), c + vec2(-4.5, 6.0), c + vec2(0.0, 8.0), c + vec2(4.5, 6.0), c + vec2(5.0, 0.0)], traco));
-        }
-    }
+    icones::ferramenta(p, Rect::from_center_size(c, vec2(16.0, 16.0)), f, cor);
     if resp.hovered() && habilitado {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -5438,9 +5407,7 @@ fn segmentado<T: Copy + PartialEq>(ui: &mut Ui, valor: &mut T, opcoes: &[(T, &st
 
 /// Ícone de barras do "Analisar".
 fn icone_analisar(p: &egui::Painter, c: Pos2, cor: Color32) {
-    for (dx, a, b) in [(-5.0, 1.0, 5.0), (-1.5, -2.0, 5.0), (2.0, 0.0, 5.0), (5.5, -4.5, 5.0)] {
-        p.line_segment([c + vec2(dx, b), c + vec2(dx, a)], Stroke::new(1.4, cor));
-    }
+    icones::analisar(p, Rect::from_center_size(c, vec2(14.0, 14.0)), cor);
 }
 
 /// Botão em pílula do topo: cheio (Exportar) ou contornado (Analisar), com ícone opcional.
@@ -5492,9 +5459,7 @@ impl OzVideo {
         let mut t = ui.new_child(egui::UiBuilder::new().max_rect(botoes).layout(egui::Layout::left_to_right(egui::Align::Center)));
         t.spacing_mut().item_spacing.x = 6.0;
         let quadro = regua::tick(1.0 / self.fps);
-        if botao_redondo(&mut t, vec2(32.0, 32.0), false, |p, c, cor| {
-            p.add(egui::Shape::convex_polygon(vec![c + vec2(2.5, -3.5), c + vec2(2.5, 3.5), c + vec2(-2.5, 0.0)], cor, Stroke::NONE));
-        }, "Quadro anterior (←)") {
+        if botao_redondo(&mut t, vec2(32.0, 32.0), false, |p, c, cor| icones::voltar(p, Rect::from_center_size(c, vec2(12.0, 12.0)), cor), "Quadro anterior (←)") {
             self.cursor = Tick((self.cursor.0 - quadro.0).max(0));
         }
         let tocando = self.tocando.is_some();
@@ -5503,14 +5468,12 @@ impl OzVideo {
                 p.rect_filled(Rect::from_center_size(c - vec2(2.5, 0.0), vec2(2.5, 9.0)), 1.0, cor);
                 p.rect_filled(Rect::from_center_size(c + vec2(2.5, 0.0), vec2(2.5, 9.0)), 1.0, cor);
             } else {
-                p.add(egui::Shape::convex_polygon(vec![c + vec2(-2.5, -4.0), c + vec2(-2.5, 4.0), c + vec2(4.0, 0.0)], cor, Stroke::NONE));
+                icones::play(p, Rect::from_center_size(c, vec2(12.0, 12.0)), cor);
             }
         }, if tocando { "Pausa (Espaço)" } else { "Play (Espaço)" }) {
             self.alternar_play();
         }
-        if botao_redondo(&mut t, vec2(32.0, 32.0), false, |p, c, cor| {
-            p.add(egui::Shape::convex_polygon(vec![c + vec2(-2.5, -3.5), c + vec2(-2.5, 3.5), c + vec2(2.5, 0.0)], cor, Stroke::NONE));
-        }, "Próximo quadro (→)") {
+        if botao_redondo(&mut t, vec2(32.0, 32.0), false, |p, c, cor| icones::avancar(p, Rect::from_center_size(c, vec2(12.0, 12.0)), cor), "Próximo quadro (→)") {
             self.cursor = Tick((self.cursor.0 + quadro.0).min(self.duracao.0));
         }
     }
@@ -5636,19 +5599,9 @@ fn linha_camada(ui: &mut Ui, cor: Color32, nome: &str, tipo: &str, selecionado: 
     let cabe = ((olho_r.left() - 10.0 - largura_tipo - (r.left() + 30.0)) / 6.6).max(4.0) as usize;
     p.text(r.left_center() + vec2(30.0, 0.0), Align2::LEFT_CENTER, cortar(nome, cabe), egui::FontId::proportional(12.5), apagado(if selecionado { Color32::WHITE } else { TEXTO_2 }));
     p.text(olho_r.left_center() - vec2(6.0, 0.0), Align2::RIGHT_CENTER, tipo, tema::mono(10.0), ROTULO);
-    // olho desenhado: aberto (ativo) ou riscado
-    let c = olho_r.center();
+    // olho do protótipo: aberto (ativo) ou riscado
     let cor_olho = if olho.hovered() { TEXTO } else { ROTULO };
-    let mut contorno = Vec::new();
-    for k in 0..=16 {
-        let t = k as f32 / 16.0 * std::f32::consts::TAU;
-        contorno.push(c + vec2(5.5 * t.cos(), 3.4 * t.sin()));
-    }
-    p.add(egui::Shape::closed_line(contorno, Stroke::new(1.2, cor_olho)));
-    p.circle_stroke(c, 1.6, Stroke::new(1.2, cor_olho));
-    if !ativo {
-        p.line_segment([c + vec2(-7.0, 6.0), c + vec2(7.0, -6.0)], Stroke::new(1.4, cor_olho));
-    }
+    icones::olho(p, Rect::from_center_size(olho_r.center(), vec2(14.0, 14.0)), cor_olho, !ativo);
     olho.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, if ativo { "Ocultar" } else { "Mostrar" }));
     let clicou = olho.on_hover_text(if ativo { "Ocultar" } else { "Mostrar" }).clicked();
     (resp, clicou)
@@ -6353,4 +6306,20 @@ enum ForaDoQuadro {
     Escurecer,
     Ocultar,
     Mostrar,
+}
+
+/// "◇ Abrir no motion" do protótipo: pílula larga com o losango.
+fn botao_abrir_motion(ui: &mut Ui) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
+    ui.painter().rect(r, 19.0, if resp.hovered() { SELECIONADO } else { SUPERFICIE }, Stroke::new(1.0, Color32::from_gray(0x2E)), StrokeKind::Inside);
+    let g = ui.painter().layout_no_wrap("Abrir no motion".into(), egui::FontId::proportional(13.0), TEXTO);
+    let largura = g.size().x + 22.0;
+    let x0 = r.center().x - largura / 2.0;
+    icones::losango(ui.painter(), Rect::from_center_size(Pos2::new(x0 + 7.0, r.center().y), vec2(14.0, 14.0)), TEXTO);
+    ui.painter().galley(Pos2::new(x0 + 22.0, r.center().y - g.size().y / 2.0), g, TEXTO);
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Abrir no motion"));
+    resp
 }
