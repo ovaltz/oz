@@ -58,6 +58,7 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - **Estilo de texto no painel:** fonte (qualquer uma instalada no Windows, com busca) e estilo, alinhamento, contorno (atrás da letra, acompanha o destaque da legenda) e sombra (Drop Shadow, vai para o pacote do After com a mesma ordem de parâmetros).
 - **Importar vídeo traz imagem e som ligados** (BUG-0005).
 - **Packs de presets:** aba "Presets" no painel da esquerda (miniaturas feitas numa thread; clique põe no cursor, como cópia na pasta do projeto). Pack "OZ Básico" com 5 presets vem com o app (recriado se faltar). "Salvar como preset" (topo do motion aberto ou painel do clipe) guarda o motion num pack existente ou cria um novo. Pack em arquivo único **.ozpack** para distribuir: "Exportar" ao lado do nome do pack; instalar por "Importar pack", arrastando o arquivo para a janela ou abrindo o app com ele (atualiza um pack de mesmo nome; arquivo estragado não instala nada).
+- **Menu superior** (Arquivo, Editar, Texto, Efeitos, Presets, Janela, Ajuda com atalhos) e **faixa de Ferramentas** à esquerda, sempre visível (ícones desenhados no app).
 - **Painéis em abas** (egui_dock): Camadas, Presets, Visor, Propriedades e Timeline; arrastar a aba para outro canto, juntar abas, redimensionar; layout salvo em `%APPDATA%/oz-video/layout.json`; botão direito na aba → "Restaurar layout padrão".
 - **Zoom:** timeline (barra, Ctrl+=/−/0, Ctrl+roda) e visor (Ctrl+roda no ponteiro, botão do meio arrasta, seletor). Alt+roda = altura das trilhas; Shift+roda = rolagem vertical. **Qualidade da prévia** (Automática/Cheia/Metade/1/4).
 - **Onda de áudio nos clipes** e **renomear** clipes e camadas (F2, clique no nome, dois cliques na lista).
@@ -93,8 +94,7 @@ Nada pela metade.
 - **Aba Mídia** (além de Camadas), com **pastas** para organizar o que foi importado.
 - **Timeline organizada por camadas e grupos** (agrupar clipes/trilhas).
 - **Texto com estilo por palavra:** cada palavra da frase com fonte, tamanho, espaçamento, cor e estilo próprios (o motor já guarda trechos de estilo, `StyleRun`; falta a edição no painel: selecionar a palavra e mudar só ela).
-- **Menu superior completo:** Arquivo, Editar, Texto, Efeitos, Presets, Janela… além dos botões de acesso rápido.
-- **Painel Ferramentas** sempre visível (as ferramentas hoje ficam no cabeçalho da timeline e somem com o motion aberto).
+- Menu superior: primeira versão feita (Arquivo, Editar, Texto, Efeitos, Presets, Janela, Ajuda); crescer junto com as funções novas.
 
 ## Dúvidas abertas para o dono
 

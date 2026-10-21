@@ -745,7 +745,9 @@ impl eframe::App for OzVideo {
         }
 
         let moldura = |cor: Color32| egui::Frame::new().fill(cor).inner_margin(egui::Margin::symmetric(16, 0));
+        egui::Panel::top("menu").exact_size(26.0).frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin::symmetric(10, 0))).show(ui, |ui| self.menu_superior(ui));
         egui::Panel::top("topo").exact_size(52.0).frame(moldura(FUNDO)).show(ui, |ui| self.topo(ui));
+        egui::Panel::left("ferramentas").exact_size(46.0).frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin::symmetric(5, 8))).show(ui, |ui| self.faixa_ferramentas(ui));
         // painéis em abas: o dock sai do app enquanto desenha (as abas usam o app inteiro)
         let mut dock = std::mem::replace(&mut self.dock, egui_dock::DockState::new(Vec::new()));
         egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO)).show(ui, |ui| {
@@ -4507,10 +4509,8 @@ impl OzVideo {
                 self.recarregar_packs();
             }
         });
-        if ui.small_button("Importar pack (.ozpack)…").clicked()
-            && let Some(arq) = rfd::FileDialog::new().set_title("Importar pack").add_filter("Pack do OZ Vídeo", &[packs::EXTENSAO_PACK]).pick_file()
-        {
-            self.importar_pack(&arq);
+        if ui.small_button("Importar pack (.ozpack)…").clicked() {
+            self.dialogo_importar_pack();
         }
         if let Some(pack) = exportar_pack
             && let Some(destino) = rfd::FileDialog::new()
@@ -4526,6 +4526,12 @@ impl OzVideo {
         }
         if let Some(pr) = aplicar {
             self.aplicar_preset(&pr);
+        }
+    }
+
+    fn dialogo_importar_pack(&mut self) {
+        if let Some(arq) = rfd::FileDialog::new().set_title("Importar pack").add_filter("Pack do OZ Vídeo", &[packs::EXTENSAO_PACK]).pick_file() {
+            self.importar_pack(&arq);
         }
     }
 
@@ -4922,4 +4928,323 @@ impl OzVideo {
             self.layout_gravado = texto;
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Menu superior e faixa de ferramentas
+// ---------------------------------------------------------------------------------------------
+
+/// Item de menu com o atalho à direita.
+fn item(ui: &mut Ui, nome: &str, atalho: &str) -> bool {
+    ui.add(egui::Button::new(nome).shortcut_text(atalho)).clicked()
+}
+
+fn item_se(ui: &mut Ui, pode: bool, nome: &str, atalho: &str) -> bool {
+    ui.add_enabled(pode, egui::Button::new(nome).shortcut_text(atalho)).clicked()
+}
+
+impl OzVideo {
+    /// Clipe de motion escolhido na timeline (para os itens de menu que pedem um).
+    fn motion_escolhido(&self) -> Option<Clipe> {
+        self.selecionado.and_then(|id| self.clipe(id)).filter(|c| c.tipo == Tipo::Motion).cloned()
+    }
+
+    /// Camada de texto escolhida no motion aberto.
+    fn texto_escolhido(&self) -> Option<usize> {
+        let m = self.motion.as_ref()?;
+        let i = self.camada_sel?;
+        oz_ponte::criar::ler_texto(m.fonte.projeto(), m.fonte.comp(), i).map(|_| i)
+    }
+
+    fn menu_superior(&mut self, ui: &mut Ui) {
+        egui::MenuBar::new().ui(ui, |ui| {
+            ui.menu_button("Arquivo", |ui| {
+                if item(ui, "Novo projeto…", "Ctrl+N") {
+                    self.pedir(Pendente::IrParaEntrada);
+                }
+                if item(ui, "Abrir projeto…", "Ctrl+O") {
+                    self.dialogo_abrir();
+                }
+                ui.separator();
+                if item(ui, "Salvar", "Ctrl+S") {
+                    self.salvar();
+                }
+                if item(ui, "Salvar como…", "Ctrl+Shift+S") {
+                    self.salvar_como();
+                }
+                ui.separator();
+                if item(ui, "Importar mídia…", "Ctrl+I") {
+                    self.dialogo_importar();
+                }
+                if item(ui, "Importar pack (.ozpack)…", "") {
+                    self.dialogo_importar_pack();
+                }
+                ui.separator();
+                if item(ui, "Exportar vídeo…", "Ctrl+M") {
+                    self.abrir_exportar();
+                }
+                let motion = self.motion_escolhido();
+                if item_se(ui, motion.is_some(), "Pacote para o After…", "") && let Some(c) = motion {
+                    self.pacote_after(&c);
+                }
+                ui.separator();
+                if item(ui, "Configurações…", "") {
+                    self.abrir_configuracoes();
+                }
+                if item(ui, "Sair", "Alt+F4") {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
+            ui.menu_button("Editar", |ui| {
+                if item(ui, "Desfazer", "Ctrl+Z") {
+                    self.desfazer();
+                }
+                if item(ui, "Refazer", "Ctrl+Shift+Z") {
+                    self.refazer();
+                }
+                ui.separator();
+                let na_timeline = self.motion.is_none();
+                if item_se(ui, na_timeline, "Cortar no cursor", "Ctrl+K") {
+                    let r = edicao::cortar(&mut self.sessao, self.cursor, self.selecionado);
+                    self.depois_de_editar(r);
+                }
+                if item_se(ui, na_timeline && self.selecionado.is_some(), "Apagar", "Del") && let Some(id) = self.selecionado {
+                    let r = edicao::apagar(&mut self.sessao, &[id], false);
+                    self.depois_de_editar(r);
+                }
+                if item_se(ui, na_timeline && self.selecionado.is_some(), "Apagar e fechar o buraco", "Shift+Del") && let Some(id) = self.selecionado {
+                    let r = edicao::apagar(&mut self.sessao, &[id], true);
+                    self.depois_de_editar(r);
+                }
+                if item_se(ui, self.selecionado.is_some() || self.camada_sel.is_some(), "Renomear", "F2") {
+                    self.renomear_agora = true;
+                }
+                ui.separator();
+                if item(ui, "Ferramenta Seleção", "V") {
+                    self.ferramenta = Ferramenta::Selecao;
+                }
+                if item(ui, "Ferramenta Navalha", "C") {
+                    self.ferramenta = Ferramenta::Navalha;
+                }
+            });
+            ui.menu_button("Texto", |ui| {
+                if item(ui, "Novo texto no cursor", "T") {
+                    self.criar_texto();
+                }
+                if item(ui, "Legendas automáticas…", "") {
+                    self.abrir_legendas();
+                }
+                ui.separator();
+                let texto = self.texto_escolhido();
+                ui.add_enabled_ui(texto.is_some(), |ui| {
+                    ui.menu_button("Alinhar", |ui| {
+                        for (a, nome) in oz_ponte::criar::Alinhamento::TODOS.into_iter().zip(["À esquerda", "Centro", "À direita"]) {
+                            if ui.button(nome).clicked() && let Some(i) = texto {
+                                self.editar_motion(true, move |p, c, _| {
+                                    let Some(mut t) = oz_ponte::criar::ler_texto(p, c, i) else { return false };
+                                    t.alinhamento = a;
+                                    oz_ponte::criar::escrever_texto(p, c, i, &t)
+                                });
+                            }
+                        }
+                    });
+                });
+                if texto.is_none() {
+                    ui.label(egui::RichText::new("Abra um motion e escolha um texto").small().color(TEXTO_FRACO));
+                }
+            });
+            ui.menu_button("Efeitos", |ui| {
+                let texto = self.texto_escolhido();
+                let tem_sombra = texto.zip(self.motion.as_ref()).is_some_and(|(i, m)| oz_ponte::criar::ler_sombra(m.fonte.projeto(), m.fonte.comp(), i).is_some());
+                if item_se(ui, texto.is_some(), if tem_sombra { "Tirar sombra" } else { "Sombra" }, "") && let Some(i) = texto {
+                    let nova = (!tem_sombra).then(oz_ponte::criar::Sombra::default);
+                    self.editar_motion(true, move |p, c, _| oz_ponte::criar::escrever_sombra(p, c, i, nova));
+                }
+                ui.add_enabled_ui(texto.is_some(), |ui| {
+                    ui.menu_button("Entrada", |ui| {
+                        for e in oz_ponte::criar::Entrada::TODAS {
+                            if ui.button(e.nome()).clicked() && let Some(i) = texto {
+                                self.editar_motion(true, move |p, c, _| oz_ponte::criar::aplicar_entrada(p, c, i, e));
+                            }
+                        }
+                    });
+                });
+                ui.separator();
+                if item(ui, "Análise do vídeo…", "") {
+                    self.abrir_analise();
+                }
+            });
+            ui.menu_button("Presets", |ui| {
+                if item(ui, "Mostrar presets", "") {
+                    self.mostrar_painel(layout::Painel::Presets);
+                }
+                let arquivo = self.motion.as_ref().map(|m| (m.arquivo.clone(), m.nome.clone())).or_else(|| {
+                    self.motion_escolhido().and_then(|c| c.arquivo_motion.clone().map(|a| (a, c.nome.trim_end_matches(".ozmotion").to_string())))
+                });
+                if item_se(ui, arquivo.is_some(), "Salvar como preset…", "") && let Some((a, n)) = arquivo {
+                    self.abrir_salvar_preset(a, n);
+                }
+                ui.separator();
+                if item(ui, "Importar pack (.ozpack)…", "") {
+                    self.dialogo_importar_pack();
+                }
+                if item(ui, "Abrir pasta dos packs", "") {
+                    let _ = std::fs::create_dir_all(&self.raiz_packs);
+                    let _ = std::process::Command::new("explorer").arg(&self.raiz_packs).spawn();
+                }
+            });
+            ui.menu_button("Janela", |ui| {
+                for (p, nome) in [
+                    (layout::Painel::Camadas, "Camadas"),
+                    (layout::Painel::Presets, "Presets"),
+                    (layout::Painel::Visor, "Visor"),
+                    (layout::Painel::Propriedades, "Propriedades"),
+                    (layout::Painel::Timeline, "Timeline"),
+                ] {
+                    if ui.button(nome).clicked() {
+                        self.mostrar_painel(p);
+                    }
+                }
+                ui.separator();
+                if item(ui, "Restaurar layout padrão", "") {
+                    self.restaurar_layout = true;
+                }
+                ui.separator();
+                if item(ui, "Aproximar a timeline", "Ctrl+=") {
+                    let x = self.x_do_zoom();
+                    self.regua.zoom_em(x, 1.4);
+                }
+                if item(ui, "Afastar a timeline", "Ctrl+−") {
+                    let x = self.x_do_zoom();
+                    self.regua.zoom_em(x, 1.0 / 1.4);
+                }
+                if item(ui, "Timeline inteira", "Ctrl+0") {
+                    self.regua_ajustada = false;
+                }
+                if item(ui, "Visor: ajustar", "") {
+                    self.zoom_visor = None;
+                    self.pan_visor = egui::Vec2::ZERO;
+                }
+                if item(ui, "Visor: 100%", "") {
+                    self.zoom_visor = Some(1.0);
+                    self.pan_visor = egui::Vec2::ZERO;
+                }
+            });
+            ui.menu_button("Ajuda", |ui| {
+                ui.label(egui::RichText::new("ATALHOS").font(tema::mono(10.0)).color(ROTULO));
+                for (a, o) in [
+                    ("Espaço", "Play / pausa"),
+                    ("V / C", "Seleção / Navalha"),
+                    ("T", "Novo texto"),
+                    ("Q (segurar)", "Roda de ferramentas"),
+                    ("Ctrl+K", "Cortar no cursor"),
+                    ("F2", "Renomear"),
+                    ("Ctrl + roda", "Zoom (timeline ou visor)"),
+                    ("Alt + roda", "Altura das trilhas"),
+                    ("Shift + roda", "Rolar as trilhas"),
+                    ("Botão do meio", "Mover a imagem do visor"),
+                ] {
+                    ui.horizontal(|ui| {
+                        ui.add_sized([110.0, 18.0], egui::Label::new(egui::RichText::new(a).font(tema::mono(11.0))));
+                        ui.label(egui::RichText::new(o).color(TEXTO_FRACO));
+                    });
+                }
+            });
+        });
+    }
+
+    /// Faixa vertical de ferramentas (sempre visível, também com o motion aberto).
+    fn faixa_ferramentas(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        let timeline = self.motion.is_none();
+        if botao_ferramenta(ui, Icone::Selecao, self.ferramenta == Ferramenta::Selecao && timeline, timeline, "Seleção (V)") {
+            self.ferramenta = Ferramenta::Selecao;
+        }
+        if botao_ferramenta(ui, Icone::Navalha, self.ferramenta == Ferramenta::Navalha && timeline, timeline, "Navalha (C): clique no clipe para cortar") {
+            self.ferramenta = Ferramenta::Navalha;
+        }
+        ui.add_space(4.0);
+        if botao_ferramenta(ui, Icone::Texto, false, true, "Novo texto no cursor (T)") {
+            self.criar_texto();
+        }
+        if botao_ferramenta(ui, Icone::Legendas, false, true, "Legendas automáticas") {
+            self.abrir_legendas();
+        }
+        if botao_ferramenta(ui, Icone::Presets, false, true, "Presets") {
+            self.mostrar_painel(layout::Painel::Presets);
+        }
+        ui.add_space(4.0);
+        if botao_ferramenta(ui, Icone::Analise, false, true, "Análise do vídeo") {
+            self.abrir_analise();
+        }
+        let r = ui.max_rect().expand2(vec2(5.0, 8.0));
+        ui.painter().vline(r.right(), r.y_range(), Stroke::new(1.0, DIVISOR));
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Icone {
+    Selecao,
+    Navalha,
+    Texto,
+    Legendas,
+    Presets,
+    Analise,
+}
+
+/// Botão quadrado com ícone desenhado (sem fonte de ícones).
+fn botao_ferramenta(ui: &mut Ui, icone: Icone, ativo: bool, habilitado: bool, dica: &str) -> bool {
+    let (r, resp) = ui.allocate_exact_size(vec2(36.0, 34.0), if habilitado { Sense::click() } else { Sense::hover() });
+    let p = ui.painter();
+    if ativo {
+        p.rect_filled(r, 8.0, DESTAQUE);
+    } else if resp.hovered() && habilitado {
+        p.rect_filled(r, 8.0, SUPERFICIE);
+    }
+    let cor = if ativo {
+        FUNDO
+    } else if habilitado {
+        TEXTO
+    } else {
+        BORDA_FORTE
+    };
+    let c = r.center();
+    let traco = Stroke::new(1.6, cor);
+    match icone {
+        Icone::Selecao => {
+            let pts = vec![c + vec2(-5.0, -8.0), c + vec2(-5.0, 6.0), c + vec2(-1.5, 2.5), c + vec2(1.5, 8.0), c + vec2(3.5, 7.0), c + vec2(0.8, 1.5), c + vec2(5.5, 1.5)];
+            p.add(egui::Shape::convex_polygon(pts[..3].to_vec(), cor, Stroke::NONE));
+            p.add(egui::Shape::closed_line(pts, traco));
+        }
+        Icone::Navalha => {
+            p.line_segment([c + vec2(-6.0, 7.0), c + vec2(6.0, -7.0)], traco);
+            p.rect_stroke(Rect::from_center_size(c + vec2(2.5, -3.0), vec2(9.0, 5.0)), 1.5, traco, StrokeKind::Middle);
+            p.circle_filled(c + vec2(-5.0, 6.0), 2.0, cor);
+        }
+        Icone::Texto => {
+            p.line_segment([c + vec2(-6.0, -7.0), c + vec2(6.0, -7.0)], Stroke::new(2.0, cor));
+            p.line_segment([c + vec2(0.0, -7.0), c + vec2(0.0, 8.0)], Stroke::new(2.0, cor));
+        }
+        Icone::Legendas => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(18.0, 13.0)), 3.0, traco, StrokeKind::Middle);
+            p.line_segment([c + vec2(-5.0, 2.0), c + vec2(1.0, 2.0)], traco);
+            p.line_segment([c + vec2(3.0, 2.0), c + vec2(5.5, 2.0)], traco);
+            p.line_segment([c + vec2(-5.0, -2.0), c + vec2(5.5, -2.0)], traco);
+        }
+        Icone::Presets => {
+            for (dx, dy) in [(-4.0, -4.0), (4.0, -4.0), (-4.0, 4.0), (4.0, 4.0)] {
+                p.rect_stroke(Rect::from_center_size(c + vec2(dx, dy), vec2(6.0, 6.0)), 1.5, traco, StrokeKind::Middle);
+            }
+        }
+        Icone::Analise => {
+            for (dx, h) in [(-5.0, 6.0), (0.0, 12.0), (5.0, 9.0)] {
+                p.line_segment([c + vec2(dx, 7.0), c + vec2(dx, 7.0 - h)], Stroke::new(2.4, cor));
+            }
+        }
+    }
+    if resp.hovered() && habilitado {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, habilitado, dica));
+    resp.on_hover_text(dica).clicked()
 }
