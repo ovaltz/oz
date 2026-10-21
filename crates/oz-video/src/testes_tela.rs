@@ -160,7 +160,8 @@ fn estado_rotacao(h: &Harness<'_, OzVideo>) -> propriedades::Estado {
 #[test]
 fn painel_liga_a_animacao_e_cria_keyframe() {
     use egui_kittest::kittest::Queryable;
-    let mut h = Harness::builder().with_size(egui::vec2(1920.0, 1080.0)).build_eframe(|cc| OzVideo::new(cc));
+    // o painel do texto é alto (palavras, cores, sombra): janela alta para o losango caber
+    let mut h = Harness::builder().with_size(egui::vec2(1920.0, 1400.0)).build_eframe(|cc| OzVideo::new(cc));
     h.run_steps(4);
     esperar_visor(&mut h);
     abrir_motion(&mut h);
@@ -894,4 +895,42 @@ fn nivel_rapido_muda_o_motion_sem_abrir_e_ctrl_z_volta() {
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run_steps(3);
     assert_eq!(escala_no_comeco(), antes, "Ctrl+Z volta o arquivo");
+}
+
+#[test]
+fn estilo_so_de_uma_palavra_pelo_painel() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    h.key_press(Key::T);
+    h.run_steps(4);
+    h.state_mut().focar_texto = false;
+    let i = h.state().camada_sel.unwrap();
+    h.state_mut().editar_motion(true, move |p, c, _| {
+        let mut t = oz_ponte::criar::ler_texto(p, c, i).unwrap();
+        t.texto = "ESSA FOI JOGADA".into();
+        oz_ponte::criar::escrever_texto(p, c, i, &t)
+    });
+    h.run_steps(3);
+    h.get_by_label("JOGADA").click();
+    h.run_steps(2);
+    assert_eq!(h.state().palavra_sel, Some(2));
+    let estilo = |h: &Harness<'_, OzVideo>, k: usize| {
+        let m = h.state().motion.as_ref().unwrap();
+        let pal = oz_ponte::criar::palavras("ESSA FOI JOGADA");
+        oz_ponte::criar::ler_estilo_trecho(m.fonte.projeto(), m.fonte.comp(), i, pal[k].0, pal[k].1).unwrap()
+    };
+    let antes = estilo(&h, 2).tamanho;
+    // muda o tamanho só da palavra pelo motor do painel
+    let mut e = estilo(&h, 2);
+    e.tamanho = antes * 2.0;
+    let pal = oz_ponte::criar::palavras("ESSA FOI JOGADA");
+    let (a, b) = pal[2];
+    h.state_mut().editar_motion(true, move |p, c, _| oz_ponte::criar::escrever_estilo_trecho(p, c, i, a, b, &e));
+    h.run_steps(2);
+    assert_eq!(estilo(&h, 2).tamanho, antes * 2.0);
+    assert_eq!(estilo(&h, 0).tamanho, antes, "as outras palavras não mudam");
+    let _ = h.get_by_label("Voltar ao estilo do texto inteiro");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    assert_eq!(estilo(&h, 2).tamanho, antes, "Ctrl+Z volta");
 }

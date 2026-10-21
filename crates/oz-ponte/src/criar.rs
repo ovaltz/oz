@@ -156,12 +156,14 @@ pub struct Texto {
     /// legendas: a letra não afina.
     pub contorno: f64,
     pub cor_contorno: [f32; 4],
+    /// Espaçamento entre letras (1/1000 de em, como o tracking do After).
+    pub espacamento: f64,
 }
 
 impl Texto {
     /// Só o texto, no estilo padrão (Inter Bold branco, centralizado).
     pub fn simples(texto: &str, tamanho: f64, cor: [f32; 4]) -> Self {
-        Self { texto: texto.into(), tamanho, cor, fonte: "Inter".into(), estilo: "Bold".into(), alinhamento: Alinhamento::Centro, contorno: 0.0, cor_contorno: [0.0, 0.0, 0.0, 1.0] }
+        Self { texto: texto.into(), tamanho, cor, fonte: "Inter".into(), estilo: "Bold".into(), alinhamento: Alinhamento::Centro, contorno: 0.0, cor_contorno: [0.0, 0.0, 0.0, 1.0], espacamento: 0.0 }
     }
 }
 
@@ -212,6 +214,7 @@ pub fn ler_texto(p: &EcProject, comp: EcItemId, i: usize) -> Option<Texto> {
         alinhamento: Alinhamento::de(doc.justify),
         contorno: if doc.apply_stroke { doc.stroke_width } else { 0.0 },
         cor_contorno: doc.stroke,
+        espacamento: doc.tracking,
     })
 }
 
@@ -227,6 +230,7 @@ pub fn escrever_texto(p: &mut EcProject, comp: EcItemId, i: usize, novo: &Texto)
     let aplicar = |v: &mut Value| {
         if let Value::Text(doc) = v {
             let fator = novo.tamanho.max(1.0) / doc.size.max(1.0);
+            let antes = doc.base_style();
             if doc.text != novo.texto {
                 reajustar_trechos(doc, &novo.texto);
             }
@@ -240,15 +244,28 @@ pub fn escrever_texto(p: &mut EcProject, comp: EcItemId, i: usize, novo: &Texto)
             doc.stroke_width = novo.contorno.max(0.0);
             doc.stroke = novo.cor_contorno;
             doc.stroke_over_fill = false;
-            // os trechos de estilo (palavra destacada da legenda) acompanham tamanho, fonte e
-            // contorno; a cor do destaque continua a dele
+            doc.tracking = novo.espacamento;
+            // os trechos de estilo (palavras com estilo próprio, destaque da legenda) acompanham o
+            // tamanho (na proporção) e, no resto, só o que ainda estava igual ao texto inteiro:
+            // a palavra que ganhou fonte, cor ou espaçamento próprio continua com o dela
             for r in &mut doc.runs {
-                r.style.size *= fator;
-                r.style.font = doc.font.clone();
-                r.style.style = doc.style.clone();
-                r.style.apply_stroke = doc.apply_stroke;
-                r.style.stroke_width = doc.stroke_width;
-                r.style.stroke = doc.stroke;
+                let st = &mut r.style;
+                st.size *= fator;
+                if st.font == antes.font {
+                    st.font = doc.font.clone();
+                }
+                if st.style == antes.style {
+                    st.style = doc.style.clone();
+                }
+                if st.fill == antes.fill {
+                    st.fill = doc.fill;
+                }
+                if st.tracking == antes.tracking {
+                    st.tracking = doc.tracking;
+                }
+                st.apply_stroke = doc.apply_stroke;
+                st.stroke_width = doc.stroke_width;
+                st.stroke = doc.stroke;
             }
         }
     };
@@ -272,29 +289,100 @@ pub fn renomear_camada(p: &mut EcProject, comp: EcItemId, i: usize, nome: &str) 
     true
 }
 
-/// Texto com trechos de estilo (legenda palavra por palavra) que mudou: refaz um trecho por
-/// palavra, mantendo destacada a palavra na mesma posição (a que tinha cor ou tamanho diferente
-/// do texto base). Sem isso, os trechos ficariam com o tamanho do texto antigo.
+/// Texto com trechos de estilo que mudou: refaz um trecho por palavra, e cada palavra fica com o
+/// estilo da palavra que estava na mesma posição (palavra destacada da legenda, palavra com fonte
+/// ou cor própria). Palavras novas a mais ficam com o estilo do texto inteiro.
 fn reajustar_trechos(doc: &mut TextDoc, novo: &str) {
     if doc.runs.is_empty() {
         return;
     }
     let base = doc.base_style();
-    let ativa = doc.runs.iter().position(|r| r.style.fill != doc.fill || (r.style.size - doc.size).abs() > 1e-6);
-    let destaque = ativa.map(|i| doc.runs[i].style.clone());
-    let palavras: Vec<&str> = novo.split(' ').collect();
-    doc.runs = palavras
+    let estilos: Vec<effectcraft_keyframe::CharStyle> = palavras(&doc.text).iter().map(|(a, _)| doc.style_at(*a)).collect();
+    let partes: Vec<&str> = novo.split(' ').collect();
+    doc.runs = partes
         .iter()
         .enumerate()
-        .map(|(i, w)| {
-            let len = w.chars().count() + usize::from(i + 1 < palavras.len());
-            let style = match (&destaque, ativa) {
-                (Some(d), Some(a)) if a.min(palavras.len() - 1) == i => d.clone(),
-                _ => base.clone(),
-            };
-            effectcraft_keyframe::StyleRun { len, style }
+        .map(|(k, w)| {
+            let len = w.chars().count() + usize::from(k + 1 < partes.len());
+            effectcraft_keyframe::StyleRun { len, style: estilos.get(k).cloned().unwrap_or_else(|| base.clone()) }
         })
+        .filter(|r| r.len > 0)
         .collect();
+}
+
+/// Palavras do texto: intervalos de caracteres (início, fim) sem os espaços.
+pub fn palavras(texto: &str) -> Vec<(usize, usize)> {
+    let mut v = Vec::new();
+    let mut ini = None;
+    for (k, ch) in texto.chars().enumerate() {
+        match (ch.is_whitespace(), ini) {
+            (false, None) => ini = Some(k),
+            (true, Some(a)) => {
+                v.push((a, k));
+                ini = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(a) = ini {
+        v.push((a, texto.chars().count()));
+    }
+    v
+}
+
+/// Estilo de um trecho do texto (uma palavra): o que dá para mudar palavra por palavra.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EstiloTrecho {
+    pub fonte: String,
+    pub estilo: String,
+    pub tamanho: f64,
+    pub cor: [f32; 4],
+    /// Espaçamento entre letras (1/1000 de em).
+    pub espacamento: f64,
+}
+
+fn doc_do_texto(p: &EcProject, comp: EcItemId, i: usize) -> Option<&TextDoc> {
+    let pr = camada(p, comp, i)?.props.prop(CAMINHO_TEXTO)?;
+    match pr.keys.first().map_or(&pr.value, |k| &k.value) {
+        Value::Text(d) => Some(d),
+        _ => None,
+    }
+}
+
+/// O estilo do trecho `inicio..fim` (o do primeiro caractere).
+pub fn ler_estilo_trecho(p: &EcProject, comp: EcItemId, i: usize, inicio: usize, _fim: usize) -> Option<EstiloTrecho> {
+    let st = doc_do_texto(p, comp, i)?.style_at(inicio);
+    Some(EstiloTrecho { fonte: st.font, estilo: st.style, tamanho: st.size, cor: st.fill, espacamento: st.tracking })
+}
+
+/// Dá ao trecho `inicio..fim` fonte, estilo, tamanho, cor e espaçamento próprios (em todos os
+/// keyframes do texto, se ele trocar no tempo).
+pub fn escrever_estilo_trecho(p: &mut EcProject, comp: EcItemId, i: usize, inicio: usize, fim: usize, novo: &EstiloTrecho) -> bool {
+    let Some(l) = p.comp_mut(comp).and_then(|c| c.layers.get_mut(i)) else { return false };
+    let Some(pr) = l.props.prop_mut(CAMINHO_TEXTO) else { return false };
+    let aplicar = |v: &mut Value| {
+        if let Value::Text(doc) = v {
+            doc.apply_style(inicio..fim, |st| {
+                st.font = novo.fonte.clone();
+                st.style = novo.estilo.clone();
+                st.size = novo.tamanho.max(1.0);
+                st.fill = novo.cor;
+                st.tracking = novo.espacamento;
+            });
+        }
+    };
+    aplicar(&mut pr.value);
+    for k in &mut pr.keys {
+        aplicar(&mut k.value);
+    }
+    true
+}
+
+/// A palavra volta a seguir o texto inteiro.
+pub fn limpar_estilo_trecho(p: &mut EcProject, comp: EcItemId, i: usize, inicio: usize, fim: usize) -> bool {
+    let Some(base) = doc_do_texto(p, comp, i).map(|d| d.base_style()) else { return false };
+    let novo = EstiloTrecho { fonte: base.font, estilo: base.style, tamanho: base.size, cor: base.fill, espacamento: base.tracking };
+    escrever_estilo_trecho(p, comp, i, inicio, fim, &novo)
 }
 
 const SOMBRA: &str = "ec.perspective.dropshadow";
@@ -532,5 +620,39 @@ mod tests {
         assert_eq!(p.comp(comp).unwrap().layers[0].name, "Título principal");
         assert!(renomear_camada(&mut p, comp, 0, ""));
         assert_eq!(p.comp(comp).unwrap().layers[0].name, "Outro texto", "vazio volta ao automático");
+    }
+
+    #[test]
+    fn cada_palavra_com_o_seu_estilo() {
+        let (mut p, comp) = motion_texto(1920, 1080, (30, 1), 3.0, "ESSA FOI A MELHOR JOGADA");
+        let pal = palavras("ESSA FOI A MELHOR JOGADA");
+        assert_eq!(pal.len(), 5);
+        let (a, b) = pal[4];
+        let amarelo = [0.96, 0.85, 0.04, 1.0];
+        let jogada = EstiloTrecho { fonte: "JetBrains Mono".into(), estilo: "Regular".into(), tamanho: 120.0, cor: amarelo, espacamento: 80.0 };
+        assert!(escrever_estilo_trecho(&mut p, comp, 0, a, b, &jogada));
+        assert_eq!(ler_estilo_trecho(&p, comp, 0, a, b).unwrap(), jogada);
+        let (a0, b0) = pal[0];
+        assert_eq!(ler_estilo_trecho(&p, comp, 0, a0, b0).unwrap().fonte, "Inter", "as outras não mudam");
+
+        // mudar o texto inteiro: a palavra com estilo próprio continua com o dela
+        let mut t = ler_texto(&p, comp, 0).unwrap();
+        t.cor = [1.0, 0.0, 0.0, 1.0];
+        t.fonte = "Anton".into();
+        escrever_texto(&mut p, comp, 0, &t);
+        let essa = ler_estilo_trecho(&p, comp, 0, a0, b0).unwrap();
+        assert_eq!((essa.fonte.as_str(), essa.cor), ("Anton", [1.0, 0.0, 0.0, 1.0]), "segue o texto inteiro");
+        let j = ler_estilo_trecho(&p, comp, 0, a, b).unwrap();
+        assert_eq!((j.fonte.as_str(), j.cor), ("JetBrains Mono", amarelo), "a palavra própria fica");
+
+        // corrigir o texto mantém o estilo pela posição da palavra
+        t.texto = "ESSA FOI A MELHOR JOGADONA".into();
+        escrever_texto(&mut p, comp, 0, &t);
+        let pal = palavras(&t.texto);
+        assert_eq!(ler_estilo_trecho(&p, comp, 0, pal[4].0, pal[4].1).unwrap().cor, amarelo);
+
+        // limpar: volta a seguir o texto inteiro
+        assert!(limpar_estilo_trecho(&mut p, comp, 0, pal[4].0, pal[4].1));
+        assert_eq!(ler_estilo_trecho(&p, comp, 0, pal[4].0, pal[4].1).unwrap().fonte, "Anton");
     }
 }

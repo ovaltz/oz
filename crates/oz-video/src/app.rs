@@ -132,6 +132,8 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Palavra escolhida no painel de texto (estilo só dela); `None` = texto inteiro.
+    palavra_sel: Option<usize>,
     /// O que aparece fora da janela do formato no visor (protótipo: Escurecer/Ocultar/Mostrar).
     fora_do_quadro: ForaDoQuadro,
     /// Curva mostrada na SUAVIZAÇÃO DO KEYFRAME (a última escolhida).
@@ -269,6 +271,7 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            palavra_sel: None,
             fora_do_quadro: ForaDoQuadro::Escurecer,
             suavizacao_vista: Suavizacao::Saida,
             palavras_legenda: HashMap::new(),
@@ -422,8 +425,13 @@ impl OzVideo {
                     t.texto = "OZ VÍDEO".into();
                     t.contorno = 8.0;
                     t.cor = [1.0, 0.85, 0.2, 1.0];
-                    oz_ponte::criar::escrever_texto(p, c, i, &t) && oz_ponte::criar::escrever_sombra(p, c, i, Some(Default::default()))
+                    let ok = oz_ponte::criar::escrever_texto(p, c, i, &t) && oz_ponte::criar::escrever_sombra(p, c, i, Some(Default::default()));
+                    // a segunda palavra com estilo próprio
+                    let pal = oz_ponte::criar::palavras(&t.texto);
+                    let e = oz_ponte::criar::EstiloTrecho { fonte: "Anton".into(), estilo: "Regular".into(), tamanho: t.tamanho * 1.3, cor: [1.0, 1.0, 1.0, 1.0], espacamento: 40.0 };
+                    ok && oz_ponte::criar::escrever_estilo_trecho(p, c, i, pal[1].0, pal[1].1, &e)
                 });
+                app.palavra_sel = Some(1);
             }
         }
         if args.iter().any(|a| a == "--exportar") {
@@ -2744,9 +2752,22 @@ impl OzVideo {
         }
         ui.add_space(6.0);
         let mut mudou_estilo = false;
+        self.estilo_por_palavra(ui, i, &atual.texto);
+        ui.add_space(4.0);
+        rotulo(ui, "TEXTO INTEIRO");
+        ui.add_space(6.0);
         ui.horizontal(|ui| {
-            campo_caixa(ui, "Tamanho", 110.0, |ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            let meia = (ui.available_width() - 10.0) / 2.0;
+            campo_caixa(ui, "Tamanho", meia, |ui| {
                 let t = ui.add(egui::DragValue::new(&mut novo.tamanho).speed(0.5).range(4.0..=800.0).clamp_existing_to_range(false).fixed_decimals(0).suffix(" px"));
+                if t.changed() {
+                    mudou_estilo = true;
+                    passo_novo |= comeco_de_gesto(&t);
+                }
+            });
+            campo_caixa(ui, "Espaçamento", meia, |ui| {
+                let t = ui.add(egui::DragValue::new(&mut novo.espacamento).speed(1.0).range(-200.0..=1000.0).clamp_existing_to_range(false).fixed_decimals(0));
                 if t.changed() {
                     mudou_estilo = true;
                     passo_novo |= comeco_de_gesto(&t);
@@ -6322,4 +6343,125 @@ fn botao_abrir_motion(ui: &mut Ui) -> egui::Response {
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Abrir no motion"));
     resp
+}
+
+/// Escolha de fonte (com busca) e estilo; devolve se mudou.
+fn combo_fonte(ui: &mut Ui, id: &str, lista: Option<&Vec<(String, Vec<String>)>>, busca: &mut String, fonte: &mut String, estilo: &mut String) -> bool {
+    let mut mudou = false;
+    ui.horizontal(|ui| {
+        egui::ComboBox::from_id_salt((id, "familia")).width(ui.available_width() - 96.0).selected_text(cortar(fonte, 20)).show_ui(ui, |ui| {
+            ui.add(egui::TextEdit::singleline(busca).hint_text("Buscar fonte…").desired_width(180.0));
+            let Some(lista) = lista else {
+                ui.label(egui::RichText::new("Lendo as fontes do Windows…").small().color(TEXTO_FRACO));
+                return;
+            };
+            let b = busca.to_lowercase();
+            egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
+                for (familia, estilos) in lista.iter().filter(|(f, _)| b.is_empty() || f.to_lowercase().contains(&b)) {
+                    if ui.selectable_label(familia.eq_ignore_ascii_case(fonte), familia).clicked() {
+                        *fonte = familia.clone();
+                        if !estilos.iter().any(|e| e.eq_ignore_ascii_case(estilo)) {
+                            *estilo = ["Bold", "Regular"].iter().find(|e| estilos.iter().any(|x| x.eq_ignore_ascii_case(e))).map(|e| e.to_string()).or_else(|| estilos.first().cloned()).unwrap_or_else(|| "Regular".into());
+                        }
+                        mudou = true;
+                    }
+                }
+            });
+        });
+        egui::ComboBox::from_id_salt((id, "estilo")).width(80.0).selected_text(cortar(estilo, 10)).show_ui(ui, |ui| {
+            for e in lista_estilos(lista, fonte) {
+                if ui.selectable_label(e.eq_ignore_ascii_case(estilo), &e).clicked() {
+                    *estilo = e;
+                    mudou = true;
+                }
+            }
+        });
+    });
+    mudou
+}
+
+impl OzVideo {
+    /// PALAVRAS: escolher uma palavra e dar a ela fonte, estilo, tamanho, espaçamento e cor
+    /// próprios (o resto do texto não muda).
+    fn estilo_por_palavra(&mut self, ui: &mut Ui, i: usize, texto: &str) {
+        let pal = oz_ponte::criar::palavras(texto);
+        if pal.len() < 2 {
+            self.palavra_sel = None;
+            return;
+        }
+        if self.palavra_sel.is_some_and(|k| k >= pal.len()) {
+            self.palavra_sel = None;
+        }
+        ui.add_space(8.0);
+        rotulo(ui, "PALAVRAS");
+        ui.add_space(6.0);
+        let chars: Vec<char> = texto.chars().collect();
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+            if aba(ui, "Texto inteiro", self.palavra_sel.is_none()).clicked() {
+                self.palavra_sel = None;
+            }
+            for (k, (a, b)) in pal.iter().enumerate() {
+                let w: String = chars[*a..*b].iter().collect();
+                if aba(ui, &cortar(&w, 14), self.palavra_sel == Some(k)).on_hover_text("Estilo só desta palavra").clicked() {
+                    self.palavra_sel = Some(k);
+                }
+            }
+        });
+        let Some(k) = self.palavra_sel else {
+            ui.add_space(6.0);
+            return;
+        };
+        let (a, b) = pal[k];
+        let Some(m) = &self.motion else { return };
+        let Some(atual) = oz_ponte::criar::ler_estilo_trecho(m.fonte.projeto(), m.fonte.comp(), i, a, b) else { return };
+        let mut e = atual.clone();
+        let mut mudou = false;
+        let mut passo = false;
+        ui.add_space(10.0);
+        egui::Frame::new().fill(SUPERFICIE_2).stroke(Stroke::new(1.0, BORDA)).corner_radius(12).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+            let palavra: String = chars[a..b].iter().collect();
+            ui.label(egui::RichText::new(format!("Só “{palavra}”")).font(tema::forte(12.5)));
+            ui.add_space(6.0);
+            let lista = self.fontes.get();
+            if combo_fonte(ui, "fonte-palavra", lista, &mut self.busca_fonte, &mut e.fonte, &mut e.estilo) {
+                mudou = true;
+                passo = true;
+            }
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let w = (ui.available_width() - 8.0) / 2.0;
+                campo_caixa(ui, "Tamanho", w, |ui| {
+                    let r = ui.add(egui::DragValue::new(&mut e.tamanho).speed(0.5).range(4.0..=800.0).clamp_existing_to_range(false).fixed_decimals(0).suffix(" px"));
+                    if r.changed() {
+                        mudou = true;
+                        passo |= comeco_de_gesto(&r);
+                    }
+                });
+                campo_caixa(ui, "Espaçamento", w, |ui| {
+                    let r = ui.add(egui::DragValue::new(&mut e.espacamento).speed(1.0).range(-200.0..=1000.0).clamp_existing_to_range(false).fixed_decimals(0));
+                    if r.changed() {
+                        mudou = true;
+                        passo |= comeco_de_gesto(&r);
+                    }
+                });
+            });
+            ui.add_space(6.0);
+            let largura = ui.available_width();
+            let (c, fc) = chip_cor(ui, "Cor da palavra", &mut e.cor, None, largura);
+            if c {
+                mudou = true;
+                passo |= fc;
+            }
+            ui.add_space(6.0);
+            if ui.small_button("Voltar ao estilo do texto inteiro").clicked() {
+                self.editar_motion(true, move |p, c, _| oz_ponte::criar::limpar_estilo_trecho(p, c, i, a, b));
+            }
+        });
+        if mudou && e != atual {
+            self.editar_motion(passo, move |p, c, _| oz_ponte::criar::escrever_estilo_trecho(p, c, i, a, b, &e));
+        }
+        ui.add_space(10.0);
+    }
 }

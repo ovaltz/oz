@@ -58,6 +58,7 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - **Estilo de texto no painel:** fonte (qualquer uma instalada no Windows, com busca) e estilo, alinhamento, contorno (atrás da letra, acompanha o destaque da legenda) e sombra (Drop Shadow, vai para o pacote do After com a mesma ordem de parâmetros).
 - **Importar vídeo traz imagem e som ligados** (BUG-0005).
 - **Packs de presets:** aba "Presets" no painel da esquerda (miniaturas feitas numa thread; clique põe no cursor, como cópia na pasta do projeto). Pack "OZ Básico" com 5 presets vem com o app (recriado se faltar). "Salvar como preset" (topo do motion aberto ou painel do clipe) guarda o motion num pack existente ou cria um novo. Pack em arquivo único **.ozpack** para distribuir: "Exportar" ao lado do nome do pack; instalar por "Importar pack", arrastando o arquivo para a janela ou abrindo o app com ele (atualiza um pack de mesmo nome; arquivo estragado não instala nada).
+- **Estilo por palavra no texto:** linha PALAVRAS no painel de texto; escolhida uma palavra, ela ganha fonte, estilo, tamanho, espaçamento e cor próprios ("Voltar ao estilo do texto inteiro" desfaz). Mudar o texto inteiro só arrasta as palavras que seguem o padrão; corrigir o texto mantém o estilo pela posição da palavra. Texto inteiro ganhou Espaçamento. (Pacote do After ainda não leva fonte/tamanho por palavra.)
 - **Interface no desenho do protótipo** (`docs/prototipo/`): topo numa linha (marca + menu, projeto no centro com tamanho e FPS, Analisar e Exportar), painel da esquerda com Camadas · Mídia · Presets (olho liga/desliga a camada; Mídia lista o que foi importado, dois cliques põem no cursor), ferramentas coladas no visor (Seleção, Texto, Navalha, Mão; Seleção direta, Forma, Caneta e Recorte marcadas "em breve"), visor com ÁREA SEGURA | PRÉVIA | AJUSTAR em texto mono, transporte com quadro anterior/próximo e duração, timeline com tempo, chave do Ímã e Zoom, trilhas com nome. Painéis sem barra de aba (a barra aparece quando dois painéis são juntados).
 - **Menu superior** (Arquivo, Editar, Texto, Efeitos, Presets, Janela, Ajuda com atalhos) e **faixa de Ferramentas** à esquerda, sempre visível (ícones desenhados no app).
 - **Painéis em abas** (egui_dock): Camadas, Presets, Visor, Propriedades e Timeline; arrastar a aba para outro canto, juntar abas, redimensionar; layout salvo em `%APPDATA%/oz-video/layout.json`; botão direito na aba → "Restaurar layout padrão".
@@ -94,7 +95,6 @@ Nada pela metade.
 
 - **Aba Mídia** (além de Camadas), com **pastas** para organizar o que foi importado.
 - **Timeline organizada por camadas e grupos** (agrupar clipes/trilhas).
-- **Texto com estilo por palavra:** cada palavra da frase com fonte, tamanho, espaçamento, cor e estilo próprios (o motor já guarda trechos de estilo, `StyleRun`; falta a edição no painel: selecionar a palavra e mudar só ela).
 - **Alinhar com o protótipo** (`docs/prototipo/README.md`, lista do que falta).
 - Menu superior: primeira versão feita (Arquivo, Editar, Texto, Efeitos, Presets, Janela, Ajuda); crescer junto com as funções novas.
 
