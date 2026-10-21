@@ -1079,6 +1079,11 @@ impl OzVideo {
             campo(ui, "Duração", &regua::timecode(Tick(c.fim.0 - c.inicio.0), self.fps));
         });
         if c.tipo == Tipo::Motion {
+            let usos = edicao::usos_do_item(&self.sessao, c.item);
+            if usos > 1 {
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new(format!("USADO {usos}× · ATUALIZA JUNTO")).font(tema::mono(10.5)).color(ROTULO)).on_hover_text("O mesmo motion em vários lugares: mudar um muda todos");
+            }
             ui.add_space(14.0);
             let mut nivel = 0;
             if segmentado(ui, &mut nivel, &[(0, "Nível rápido"), (1, "Nível motion")]) && nivel == 1 {
@@ -2140,6 +2145,25 @@ impl OzVideo {
         }
         if !ctrl && tecla(egui::Key::T) {
             self.criar_texto();
+            return;
+        }
+        // copiar, recortar, colar (no cursor) e duplicar (logo depois)
+        if ctrl && (tecla(egui::Key::C) || tecla(egui::Key::X) || tecla(egui::Key::V) || tecla(egui::Key::D)) {
+            let todos = self.escolhidos();
+            if tecla(egui::Key::C) && !todos.is_empty() {
+                let r = edicao::copiar(&mut self.sessao, &todos);
+                self.depois_de_editar(r);
+            } else if tecla(egui::Key::X) && !todos.is_empty() {
+                self.selecao.clear();
+                let r = edicao::recortar(&mut self.sessao, &todos);
+                self.depois_de_editar(r);
+            } else if tecla(egui::Key::V) {
+                let r = edicao::colar(&mut self.sessao, self.cursor);
+                self.depois_de_colar(r);
+            } else if tecla(egui::Key::D) && !todos.is_empty() {
+                let r = edicao::duplicar(&mut self.sessao, &todos);
+                self.depois_de_colar(r);
+            }
             return;
         }
         if ctrl && tecla(egui::Key::G) {
@@ -5339,6 +5363,28 @@ impl OzVideo {
                     self.renomear_agora = true;
                 }
                 ui.separator();
+                let tem = na_timeline && !self.escolhidos().is_empty();
+                if item_se(ui, tem, "Recortar", "Ctrl+X") {
+                    let todos = self.escolhidos();
+                    self.selecao.clear();
+                    let r = edicao::recortar(&mut self.sessao, &todos);
+                    self.depois_de_editar(r);
+                }
+                if item_se(ui, tem, "Copiar", "Ctrl+C") {
+                    let todos = self.escolhidos();
+                    let r = edicao::copiar(&mut self.sessao, &todos);
+                    self.depois_de_editar(r);
+                }
+                if item_se(ui, na_timeline, "Colar no cursor", "Ctrl+V") {
+                    let r = edicao::colar(&mut self.sessao, self.cursor);
+                    self.depois_de_colar(r);
+                }
+                if item_se(ui, tem, "Duplicar", "Ctrl+D") {
+                    let todos = self.escolhidos();
+                    let r = edicao::duplicar(&mut self.sessao, &todos);
+                    self.depois_de_colar(r);
+                }
+                ui.separator();
                 if item_se(ui, na_timeline && self.escolhidos().len() >= 2, "Agrupar", "Ctrl+G") {
                     let todos = self.escolhidos();
                     let r = edicao::agrupar(&mut self.sessao, &todos);
@@ -7091,6 +7137,22 @@ impl OzVideo {
         }
         if resp.drag_stopped() {
             self.arraste_recorte = None;
+        }
+    }
+}
+
+impl OzVideo {
+    /// Depois de colar ou duplicar: o que entrou fica escolhido.
+    fn depois_de_colar(&mut self, r: Result<Vec<ClipId>, String>) {
+        match r {
+            Ok(ids) => {
+                self.depois_de_editar(Ok(()));
+                if let Some(primeiro) = ids.first() {
+                    self.selecionado = Some(*primeiro);
+                    self.selecao = ids;
+                }
+            }
+            Err(e) => self.depois_de_editar(Err(e)),
         }
     }
 }

@@ -296,6 +296,70 @@ mod tests {
     }
 }
 
+/// Copia os clipes (com o áudio ligado) para a área de transferência do FilmCraft.
+pub fn copiar(s: &mut Session, clipes: &[ClipId]) -> Resultado {
+    selecionar(s, clipes)?;
+    exec(s, "edit.copy", json!({}))
+}
+
+/// Recorta (copia e tira da timeline).
+pub fn recortar(s: &mut Session, clipes: &[ClipId]) -> Resultado {
+    selecionar(s, clipes)?;
+    exec(s, "edit.cut", json!({}))
+}
+
+/// Cola no instante `t` (nas mesmas trilhas de onde veio). Devolve os clipes colados.
+pub fn colar(s: &mut Session, t: Tick) -> Result<Vec<ClipId>, String> {
+    s.set_playhead(t);
+    exec(s, "edit.paste", json!({}))?;
+    Ok(s.state.selection.clone())
+}
+
+/// Duplica logo depois do último dos clipes. Devolve as cópias.
+pub fn duplicar(s: &mut Session, clipes: &[ClipId]) -> Result<Vec<ClipId>, String> {
+    let fim = s.active_sequence().map(|q| clipes.iter().filter_map(|c| q.find_item(*c)).map(|(_, i)| i.end()).max().unwrap_or_default()).unwrap_or_default();
+    copiar(s, clipes)?;
+    // o colar mantém a distância entre os clipes copiados: o primeiro entra no fim do último
+    colar(s, fim)
+}
+
+/// Quantos clipes da timeline mostram o mesmo arquivo (motion usado em vários lugares).
+pub fn usos_do_item(s: &Session, item: filmcraft_project::ItemId) -> usize {
+    s.active_sequence().map(|q| q.video_tracks.iter().flat_map(|t| &t.items).filter(|i| i.item == item).count()).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests_copiar {
+    use super::*;
+
+    #[test]
+    fn copiar_colar_e_duplicar() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        let q = s.active_sequence().unwrap();
+        let v2 = q.video_tracks[1].items[0].clone();
+        let n0 = q.video_tracks[1].items.len();
+        let t = Tick(v2.end().0 + Tick(filmcraft_time::TICKS_PER_SECOND * 3).0);
+        copiar(&mut s, &[v2.id]).unwrap();
+        let colados = colar(&mut s, t).unwrap();
+        assert!(!colados.is_empty());
+        let q = s.active_sequence().unwrap();
+        assert_eq!(q.video_tracks[1].items.len(), n0 + 1, "colou na mesma trilha");
+        let novo = q.find_item(colados[0]).unwrap().1;
+        let quadro = filmcraft_time::TICKS_PER_SECOND / 23;
+        assert!((novo.start.0 - t.0).abs() <= quadro, "no cursor (encaixado no quadro)");
+        assert_eq!(novo.item, v2.item, "mesma mídia");
+        // duplicar: logo depois
+        let dup = duplicar(&mut s, &[v2.id]).unwrap();
+        let q = s.active_sequence().unwrap();
+        assert!((q.find_item(dup[0]).unwrap().1.start.0 - v2.end().0).abs() <= quadro, "logo depois");
+        assert!(usos_do_item(&s, v2.item) >= 3);
+        // recortar tira da timeline
+        recortar(&mut s, &[dup[0]]).unwrap();
+        assert!(s.active_sequence().unwrap().find_item(dup[0]).is_none());
+    }
+}
+
 #[cfg(test)]
 mod tests_grupo {
     use super::*;
