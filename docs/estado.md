@@ -94,6 +94,7 @@ Nada pela metade.
 - **Aba Mídia** (além de Camadas), com **pastas** para organizar o que foi importado.
 - **Timeline organizada por camadas e grupos** (agrupar clipes/trilhas).
 - **Texto com estilo por palavra:** cada palavra da frase com fonte, tamanho, espaçamento, cor e estilo próprios (o motor já guarda trechos de estilo, `StyleRun`; falta a edição no painel: selecionar a palavra e mudar só ela).
+- **Alinhar com o protótipo** (`docs/prototipo/README.md`, lista do que falta).
 - Menu superior: primeira versão feita (Arquivo, Editar, Texto, Efeitos, Presets, Janela, Ajuda); crescer junto com as funções novas.
 
 ## Dúvidas abertas para o dono
