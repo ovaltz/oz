@@ -4213,28 +4213,31 @@ impl OzVideo {
         }
     }
 
+    /// Roda no visual do protótipo (tela 3): círculo escuro, 8 cartões com nome e direção e,
+    /// no centro, o contexto e a ferramenta apontada.
     fn desenhar_roda(&self, ctx: &egui::Context) {
         let Some(roda) = &self.roda else { return };
         let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("roda")));
         let c = roda.centro;
         let ponteiro = ctx.input(|i| i.pointer.hover_pos());
         let apontado = ponteiro.and_then(|q| roda::posicao([c.x, c.y], [q.x, q.y]));
-        p.circle_filled(c, 118.0, Color32::from_black_alpha(200));
-        p.circle_stroke(c, 118.0, Stroke::new(1.0, BORDA_FORTE));
-        p.circle_filled(c, roda::RAIO_MORTO, SUPERFICIE);
+        const DIRECOES: [&str; 8] = ["N", "NE", "L", "SE", "S", "SO", "O", "NO"];
+        p.circle(c, 188.0, Color32::from_rgba_unmultiplied(0x10, 0x10, 0x10, 240), Stroke::new(1.0, Color32::from_gray(0x2A)));
         for (i, item) in roda.itens.iter().enumerate() {
-            let [x, y] = roda::ponto_da_posicao([c.x, c.y], i, 82.0);
-            let centro = Pos2::new(x, y);
             let Some((nome, _)) = item else { continue };
+            let [x, y] = roda::ponto_da_posicao([c.x, c.y], i, 132.0);
+            let r = Rect::from_center_size(Pos2::new(x, y), vec2(118.0, 54.0));
             let ativo = apontado == Some(i);
-            let fonte = egui::FontId::proportional(12.0);
-            let largura = ctx.fonts_mut(|f| f.layout_no_wrap(nome.to_string(), fonte.clone(), TEXTO).size().x) + 20.0;
-            let r = Rect::from_center_size(centro, vec2(largura, 26.0));
-            let (fundo, cor) = if ativo { (DESTAQUE, FUNDO) } else { (SUPERFICIE, TEXTO) };
-            p.rect(r, 13.0, fundo, Stroke::new(1.0, if ativo { DESTAQUE } else { BORDA }), StrokeKind::Inside);
-            p.text(centro, Align2::CENTER_CENTER, *nome, fonte, cor);
+            let (fundo, cor, sub) = if ativo { (DESTAQUE, FUNDO, Color32::from_gray(0x55)) } else { (Color32::from_gray(0x16), TEXTO, ROTULO) };
+            p.rect(r, 14.0, fundo, Stroke::new(1.0, if ativo { DESTAQUE } else { Color32::from_gray(0x2A) }), StrokeKind::Inside);
+            p.text(r.center() - vec2(0.0, 7.0), Align2::CENTER_CENTER, *nome, tema::forte(13.0), cor);
+            p.text(r.center() + vec2(0.0, 12.0), Align2::CENTER_CENTER, DIRECOES[i], tema::mono(10.0), sub);
         }
-        p.text(c, Align2::CENTER_CENTER, roda.contexto, tema::mono(8.5), ROTULO);
+        // centro: o contexto e o que está apontado
+        p.circle(c, 56.0, Color32::from_gray(0x0B), Stroke::new(1.0, Color32::from_gray(0x2A)));
+        p.text(c - vec2(0.0, 10.0), Align2::CENTER_CENTER, roda.contexto, tema::mono(9.0), ROTULO);
+        let nome = apontado.and_then(|i| roda.itens.get(i).and_then(|x| x.as_ref())).map(|(n, _)| *n).unwrap_or("—");
+        p.text(c + vec2(0.0, 9.0), Align2::CENTER_CENTER, nome, tema::forte(13.0), TEXTO);
     }
 }
 
