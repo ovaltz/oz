@@ -15,7 +15,7 @@ Já existe: menu, abas Camadas/Presets, faixa de ferramentas (parte), Vídeo com
 
 Falta:
 - Aba **Mídia** e olho (mostrar/ocultar) em cada camada.
-- Ferramentas **Seleção direta, Forma, Caneta, Recorte e Mão** (hoje: Seleção, Navalha, Texto, Legendas, Presets, Análise).
+- ~~Ferramentas Seleção direta, Forma, Caneta, Recorte e Mão~~ (feito 21/10).
 - Topo: nome do projeto no centro com resolução e FPS; "Analisar" com ícone.
 - Visor: **Área segura**; botões de quadro anterior/próximo e duração total.
 - Propriedades: **Nível rápido / Nível motion** (rápido = fonte, tamanho, cores Texto/Destaque/Contorno/Sombra e a animação de entrada com mini-keyframes).

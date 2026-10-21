@@ -1084,3 +1084,30 @@ fn selecao_direta_abre_o_motion_no_elemento_clicado() {
     assert!(app.motion.is_some(), "abriu o motion");
     assert_eq!(app.camada_sel, Some(alvo), "com o elemento clicado escolhido");
 }
+
+#[test]
+fn caneta_desenha_triangulo_no_motion() {
+    let mut h = abrir();
+    abrir_motion(&mut h);
+    h.state_mut().vista = Vista::SoMotion;
+    h.run_steps(2);
+    esperar_visor(&mut h);
+    let n0 = h.state().motion.as_ref().unwrap().faixas.len();
+    h.key_press(Key::P);
+    h.run_steps(1);
+    assert_eq!(h.state().ferramenta, Ferramenta::Caneta);
+    let r = h.state().visor_tela.unwrap();
+    let pts = [r.center() + egui::vec2(-80.0, 60.0), r.center() + egui::vec2(0.0, -70.0), r.center() + egui::vec2(80.0, 60.0)];
+    for p in pts {
+        clicar(&mut h, p);
+    }
+    assert_eq!(h.state().caneta.len(), 3);
+    clicar(&mut h, pts[0]);
+    let app = h.state();
+    let m = app.motion.as_ref().unwrap();
+    assert_eq!(m.faixas.len(), n0 + 1, "o desenho virou camada");
+    let f = oz_ponte::formas::ler_forma(m.fonte.projeto(), m.fonte.comp(), 0).unwrap();
+    assert_eq!(f.tipo, oz_ponte::formas::TipoForma::Desenho);
+    assert!(app.caneta.is_empty());
+    assert!(app.motion.is_some(), "continua no motion");
+}

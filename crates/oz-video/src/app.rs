@@ -133,6 +133,8 @@ pub struct OzVideo {
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
     roda: Option<Roda>,
+    /// Pontos da Caneta ainda não terminados (espaço do motion).
+    caneta: Vec<[f64; 2]>,
     /// Onde as transições estão na tela (desenhadas por cima dos clipes).
     transicoes_tela: Vec<Rect>,
     /// Duração das transições novas (quadros).
@@ -288,6 +290,7 @@ impl OzVideo {
             legendas: None,
             analise: None,
             roda: None,
+            caneta: Vec::new(),
             transicoes_tela: Vec::new(),
             quadros_transicao: 12,
             arraste_recorte: None,
@@ -739,7 +742,8 @@ impl OzVideo {
         if espaco {
             self.alternar_play();
         }
-        if esc && self.motion.is_some() {
+        // com um desenho da Caneta pela metade, o Esc só cancela o desenho
+        if esc && self.motion.is_some() && self.caneta.is_empty() {
             self.fechar_motion();
         }
         let quadro = regua::tick(1.0 / self.fps);
@@ -1223,6 +1227,9 @@ impl OzVideo {
         } else if let Some(r) = imagem.filter(|_| self.ferramenta == Ferramenta::Recorte && self.motion.is_none()) {
             self.visor_tela = Some(r);
             self.recorte_no_visor(ui, r);
+        } else if let Some(r) = imagem.filter(|_| self.ferramenta == Ferramenta::Caneta && self.motion.is_some()) {
+            self.visor_tela = Some(r);
+            self.caneta_no_visor(ui, r);
         } else if let Some(r) = imagem.filter(|_| self.ferramenta != Ferramenta::Mao) {
             if self.motion.is_none() {
                 self.visor_tela = Some(r);
@@ -1794,6 +1801,8 @@ pub enum Ferramenta {
     Recorte,
     /// Clique num motion no visor: abre o motion com o elemento clicado escolhido (A).
     SelecaoDireta,
+    /// Desenha uma forma livre no motion aberto, ponto a ponto (P).
+    Caneta,
 }
 
 /// O que está sendo arrastado agora. O comando só vai para o FilmCraft quando o mouse solta;
@@ -1994,7 +2003,7 @@ impl OzVideo {
             return;
         }
         match self.ferramenta {
-            Ferramenta::Selecao | Ferramenta::Mao | Ferramenta::Recorte | Ferramenta::SelecaoDireta => {
+            Ferramenta::Selecao | Ferramenta::Mao | Ferramenta::Recorte | Ferramenta::SelecaoDireta | Ferramenta::Caneta => {
                 if self.shift_no_clique {
                     // Shift + clique soma (ou tira) da seleção
                     let grupo = edicao::membros_do_grupo(&self.sessao, c.id);
@@ -2170,6 +2179,11 @@ impl OzVideo {
                 self.acao_camada(AcaoCamada::Descer(i));
             } else if !ctrl && tecla(egui::Key::T) {
                 self.criar_texto();
+            } else if !ctrl && tecla(egui::Key::P) {
+                self.ferramenta = Ferramenta::Caneta;
+                self.caneta.clear();
+            } else if !ctrl && tecla(egui::Key::V) {
+                self.ferramenta = Ferramenta::Selecao;
             }
             return;
         }
@@ -2189,6 +2203,10 @@ impl OzVideo {
         }
         if !ctrl && tecla(egui::Key::A) {
             self.ferramenta = Ferramenta::SelecaoDireta;
+        }
+        if !ctrl && tecla(egui::Key::P) {
+            self.ferramenta = Ferramenta::Caneta;
+            self.caneta.clear();
         }
         if !ctrl && tecla(egui::Key::T) {
             self.criar_texto();
@@ -5597,7 +5615,6 @@ impl OzVideo {
         let ui = &mut f;
         ui.spacing_mut().item_spacing.y = 6.0;
         let timeline = self.motion.is_none();
-        let em_breve = "em breve";
         if botao_ferramenta(ui, Icone::Selecao, self.ferramenta == Ferramenta::Selecao, true, "Seleção (V)") {
             self.ferramenta = Ferramenta::Selecao;
         }
@@ -5633,7 +5650,11 @@ impl OzVideo {
                 self.menu_forma = None;
             }
         }
-        botao_ferramenta(ui, Icone::Caneta, false, false, &format!("Caneta · {em_breve}"));
+        let dica_caneta = if timeline { "Caneta (P): abra um motion e clique ponto a ponto" } else { "Caneta (P): clique ponto a ponto; clique no primeiro para fechar, Enter termina aberto, Esc cancela" };
+        if botao_ferramenta(ui, Icone::Caneta, self.ferramenta == Ferramenta::Caneta, !timeline, dica_caneta) {
+            self.ferramenta = Ferramenta::Caneta;
+            self.caneta.clear();
+        }
         if botao_ferramenta(ui, Icone::Navalha, self.ferramenta == Ferramenta::Navalha, timeline, "Navalha (C): clique no clipe para cortar") {
             self.ferramenta = Ferramenta::Navalha;
         }
@@ -6913,7 +6934,8 @@ impl OzVideo {
         rotulo(ui, &format!("FORMA · {}", f.tipo.nome().to_uppercase()));
         ui.add_space(6.0);
         let meia = (ui.available_width() - 10.0) / 2.0;
-        ui.horizontal(|ui| {
+        let desenho = f.tipo == oz_ponte::formas::TipoForma::Desenho;
+        ui.add_enabled_ui(!desenho, |ui| ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             for (nome, v) in [("Largura", &mut f.largura), ("Altura", &mut f.altura)] {
                 campo_caixa(ui, nome, meia, |ui| {
@@ -6924,7 +6946,7 @@ impl OzVideo {
                     }
                 });
             }
-        });
+        }));
         if f.tipo == oz_ponte::formas::TipoForma::Retangulo {
             ui.horizontal(|ui| {
                 campo_caixa(ui, "Cantos", meia, |ui| {
@@ -7345,6 +7367,63 @@ impl OzVideo {
             .map(|(i, _)| i);
         if let Some(i) = achado {
             self.camada_sel = Some(i);
+        }
+    }
+}
+
+impl OzVideo {
+    /// Caneta: cada clique é um ponto; clicar no primeiro fecha (forma preenchida), Enter termina
+    /// aberta (linha), Esc cancela.
+    fn caneta_no_visor(&mut self, ui: &mut Ui, r: Rect) {
+        let Some((mapa, _, _)) = self.mapa_tela_motion(r) else { return };
+        let Some(inv) = mapa.inverse() else { return };
+        let para_tela = |p: [f64; 2]| {
+            let v = mapa.apply(filmcraft_geom::Vec2::new(p[0], p[1]));
+            Pos2::new(v.x as f32, v.y as f32)
+        };
+        let resp = ui.interact(r, ui.id().with("visor-caneta"), Sense::click());
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+        let pinta = ui.painter_at(r);
+        let pontos: Vec<Pos2> = self.caneta.iter().map(|p| para_tela(*p)).collect();
+        if let Some(ultimo) = pontos.last()
+            && let Some(h) = resp.hover_pos()
+        {
+            pinta.line_segment([*ultimo, h], Stroke::new(1.0, Color32::from_white_alpha(120)));
+        }
+        if pontos.len() >= 2 {
+            pinta.add(egui::Shape::line(pontos.clone(), Stroke::new(2.0, DESTAQUE)));
+        }
+        for (k, p) in pontos.iter().enumerate() {
+            pinta.rect(Rect::from_center_size(*p, vec2(8.0, 8.0)), 1.0, if k == 0 { DESTAQUE } else { FUNDO }, Stroke::new(1.5, DESTAQUE), StrokeKind::Middle);
+        }
+        if pontos.is_empty() {
+            pinta.text(r.center_top() + vec2(0.0, 14.0), Align2::CENTER_TOP, "Clique ponto a ponto · no primeiro ponto fecha · Enter termina · Esc cancela", egui::FontId::proportional(12.0), TEXTO);
+        }
+        let (enter, esc) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
+        if esc {
+            self.caneta.clear();
+            return;
+        }
+        let mut terminar: Option<bool> = None;
+        if enter && self.caneta.len() >= 2 {
+            terminar = Some(false);
+        }
+        if resp.clicked()
+            && let Some(pt) = resp.interact_pointer_pos()
+        {
+            soltar_foco(ui.ctx());
+            if self.caneta.len() >= 3 && pontos[0].distance(pt) <= 10.0 {
+                terminar = Some(true);
+            } else {
+                let v = inv.apply(filmcraft_geom::Vec2::new(f64::from(pt.x), f64::from(pt.y)));
+                self.caneta.push([v.x, v.y]);
+            }
+        }
+        if let Some(fechado) = terminar {
+            let pts = std::mem::take(&mut self.caneta);
+            self.editar_motion(true, move |p, c, _| oz_ponte::formas::adicionar_desenho(p, c, &pts, fechado).is_some());
+            self.camada_sel = Some(0);
+            self.ferramenta = Ferramenta::Selecao;
         }
     }
 }

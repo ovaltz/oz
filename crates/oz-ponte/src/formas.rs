@@ -9,6 +9,8 @@ use effectcraft_time::{FrameRate, TICKS_PER_SECOND, Tick};
 pub enum TipoForma {
     Retangulo,
     Elipse,
+    /// Desenhado com a Caneta (caminho livre).
+    Desenho,
 }
 
 impl TipoForma {
@@ -16,12 +18,14 @@ impl TipoForma {
         match self {
             TipoForma::Retangulo => "Retângulo",
             TipoForma::Elipse => "Elipse",
+            TipoForma::Desenho => "Desenho",
         }
     }
     fn id(self) -> &'static str {
         match self {
             TipoForma::Retangulo => "rect",
             TipoForma::Elipse => "ellipse",
+            TipoForma::Desenho => "path",
         }
     }
 }
@@ -68,6 +72,34 @@ pub fn motion_forma(largura: u32, altura: u32, fps: (i64, i64), duracao: f64, ti
     (p, id)
 }
 
+/// Põe um desenho da Caneta por cima das camadas: `pontos` no espaço do motion (pixels da
+/// composição). Fechado ganha preenchimento; aberto, só contorno. Devolve o índice (0).
+pub fn adicionar_desenho(p: &mut EcProject, comp: EcItemId, pontos: &[[f64; 2]], fechado: bool) -> Option<usize> {
+    if pontos.len() < 2 {
+        return None;
+    }
+    let c = p.comp(comp)?.clone();
+    let mut l = build::layer(p, &c, TipoForma::Desenho.nome(), LayerSource::Shape, (c.width, c.height), None);
+    let mut next = p.next_id;
+    {
+        let mut ids = Ids(&mut next);
+        let n = pontos.len();
+        let sp = effectcraft_keyframe::ShapePath { vertices: pontos.to_vec(), in_tangents: vec![[0.0, 0.0]; n], out_tangents: vec![[0.0, 0.0]; n], closed: fechado, ..Default::default() };
+        let caminho = build::shape_path(&mut ids, sp);
+        let pintura = if fechado { build::shape_fill(&mut ids, [0.96, 0.96, 0.96, 1.0]) } else { build::shape_stroke(&mut ids, [0.96, 0.96, 0.96, 1.0], 8.0) };
+        let g = build::shape_group(&mut ids, TipoForma::Desenho.nome(), vec![caminho, pintura]);
+        if let Some(cont) = l.props.sub_mut("contents") {
+            cont.children.push(g.into());
+        }
+    }
+    p.next_id = p.next_id.max(next);
+    // os pontos já estão no espaço da composição: âncora e posição na origem
+    definir(&mut l, "transform/anchor", Value::Vec3([0.0, 0.0, 0.0]));
+    definir(&mut l, "transform/position", Value::Vec3([0.0, 0.0, 0.0]));
+    p.comp_mut(comp)?.layers.insert(0, l);
+    Some(0)
+}
+
 /// Põe uma forma nova por cima das camadas do motion. Devolve o índice (0 = a de cima).
 pub fn adicionar_forma(p: &mut EcProject, comp: EcItemId, tipo: TipoForma) -> Option<usize> {
     let c = p.comp(comp)?.clone();
@@ -84,14 +116,14 @@ fn camada_forma(p: &mut EcProject, comp: &Comp, tipo: TipoForma) -> Layer {
     let lado = largura.min(altura) as f64;
     let (w, h) = match tipo {
         TipoForma::Retangulo => (lado * 0.62, lado * 0.16),
-        TipoForma::Elipse => (lado * 0.3, lado * 0.3),
+        TipoForma::Elipse | TipoForma::Desenho => (lado * 0.3, lado * 0.3),
     };
     let mut next = p.next_id;
     {
         let mut ids = Ids(&mut next);
         let caminho = match tipo {
             TipoForma::Retangulo => build::shape_rect(&mut ids, [w, h], [0.0, 0.0], (h * 0.18).round()),
-            TipoForma::Elipse => build::shape_ellipse(&mut ids, [w, h], [0.0, 0.0]),
+            TipoForma::Elipse | TipoForma::Desenho => build::shape_ellipse(&mut ids, [w, h], [0.0, 0.0]),
         };
         let fill = build::shape_fill(&mut ids, [0.96, 0.96, 0.96, 1.0]);
         let g = build::shape_group(&mut ids, tipo.nome(), vec![caminho, fill]);
@@ -137,11 +169,23 @@ pub fn ler_forma(p: &EcProject, comp: EcItemId, i: usize) -> Option<Forma> {
     let (tipo, caminho) = c.groups().find_map(|g| match g.match_id.as_str() {
         "rect" => Some((TipoForma::Retangulo, g)),
         "ellipse" => Some((TipoForma::Elipse, g)),
+        "path" => Some((TipoForma::Desenho, g)),
         _ => None,
     })?;
     let [largura, altura] = match caminho.get("size").map(|p| &p.value) {
         Some(Value::Vec2(v)) => *v,
-        _ => [0.0, 0.0],
+        _ => match caminho.get("path").map(|p| &p.value) {
+            // desenho: o tamanho é o da caixa dos pontos
+            Some(Value::Path(sp)) if !sp.vertices.is_empty() => {
+                let (mut a, mut b) = ([f64::MAX; 2], [f64::MIN; 2]);
+                for v in &sp.vertices {
+                    a = [a[0].min(v[0]), a[1].min(v[1])];
+                    b = [b[0].max(v[0]), b[1].max(v[1])];
+                }
+                [b[0] - a[0], b[1] - a[1]]
+            }
+            _ => [0.0, 0.0],
+        },
     };
     let arredondamento = match caminho.get("roundness").map(|p| &p.value) {
         Some(Value::Scalar(v)) => *v,
@@ -237,5 +281,24 @@ mod tests {
         assert_eq!(ler_forma(&p, comp, 0).unwrap().tipo, TipoForma::Elipse);
         let (t, c) = crate::criar::motion_texto(1920, 1080, (30, 1), 2.0, "Oi");
         assert!(ler_forma(&t, c, 0).is_none());
+    }
+
+    #[test]
+    fn caneta_desenha_triangulo_preenchido() {
+        let (mut p, comp) = motion_forma(640, 360, (30, 1), 2.0, TipoForma::Elipse);
+        let tri = [[220.0, 260.0], [320.0, 100.0], [420.0, 260.0]];
+        assert_eq!(adicionar_desenho(&mut p, comp, &tri, true), Some(0));
+        let f = ler_forma(&p, comp, 0).expect("desenho é forma");
+        assert_eq!(f.tipo, TipoForma::Desenho);
+        assert_eq!((f.largura, f.altura), (200.0, 160.0));
+        // mudar a cor do desenho
+        assert!(escrever_forma(&mut p, comp, 0, &Forma { cor: [1.0, 0.0, 0.0, 1.0], ..f }));
+        let arq = crate::escrever_arquivo(&p, comp);
+        let fonte = crate::FonteMotion::from_bytes("c", arq.as_bytes()).unwrap();
+        let q = fonte.quadro(filmcraft_time::Tick(seg(1.0).0), 1.0);
+        let filmcraft_frame::PixelData::RgbaF32(px) = &q.data else { panic!() };
+        let i = (210 * q.width as usize + 320) * 4;
+        assert!(px[i + 3] > 0.9 && px[i] > 0.8 && px[i + 1] < 0.1, "dentro do triângulo, vermelho: {:?}", &px[i..i + 4]);
+        assert!(adicionar_desenho(&mut p, comp, &[[1.0, 1.0]], false).is_none(), "um ponto só não desenha");
     }
 }
