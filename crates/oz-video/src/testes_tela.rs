@@ -960,3 +960,34 @@ fn ferramenta_forma_cria_retangulo_e_o_painel_muda() {
     h.run_steps(2);
     assert_eq!(forma(&h).largura, f.largura);
 }
+
+#[test]
+fn montar_tarja_forma_mais_texto_no_mesmo_motion() {
+    let mut h = abrir();
+    h.state_mut().criar_forma(oz_ponte::formas::TipoForma::Retangulo);
+    h.run_steps(4);
+    let n = |h: &Harness<'_, OzVideo>| h.state().motion.as_ref().unwrap().faixas.len();
+    assert_eq!(n(&h), 1);
+    h.state_mut().focar_texto = false;
+    h.key_press(Key::T);
+    h.run_steps(3);
+    h.state_mut().focar_texto = false;
+    soltar_foco(&h.ctx);
+    h.run_steps(2);
+    assert_eq!(n(&h), 2, "T dentro do motion põe o texto nele");
+    let m = |h: &Harness<'_, OzVideo>| {
+        let m = h.state().motion.as_ref().unwrap();
+        (oz_ponte::criar::ler_texto(m.fonte.projeto(), m.fonte.comp(), 0).is_some(), oz_ponte::formas::ler_forma(m.fonte.projeto(), m.fonte.comp(), 1).is_some())
+    };
+    assert_eq!(m(&h), (true, true), "texto em cima, forma embaixo");
+    h.state_mut().camada_sel = Some(0);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::OpenBracket);
+    h.run_steps(2);
+    assert_eq!(h.state().camada_sel, Some(1), "Ctrl+[ manda o texto para trás");
+    h.key_press(Key::Delete);
+    h.run_steps(2);
+    assert_eq!(n(&h), 1, "Delete apaga o elemento escolhido");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    assert_eq!(n(&h), 2, "Ctrl+Z volta");
+}

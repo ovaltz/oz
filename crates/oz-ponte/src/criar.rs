@@ -23,8 +23,49 @@ fn no_quadro(s: f64, fps: FrameRate) -> Tick {
 pub fn motion_texto(largura: u32, altura: u32, fps: (i64, i64), duracao: f64, texto: &str) -> (EcProject, EcItemId) {
     let mut p = EcProject::default();
     let dur = seg(duracao.max(0.5));
-    let comp = Comp::new(largura, altura, FrameRate { num: fps.0, den: fps.1 }, dur);
-    let mut l = build::layer(&mut p, &comp, "Texto", LayerSource::Text, (largura, altura), None);
+    let mut comp = Comp::new(largura, altura, FrameRate { num: fps.0, den: fps.1 }, dur);
+    let l = camada_texto(&mut p, &comp, texto);
+    comp.layers.push(l);
+    let id = p.add_item("Texto", effectcraft_color::Label::Red, None, ItemKind::Comp(comp.into()));
+    (p, id)
+}
+
+/// Põe um texto novo por cima das camadas do motion (com a mesma entrada e saída). Devolve o
+/// índice da camada (0 = a de cima).
+pub fn adicionar_texto(p: &mut EcProject, comp: EcItemId, texto: &str) -> Option<usize> {
+    let c = p.comp(comp)?.clone();
+    let l = camada_texto(p, &c, texto);
+    p.comp_mut(comp)?.layers.insert(0, l);
+    Some(0)
+}
+
+/// Leva a camada `i` para a posição `para` (0 = a de cima). Devolve se mudou.
+pub fn mover_camada(p: &mut EcProject, comp: EcItemId, i: usize, para: usize) -> bool {
+    let Some(c) = p.comp_mut(comp) else { return false };
+    if i >= c.layers.len() || para >= c.layers.len() || i == para {
+        return false;
+    }
+    let l = c.layers.remove(i);
+    c.layers.insert(para, l);
+    true
+}
+
+/// Tira a camada `i` do motion (o motion fica com pelo menos uma).
+pub fn apagar_camada(p: &mut EcProject, comp: EcItemId, i: usize) -> bool {
+    let Some(c) = p.comp_mut(comp) else { return false };
+    if i >= c.layers.len() || c.layers.len() <= 1 {
+        return false;
+    }
+    c.layers.remove(i);
+    true
+}
+
+/// A camada de texto do motion de texto: centralizada, aparece subindo e some no fim.
+fn camada_texto(p: &mut EcProject, comp: &Comp, texto: &str) -> Layer {
+    let (largura, altura) = (comp.width, comp.height);
+    let dur = comp.duration;
+    let fps = (comp.frame_rate.num, comp.frame_rate.den);
+    let mut l = build::layer(p, comp, "Texto", LayerSource::Text, (largura, altura), None);
     // tamanho proporcional ao lado menor: fica bom tanto no horizontal quanto no vertical
     let tamanho = (largura.min(altura) as f64 * 0.09).round();
     let doc = TextDoc { text: texto.into(), size: tamanho, style: "Bold".into(), justify: Justify::Center, fill: [1.0, 1.0, 1.0, 1.0], ..Default::default() };
@@ -35,10 +76,7 @@ pub fn motion_texto(largura: u32, altura: u32, fps: (i64, i64), duracao: f64, te
     let (entra, sai) = (no_quadro(0.35, taxa), Tick(dur.0 - no_quadro(0.3, taxa).0));
     animar(&mut l, "transform/position", vec![(Tick(0), Value::Vec3([cx, cy + tamanho * 0.6, 0.0])), (entra, Value::Vec3([cx, cy, 0.0]))]);
     animar(&mut l, "transform/opacity", vec![(Tick(0), Value::Scalar(0.0)), (entra, Value::Scalar(100.0)), (sai, Value::Scalar(100.0)), (dur, Value::Scalar(0.0))]);
-    let mut comp = comp;
-    comp.layers.push(l);
-    let id = p.add_item("Texto", effectcraft_color::Label::Red, None, ItemKind::Comp(comp.into()));
-    (p, id)
+    l
 }
 
 fn definir(l: &mut Layer, caminho: &str, v: Value) {
@@ -654,5 +692,27 @@ mod tests {
         // limpar: volta a seguir o texto inteiro
         assert!(limpar_estilo_trecho(&mut p, comp, 0, pal[4].0, pal[4].1));
         assert_eq!(ler_estilo_trecho(&p, comp, 0, pal[4].0, pal[4].1).unwrap().fonte, "Anton");
+    }
+
+    #[test]
+    fn texto_novo_entra_por_cima_no_motion_aberto() {
+        let (mut p, comp) = crate::formas::motion_forma(1920, 1080, (30, 1), 3.0, crate::formas::TipoForma::Retangulo);
+        assert_eq!(adicionar_texto(&mut p, comp, "Nome"), Some(0));
+        let c = p.comp(comp).unwrap();
+        assert_eq!(c.layers.len(), 2);
+        assert!(ler_texto(&p, comp, 0).is_some(), "o texto fica em cima");
+        assert!(crate::formas::ler_forma(&p, comp, 1).is_some(), "a forma embaixo");
+    }
+
+    #[test]
+    fn ordem_e_apagar_camadas() {
+        let (mut p, comp) = crate::formas::motion_forma(1920, 1080, (30, 1), 3.0, crate::formas::TipoForma::Retangulo);
+        adicionar_texto(&mut p, comp, "Nome");
+        assert!(mover_camada(&mut p, comp, 0, 1), "texto para baixo da forma");
+        assert!(crate::formas::ler_forma(&p, comp, 0).is_some() && ler_texto(&p, comp, 1).is_some());
+        assert!(!mover_camada(&mut p, comp, 0, 5));
+        assert!(apagar_camada(&mut p, comp, 0));
+        assert!(!apagar_camada(&mut p, comp, 0), "a última camada fica");
+        assert!(ler_texto(&p, comp, 0).is_some());
     }
 }

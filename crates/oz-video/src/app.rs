@@ -892,9 +892,30 @@ impl OzVideo {
             ui.add_space(6.0);
             let mut escolhida = None;
             let mut renomear = false;
+            let mut acao: Option<AcaoCamada> = None;
             let fontes: Vec<IconeCamada> = m.fonte.projeto().comp(m.fonte.comp()).map(|c| c.layers.iter().map(|l| icone_da_camada(&l.source)).collect()).unwrap_or_default();
             for (i, f) in m.faixas.iter().enumerate() {
-                let r = linha_elemento(ui, fontes.get(i).copied().unwrap_or(IconeCamada::Forma), &f.nome, self.camada_sel == Some(i)).on_hover_text("Dois cliques para renomear");
+                let r = linha_elemento(ui, fontes.get(i).copied().unwrap_or(IconeCamada::Forma), &f.nome, self.camada_sel == Some(i)).on_hover_text("Dois cliques para renomear · botão direito: ordem e apagar");
+                r.context_menu(|ui| {
+                    if ui.add(egui::Button::new("Trazer para frente").shortcut_text("Ctrl+]")).clicked() {
+                        acao = Some(AcaoCamada::Subir(i));
+                        ui.close();
+                    }
+                    if ui.add(egui::Button::new("Enviar para trás").shortcut_text("Ctrl+[")).clicked() {
+                        acao = Some(AcaoCamada::Descer(i));
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui.add(egui::Button::new("Renomear").shortcut_text("F2")).clicked() {
+                        escolhida = Some(i);
+                        renomear = true;
+                        ui.close();
+                    }
+                    if ui.add(egui::Button::new("Apagar elemento").shortcut_text("Del")).clicked() {
+                        acao = Some(AcaoCamada::Apagar(i));
+                        ui.close();
+                    }
+                });
                 if r.clicked() || r.double_clicked() {
                     escolhida = Some(i);
                 }
@@ -905,6 +926,10 @@ impl OzVideo {
             }
             if renomear {
                 self.renomear_agora = true;
+            }
+            if let Some(a) = acao {
+                self.acao_camada(a);
+                return;
             }
             // ENTRADAS PRONTAS (2×2) para o elemento escolhido
             ui.add_space(10.0);
@@ -1973,9 +1998,18 @@ impl OzVideo {
             return;
         }
         if self.motion.is_some() {
-            if (tecla(egui::Key::Delete) || tecla(egui::Key::Backspace)) && !self.keys_sel.is_empty() {
+            let apagar = tecla(egui::Key::Delete) || tecla(egui::Key::Backspace);
+            if apagar && !self.keys_sel.is_empty() {
                 let g = std::mem::take(&mut self.keys_sel);
                 self.editar_motion(true, move |projeto, comp, mapa| g.iter().map(|(c, t)| oz_ponte::timeline_motion::apagar_keyframes(projeto, comp, *c, mapa, *t)).sum::<usize>() > 0);
+            } else if apagar && let Some(i) = self.camada_sel {
+                self.acao_camada(AcaoCamada::Apagar(i));
+            } else if ctrl && tecla(egui::Key::CloseBracket) && let Some(i) = self.camada_sel {
+                self.acao_camada(AcaoCamada::Subir(i));
+            } else if ctrl && tecla(egui::Key::OpenBracket) && let Some(i) = self.camada_sel {
+                self.acao_camada(AcaoCamada::Descer(i));
+            } else if !ctrl && tecla(egui::Key::T) {
+                self.criar_texto();
             }
             return;
         }
@@ -2704,6 +2738,13 @@ impl OzVideo {
 
     /// Botão "Texto" (T): cria um motion de texto no cursor e abre ele para editar.
     fn criar_texto(&mut self) {
+        // com um motion aberto, o texto entra nele (por cima), para montar tarjas e packs
+        if self.motion.is_some() {
+            self.editar_motion(true, |p, c, _| oz_ponte::criar::adicionar_texto(p, c, "Seu texto").is_some());
+            self.camada_sel = Some(0);
+            self.focar_texto = true;
+            return;
+        }
         let Some(seq) = self.sessao.active_sequence() else { return };
         let (w, h) = (seq.settings.width, seq.settings.height);
         let fps = (seq.settings.frame_rate.num, seq.settings.frame_rate.den);
@@ -6509,6 +6550,12 @@ impl OzVideo {
 impl OzVideo {
     /// Ferramenta Forma: um motion com a forma no cursor, já aberto para editar.
     fn criar_forma(&mut self, tipo: oz_ponte::formas::TipoForma) {
+        // com um motion aberto, a forma entra nele (por cima); Ctrl+] / Ctrl+[ mudam a ordem
+        if self.motion.is_some() {
+            self.editar_motion(true, move |p, c, _| oz_ponte::formas::adicionar_forma(p, c, tipo).is_some());
+            self.camada_sel = Some(0);
+            return;
+        }
         let Some(seq) = self.sessao.active_sequence() else { return };
         let (w, h) = (seq.settings.width, seq.settings.height);
         let fps = (seq.settings.frame_rate.num, seq.settings.frame_rate.den);
@@ -6597,6 +6644,37 @@ impl OzVideo {
         ui.add_space(14.0);
         if mudou && f != atual {
             self.editar_motion(passo, move |p, c, _| oz_ponte::formas::escrever_forma(p, c, i, &f));
+        }
+    }
+}
+
+/// Ações na lista de elementos do motion.
+#[derive(Clone, Copy)]
+enum AcaoCamada {
+    Subir(usize),
+    Descer(usize),
+    Apagar(usize),
+}
+
+impl OzVideo {
+    fn acao_camada(&mut self, a: AcaoCamada) {
+        let n = self.motion.as_ref().map(|m| m.faixas.len()).unwrap_or(0);
+        match a {
+            AcaoCamada::Subir(i) if i > 0 => {
+                self.editar_motion(true, move |p, c, _| oz_ponte::criar::mover_camada(p, c, i, i - 1));
+                self.camada_sel = Some(i - 1);
+            }
+            AcaoCamada::Descer(i) if i + 1 < n => {
+                self.editar_motion(true, move |p, c, _| oz_ponte::criar::mover_camada(p, c, i, i + 1));
+                self.camada_sel = Some(i + 1);
+            }
+            AcaoCamada::Apagar(i) if n > 1 => {
+                self.editar_motion(true, move |p, c, _| oz_ponte::criar::apagar_camada(p, c, i));
+                self.camada_sel = Some(i.min(n - 2));
+                self.keys_sel.clear();
+            }
+            AcaoCamada::Apagar(_) => self.aviso = Some("O motion precisa de pelo menos um elemento.".into()),
+            _ => {}
         }
     }
 }

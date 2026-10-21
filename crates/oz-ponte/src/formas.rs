@@ -62,7 +62,25 @@ pub fn motion_forma(largura: u32, altura: u32, fps: (i64, i64), duracao: f64, ti
     let dur = seg(duracao.max(0.5));
     let taxa = FrameRate { num: fps.0, den: fps.1 };
     let mut comp = Comp::new(largura, altura, taxa, dur);
-    let mut l = build::layer(&mut p, &comp, tipo.nome(), LayerSource::Shape, (largura, altura), None);
+    let l = camada_forma(&mut p, &comp, tipo);
+    comp.layers.push(l);
+    let id = p.add_item(tipo.nome(), effectcraft_color::Label::Red, None, ItemKind::Comp(comp.into()));
+    (p, id)
+}
+
+/// Põe uma forma nova por cima das camadas do motion. Devolve o índice (0 = a de cima).
+pub fn adicionar_forma(p: &mut EcProject, comp: EcItemId, tipo: TipoForma) -> Option<usize> {
+    let c = p.comp(comp)?.clone();
+    let l = camada_forma(p, &c, tipo);
+    p.comp_mut(comp)?.layers.insert(0, l);
+    Some(0)
+}
+
+fn camada_forma(p: &mut EcProject, comp: &Comp, tipo: TipoForma) -> Layer {
+    let (largura, altura) = (comp.width, comp.height);
+    let dur = comp.duration;
+    let taxa = comp.frame_rate;
+    let mut l = build::layer(p, comp, tipo.nome(), LayerSource::Shape, (largura, altura), None);
     let lado = largura.min(altura) as f64;
     let (w, h) = match tipo {
         TipoForma::Retangulo => (lado * 0.62, lado * 0.16),
@@ -90,9 +108,7 @@ pub fn motion_forma(largura: u32, altura: u32, fps: (i64, i64), duracao: f64, ti
     let no_quadro = |s: f64| seg((s * q).round() / q);
     let (entra, sai) = (no_quadro(0.3), Tick(dur.0 - no_quadro(0.3).0));
     crate::criar::animar(&mut l, "transform/opacity", vec![(Tick(0), Value::Scalar(0.0)), (entra, Value::Scalar(100.0)), (sai, Value::Scalar(100.0)), (dur, Value::Scalar(0.0))]);
-    comp.layers.push(l);
-    let id = p.add_item(tipo.nome(), effectcraft_color::Label::Red, None, ItemKind::Comp(comp.into()));
-    (p, id)
+    l
 }
 
 fn definir(l: &mut Layer, caminho: &str, v: Value) {
