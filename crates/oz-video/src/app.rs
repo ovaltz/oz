@@ -1217,7 +1217,10 @@ impl OzVideo {
             }
             imagem = Some(r);
         }
-        if let Some(r) = imagem.filter(|_| self.ferramenta == Ferramenta::Recorte && self.motion.is_none()) {
+        if let Some(r) = imagem.filter(|_| self.ferramenta == Ferramenta::SelecaoDireta && self.motion.is_none()) {
+            self.visor_tela = Some(r);
+            self.selecao_direta_no_visor(ui, r);
+        } else if let Some(r) = imagem.filter(|_| self.ferramenta == Ferramenta::Recorte && self.motion.is_none()) {
             self.visor_tela = Some(r);
             self.recorte_no_visor(ui, r);
         } else if let Some(r) = imagem.filter(|_| self.ferramenta != Ferramenta::Mao) {
@@ -1789,6 +1792,8 @@ pub enum Ferramenta {
     Mao,
     /// Recorta as bordas do clipe no visor.
     Recorte,
+    /// Clique num motion no visor: abre o motion com o elemento clicado escolhido (A).
+    SelecaoDireta,
 }
 
 /// O que está sendo arrastado agora. O comando só vai para o FilmCraft quando o mouse solta;
@@ -1989,7 +1994,7 @@ impl OzVideo {
             return;
         }
         match self.ferramenta {
-            Ferramenta::Selecao | Ferramenta::Mao | Ferramenta::Recorte => {
+            Ferramenta::Selecao | Ferramenta::Mao | Ferramenta::Recorte | Ferramenta::SelecaoDireta => {
                 if self.shift_no_clique {
                     // Shift + clique soma (ou tira) da seleção
                     let grupo = edicao::membros_do_grupo(&self.sessao, c.id);
@@ -2181,6 +2186,9 @@ impl OzVideo {
         }
         if !ctrl && tecla(egui::Key::H) {
             self.ferramenta = Ferramenta::Mao;
+        }
+        if !ctrl && tecla(egui::Key::A) {
+            self.ferramenta = Ferramenta::SelecaoDireta;
         }
         if !ctrl && tecla(egui::Key::T) {
             self.criar_texto();
@@ -5593,7 +5601,9 @@ impl OzVideo {
         if botao_ferramenta(ui, Icone::Selecao, self.ferramenta == Ferramenta::Selecao, true, "Seleção (V)") {
             self.ferramenta = Ferramenta::Selecao;
         }
-        botao_ferramenta(ui, Icone::SelecaoDireta, false, false, &format!("Seleção direta · {em_breve}"));
+        if botao_ferramenta(ui, Icone::SelecaoDireta, self.ferramenta == Ferramenta::SelecaoDireta, true, "Seleção direta (A): clique num elemento de um motion no visor para editá-lo") {
+            self.ferramenta = Ferramenta::SelecaoDireta;
+        }
         if botao_ferramenta(ui, Icone::Texto, false, true, "Texto (T): novo texto no cursor") {
             self.criar_texto();
         }
@@ -7298,6 +7308,43 @@ impl OzVideo {
         if let Some(p) = escolha.filter(|p| (p - atual).abs() > 0.01) {
             let r = edicao::velocidade(&mut self.sessao, c.id, p);
             self.depois_de_editar(r);
+        }
+    }
+}
+
+impl OzVideo {
+    /// Seleção direta: o clique num motion abre o motion já com o elemento clicado escolhido.
+    fn selecao_direta_no_visor(&mut self, ui: &mut Ui, r: Rect) {
+        let Some(seq) = self.sessao.active_sequence() else { return };
+        let (sw, sh) = (f64::from(seq.settings.width), f64::from(seq.settings.height));
+        let da_tela = |p: Pos2| [f64::from((p.x - r.left()) / r.width()) * sw, f64::from((p.y - r.top()) / r.height()) * sh];
+        let caixas = alcas::caixas(&self.sessao, &self.trilhas, self.cursor);
+        let resp = ui.interact(r, ui.id().with("visor-selecao-direta"), Sense::click());
+        if let Some(p) = resp.hover_pos() {
+            let sob = alcas::clipe_em(&caixas, da_tela(p)).and_then(|id| self.clipe(id)).map(|c| c.tipo);
+            ui.ctx().set_cursor_icon(if sob == Some(Tipo::Motion) { egui::CursorIcon::PointingHand } else { egui::CursorIcon::Default });
+        }
+        let Some(pt) = resp.clicked().then(|| resp.interact_pointer_pos()).flatten() else { return };
+        let Some(id) = alcas::clipe_em(&caixas, da_tela(pt)) else { return };
+        if self.clipe(id).map(|c| c.tipo) != Some(Tipo::Motion) {
+            self.selecionar(id);
+            return;
+        }
+        self.vista = Vista::VideoCompleto;
+        self.abrir_motion(id);
+        // o elemento do motion embaixo do clique
+        let Some((mapa, _, _)) = self.mapa_tela_motion(r) else { return };
+        let Some(inv) = mapa.inverse() else { return };
+        let v = inv.apply(filmcraft_geom::Vec2::new(f64::from(pt.x), f64::from(pt.y)));
+        let Some(m) = &self.motion else { return };
+        let t = effectcraft_time::Tick(m.mapa.video_para_motion(self.cursor).0);
+        let achado = oz_ponte::timeline_motion::caixas_camadas(m.fonte.projeto(), m.fonte.comp(), t)
+            .into_iter()
+            .map(|(i, cantos)| (i, alcas::Caixa { clip: m.clip, cantos }))
+            .find(|(_, c)| c.contem([v.x, v.y]))
+            .map(|(i, _)| i);
+        if let Some(i) = achado {
+            self.camada_sel = Some(i);
         }
     }
 }

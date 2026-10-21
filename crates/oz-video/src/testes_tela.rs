@@ -1057,3 +1057,30 @@ fn ferramenta_recorte_arrasta_a_borda_esquerda() {
     let depois = propriedades_clipe::ler_recorte(&h.state().sessao, id).unwrap_or([0.0; 4]);
     assert!(depois[0] < 1.0, "Ctrl+Z volta o arraste inteiro: {depois:?}");
 }
+
+#[test]
+fn selecao_direta_abre_o_motion_no_elemento_clicado() {
+    let mut h = abrir();
+    let tarja = h.state().trilhas.iter().flat_map(|t| &t.clipes).find(|c| c.tipo == Tipo::Motion).unwrap().clone();
+    h.state_mut().cursor = Tick((tarja.inicio.0 + tarja.fim.0) / 2);
+    h.state_mut().ferramenta = Ferramenta::SelecaoDireta;
+    h.run_steps(3);
+    esperar_visor(&mut h);
+    // onde está a camada 1 (a barra) na tela: comp do motion → sequência → visor
+    let app = h.state();
+    let (proj, comp) = oz_ponte::ler_arquivo(&std::fs::read(tarja.arquivo_motion.as_ref().unwrap()).unwrap()).unwrap();
+    let t = effectcraft_time::Tick(app.cursor.0 - tarja.inicio.0 + tarja.corte_inicio.0);
+    let (alvo, cantos) = oz_ponte::timeline_motion::caixas_camadas(&proj, comp, t).into_iter().last().expect("camadas visíveis");
+    // perto do canto da barra (o texto, por cima, fica no meio dela)
+    let centro = cantos.iter().fold([0.0, 0.0], |a, k| [a[0] + k[0] / 4.0, a[1] + k[1] / 4.0]);
+    let c = [cantos[0][0] + (centro[0] - cantos[0][0]) * 0.12, cantos[0][1] + (centro[1] - cantos[0][1]) * 0.5];
+    let (mat, _) = alcas::matriz_do_clipe(&app.sessao, tarja.id, app.cursor).unwrap();
+    let v = mat.apply(filmcraft_geom::Vec2::new(c[0], c[1]));
+    let r = app.visor_tela.unwrap();
+    let seq = app.sessao.active_sequence().unwrap();
+    let pt = Pos2::new(r.left() + (v.x / f64::from(seq.settings.width)) as f32 * r.width(), r.top() + (v.y / f64::from(seq.settings.height)) as f32 * r.height());
+    clicar(&mut h, pt);
+    let app = h.state();
+    assert!(app.motion.is_some(), "abriu o motion");
+    assert_eq!(app.camada_sel, Some(alvo), "com o elemento clicado escolhido");
+}
