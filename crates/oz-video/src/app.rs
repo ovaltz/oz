@@ -1417,6 +1417,11 @@ impl OzVideo {
                     .flat_map(|(tr, (_, linha))| tr.transicoes.iter().map(move |(a, b)| (*a, *b, *linha)))
                     .map(|(a, b, linha)| Rect::from_x_y_ranges(self.regua.x(a)..=self.regua.x(b), (linha.top() + 6.0)..=(linha.bottom() - 6.0)))
                     .collect();
+                // no arraste de um clipe, o áudio ligado e os do grupo andam junto já na prévia
+                let (junto, delta_junto) = match &self.arraste {
+                    Some(Arraste::Clipe { id, novo_inicio, .. }) => (self.companheiros(*id), self.clipe(*id).map_or(0, |c| novo_inicio.0 - c.inicio.0)),
+                    _ => (Vec::new(), 0),
+                };
                 for (tr, (sigla, linha)) in self.trilhas.iter().zip(&linhas) {
                     cab.text(Pos2::new(cabecas.left() + 12.0, linha.center().y), Align2::LEFT_CENTER, sigla, tema::mono(10.5), ROTULO);
                     cab.text(Pos2::new(cabecas.left() + 38.0, linha.center().y), Align2::LEFT_CENTER, self.nome_da_trilha(tr), egui::FontId::proportional(12.0), TEXTO_2);
@@ -1429,6 +1434,11 @@ impl OzVideo {
                                 fim = Tick(novo_inicio.0 + (c.fim.0 - c.inicio.0));
                                 ini = *novo_inicio;
                                 destino = linhas.iter().find(|(s, _)| s == trilha).map_or(*linha, |(_, r)| *r);
+                                fantasma = true;
+                            }
+                            Some(Arraste::Clipe { .. }) if junto.contains(&c.id) && delta_junto != 0 => {
+                                ini = Tick((c.inicio.0 + delta_junto).max(0));
+                                fim = Tick(ini.0 + (c.fim.0 - c.inicio.0));
                                 fantasma = true;
                             }
                             Some(Arraste::Borda { id, borda, nova, .. }) if *id == c.id => {
@@ -1868,6 +1878,19 @@ impl Arraste {
 }
 
 impl OzVideo {
+    /// Os clipes que andam junto com `id` quando ele é arrastado: o áudio/vídeo ligado e os do
+    /// mesmo grupo.
+    fn companheiros(&self, id: ClipId) -> Vec<ClipId> {
+        let Some(q) = self.sessao.active_sequence() else { return Vec::new() };
+        let Some((_, c)) = q.find_item(id) else { return Vec::new() };
+        let (link, grupo) = (c.link, c.group);
+        q.all_tracks()
+            .flat_map(|t| t.items.iter())
+            .filter(|i| i.id != id && ((link.is_some() && i.link == link) || (grupo.is_some() && i.group == grupo)))
+            .map(|i| i.id)
+            .collect()
+    }
+
     /// Clipe (e trilha) sob um ponto da tela.
     fn clipe_em(&self, pt: Pos2, linhas: &[(String, Rect)]) -> Option<(Clipe, Rect)> {
         let (sigla, linha) = linhas.iter().find(|(_, r)| r.y_range().contains(pt.y))?;

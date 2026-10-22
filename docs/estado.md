@@ -87,7 +87,6 @@ Nada pela metade.
 
 - Mudanças feitas dentro do motion são gravadas na hora no `.ozmotion` (não entram no "•" de não salvo).
 - Legendas: a transcrição de verdade (Whisper) ainda não rodou neste PC: falta baixar um modelo.
-- Na prévia do arraste só o clipe arrastado aparece se mexendo; o parceiro ligado (áudio) só pula para o lugar ao soltar.
 
 ## Próximo passo
 

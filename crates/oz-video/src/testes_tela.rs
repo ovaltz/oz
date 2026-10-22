@@ -1192,3 +1192,15 @@ fn caneta_desenha_triangulo_no_motion() {
     assert!(app.caneta.is_empty());
     assert!(app.motion.is_some(), "continua no motion");
 }
+
+#[test]
+fn arrastar_video_leva_o_audio_ligado_junto_na_previa() {
+    let h = abrir();
+    let app = h.state();
+    let v = app.trilhas.iter().find(|t| t.sigla == "V1").unwrap().clipes[1].clone();
+    let junto = app.companheiros(v.id);
+    let a = app.trilhas.iter().find(|t| t.sigla == "A1").unwrap().clipes.iter().find(|c| c.inicio == v.inicio).expect("áudio ligado").id;
+    assert!(junto.contains(&a), "{junto:?}");
+    let musica = app.trilhas.iter().find(|t| t.sigla == "A2").unwrap().clipes[0].id;
+    assert!(!junto.contains(&musica), "a música não está ligada ao vídeo");
+}
