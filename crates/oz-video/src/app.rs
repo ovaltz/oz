@@ -245,7 +245,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido" | "--reposicionar-demo" | "--musica"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido" | "--reposicionar-demo" | "--musica" | "--cor-demo"));
         let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
@@ -488,6 +488,15 @@ impl OzVideo {
             if let Some(id) = musica {
                 app.selecionar(id);
                 let _ = edicao::fade_audio(&mut app.sessao, id, true, Some(1.0));
+                app.recarregar();
+            }
+        }
+        // `--cor-demo`: o vídeo do cursor escolhido, com o visual "Preto e branco"
+        if args.iter().any(|a| a == "--cor-demo") {
+            let no_cursor = app.trilhas.iter().find(|t| t.sigla == "V1").and_then(|t| t.clipes.iter().find(|c| c.inicio <= app.cursor && app.cursor < c.fim)).map(|c| c.id);
+            if let Some(id) = no_cursor {
+                app.selecionar(id);
+                let _ = propriedades_clipe::escrever_cor(&mut app.sessao, id, &propriedades_clipe::Cor { contraste: 20.0, visual: 6, ..Default::default() }, true);
                 app.recarregar();
             }
         }
@@ -1158,6 +1167,8 @@ impl OzVideo {
         if c.tipo == Tipo::Video {
             ui.add_space(10.0);
             self.painel_recorte(ui, &c);
+            ui.add_space(10.0);
+            self.painel_cor(ui, &c);
         }
         if c.tipo != Tipo::Audio {
             ui.add_space(10.0);
@@ -7829,5 +7840,56 @@ impl OzVideo {
         }
         p.rect_stroke(caixa, 8.0, Stroke::new(1.0, BORDA), StrokeKind::Outside);
         p.text(caixa.left_bottom() + vec2(0.0, 10.0), Align2::LEFT_TOP, format!("{}×{} · como sai na exportação", f.tamanho.0, f.tamanho.1), egui::FontId::proportional(11.5), TEXTO_FRACO);
+    }
+}
+
+impl OzVideo {
+    /// COR do clipe de vídeo: exposição, contraste, saturação, temperatura e um visual pronto.
+    fn painel_cor(&mut self, ui: &mut Ui, c: &Clipe) {
+        let atual = propriedades_clipe::ler_cor(&self.sessao, c.id);
+        ui.horizontal(|ui| {
+            rotulo(ui, "COR");
+            if atual != propriedades_clipe::Cor::default() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button("Zerar").on_hover_text("Tira a correção de cor do clipe").clicked() {
+                        let r = propriedades_clipe::zerar_cor(&mut self.sessao, c.id);
+                        self.depois_de_editar(r);
+                    }
+                });
+            }
+        });
+        ui.add_space(6.0);
+        let mut nova = atual;
+        let mut comeco = false;
+        let largura = (ui.available_width() - 96.0).max(80.0);
+        for (nome, v, faixa, passo) in [
+            ("Exposição", &mut nova.exposicao, -3.0..=3.0, 0.05),
+            ("Contraste", &mut nova.contraste, -100.0..=100.0, 1.0),
+            ("Saturação", &mut nova.saturacao, 0.0..=200.0, 1.0),
+            ("Temperatura", &mut nova.temperatura, -100.0..=100.0, 1.0),
+        ] {
+            ui.horizontal(|ui| {
+                ui.add_sized(vec2(84.0, 18.0), egui::Label::new(egui::RichText::new(nome).size(12.0).color(TEXTO_FRACO)));
+                ui.spacing_mut().slider_width = largura - 50.0;
+                let r = ui.add(egui::Slider::new(v, faixa).step_by(passo));
+                comeco |= comeco_de_gesto(&r);
+            });
+        }
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.add_sized(vec2(84.0, 18.0), egui::Label::new(egui::RichText::new("Visual").size(12.0).color(TEXTO_FRACO)));
+            egui::ComboBox::from_id_salt(("visual-cor", c.id)).width(largura).selected_text(propriedades_clipe::VISUAIS[nova.visual as usize % propriedades_clipe::VISUAIS.len()]).show_ui(ui, |ui| {
+                for (i, nome) in propriedades_clipe::VISUAIS.iter().enumerate() {
+                    if ui.selectable_label(nova.visual == i as u32, *nome).clicked() {
+                        nova.visual = i as u32;
+                        comeco = true;
+                    }
+                }
+            });
+        });
+        if nova != atual {
+            let r = propriedades_clipe::escrever_cor(&mut self.sessao, c.id, &nova, comeco);
+            self.depois_de_editar(r);
+        }
     }
 }
