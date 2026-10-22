@@ -6527,6 +6527,17 @@ impl OzVideo {
                     fim = true;
                 }
             });
+            ui.add_space(10.0);
+            rotulo(ui, "ENTRADA DE CADA BLOCO");
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                for en in oz_ponte::legendas::EntradaLegenda::TODAS {
+                    if aba(ui, en.nome(), e.entrada == en).clicked() && e.entrada != en {
+                        e.entrada = en;
+                        fim = true;
+                    }
+                }
+            });
             if fim && e != atual {
                 novo = Some(e);
             }

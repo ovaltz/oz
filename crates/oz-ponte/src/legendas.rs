@@ -34,6 +34,34 @@ pub struct Estilo {
     pub altura: f64,
     /// Tamanho da palavra falada em relação às outras (1 = igual; 1,2 = 20% maior: "pop").
     pub escala_destaque: f64,
+    /// Como cada bloco chega na tela.
+    pub entrada: EntradaLegenda,
+}
+
+/// Entrada de cada bloco da legenda.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum EntradaLegenda {
+    /// Aparece de uma vez.
+    #[default]
+    Nenhuma,
+    /// Cresce com um pulinho (passa um pouco do tamanho e volta).
+    Salto,
+    /// Sobe um pouco enquanto aparece.
+    Subir,
+    /// Aparece suave.
+    Aparecer,
+}
+
+impl EntradaLegenda {
+    pub const TODAS: [EntradaLegenda; 4] = [EntradaLegenda::Nenhuma, EntradaLegenda::Salto, EntradaLegenda::Subir, EntradaLegenda::Aparecer];
+    pub fn nome(self) -> &'static str {
+        match self {
+            EntradaLegenda::Nenhuma => "Sem entrada",
+            EntradaLegenda::Salto => "Salto",
+            EntradaLegenda::Subir => "Subir",
+            EntradaLegenda::Aparecer => "Aparecer",
+        }
+    }
 }
 
 impl Default for Estilo {
@@ -47,6 +75,7 @@ impl Default for Estilo {
             palavras_por_bloco: 3,
             altura: 0.72,
             escala_destaque: 1.0,
+            entrada: EntradaLegenda::Nenhuma,
         }
     }
 }
@@ -117,10 +146,35 @@ pub fn motion_legendas(largura: u32, altura: u32, fps: (i64, i64), palavras: &[P
             pr.value = Value::Text(Box::new(docs[0].1.clone()));
             pr.keys = docs.into_iter().map(|(t, d)| Keyframe::new(t, Value::Text(Box::new(d))).hold()).collect();
         }
+        entrada_do_bloco(&mut l, estilo.entrada, posicao, tamanho, (fps.0 as f64 / fps.1.max(1) as f64).max(1.0));
         comp.layers.push(l);
     }
     let id = p.add_item("Legendas", effectcraft_color::Label::Yellow, None, ItemKind::Comp(comp.into()));
     Some((p, id, comeco))
+}
+
+/// Põe a entrada no começo do bloco (curta: a fala não espera).
+fn entrada_do_bloco(l: &mut effectcraft_project::Layer, entrada: EntradaLegenda, posicao: [f64; 2], tamanho: f64, fps: f64) {
+    let t0 = l.in_point;
+    let em = |quadros: f64| EcTick(t0.0 + (quadros / fps * TICKS_PER_SECOND as f64) as i64);
+    let duracao = (l.out_point.0 - l.in_point.0) as f64 / TICKS_PER_SECOND as f64 * fps;
+    // bloco curtíssimo: a entrada caberia inteira só nele, melhor aparecer direto
+    let q = (fps * 0.16).min(duracao * 0.5).max(1.0);
+    match entrada {
+        EntradaLegenda::Nenhuma => {}
+        EntradaLegenda::Salto => {
+            let e = |v: f64| Value::Vec3([v, v, 100.0]);
+            crate::criar::animar(l, "transform/scale", vec![(t0, e(70.0)), (em(q * 0.65), e(108.0)), (em(q), e(100.0))]);
+        }
+        EntradaLegenda::Subir => {
+            let y = |d: f64| Value::Vec3([posicao[0], posicao[1] + d, 0.0]);
+            crate::criar::animar(l, "transform/position", vec![(t0, y(tamanho * 0.4)), (em(q), y(0.0))]);
+            crate::criar::animar(l, "transform/opacity", vec![(t0, Value::Scalar(0.0)), (em(q), Value::Scalar(100.0))]);
+        }
+        EntradaLegenda::Aparecer => {
+            crate::criar::animar(l, "transform/opacity", vec![(t0, Value::Scalar(0.0)), (em(q), Value::Scalar(100.0))]);
+        }
+    }
 }
 
 fn texto_da_palavra(p: &Palavra, estilo: &Estilo) -> String {
@@ -189,7 +243,13 @@ pub fn presets() -> Vec<Preset> {
         Preset {
             id: "minimalista",
             nome: "Minimalista",
-            estilo: Estilo { maiusculas: false, contorno: false, cor: rgb(0xB8B8B8), cor_destaque: rgb(0xFFFFFF), tamanho: 0.06, altura: 0.84, palavras_por_bloco: 5, ..base },
+            estilo: Estilo { maiusculas: false, contorno: false, cor: rgb(0xB8B8B8), cor_destaque: rgb(0xFFFFFF), tamanho: 0.06, altura: 0.84, palavras_por_bloco: 5, ..base.clone() },
+        },
+        Preset { id: "salto", nome: "Salto", estilo: Estilo { entrada: EntradaLegenda::Salto, palavras_por_bloco: 2, escala_destaque: 1.12, tamanho: 0.09, ..base.clone() } },
+        Preset {
+            id: "sobe",
+            nome: "Sobe suave",
+            estilo: Estilo { entrada: EntradaLegenda::Subir, maiusculas: false, contorno: false, cor: rgb(0xE6E6E6), cor_destaque: rgb(0xFF8A3D), palavras_por_bloco: 4, ..base },
         },
     ]
 }
@@ -301,5 +361,36 @@ mod tests {
     #[test]
     fn sem_palavras_nao_cria_nada() {
         assert!(motion_legendas(640, 360, (30, 1), &[], &Estilo::default()).is_none());
+    }
+
+    #[test]
+    fn entrada_salto_anima_a_escala_de_cada_bloco_e_o_padrao_nao_anima() {
+        let p = falas(&[("um", 0.0, 0.5), ("dois", 0.5, 1.0), ("três", 1.2, 1.8)]);
+        let salto = Estilo { entrada: EntradaLegenda::Salto, palavras_por_bloco: 2, ..Estilo::default() };
+        let (proj, comp, _) = motion_legendas(1080, 1920, (30, 1), &p, &salto).unwrap();
+        for l in &proj.comp(comp).unwrap().layers {
+            let e = l.props.prop("transform/scale").unwrap();
+            assert_eq!(e.keys.len(), 3, "{}", l.name);
+            assert_eq!(e.keys[0].time, l.in_point, "começa com o bloco");
+            assert!(matches!(e.keys[0].value, Value::Vec3([v, _, _]) if (v - 70.0).abs() < 1e-9));
+        }
+        let (proj, comp, _) = motion_legendas(1080, 1920, (30, 1), &p, &Estilo::default()).unwrap();
+        assert!(proj.comp(comp).unwrap().layers.iter().all(|l| l.props.prop("transform/scale").unwrap().keys.is_empty()));
+        // estilo salvo antes da entrada existir continua lendo (sem entrada)
+        let antigo: Estilo = serde_json::from_str(r#"{"tamanho":0.075,"palavras_por_bloco":3}"#).unwrap();
+        assert_eq!(antigo.entrada, EntradaLegenda::Nenhuma);
+    }
+
+    #[test]
+    fn entrada_subir_comeca_abaixo_e_transparente() {
+        let p = falas(&[("um", 0.0, 0.6)]);
+        let e = Estilo { entrada: EntradaLegenda::Subir, ..Estilo::default() };
+        let (proj, comp, _) = motion_legendas(1080, 1920, (30, 1), &p, &e).unwrap();
+        let l = &proj.comp(comp).unwrap().layers[0];
+        let op = l.props.prop("transform/opacity").unwrap();
+        assert!(matches!(op.keys[0].value, Value::Scalar(v) if v == 0.0));
+        let pos = l.props.prop("transform/position").unwrap();
+        let (Value::Vec3([_, y0, _]), Value::Vec3([_, y1, _])) = (&pos.keys[0].value, &pos.keys[1].value) else { panic!() };
+        assert!(y0 > y1, "sobe: {y0} -> {y1}");
     }
 }

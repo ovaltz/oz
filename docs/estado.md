@@ -86,7 +86,7 @@ Nada pela metade.
 ## Limitações conhecidas (ainda não é editor)
 
 - Mudanças feitas dentro do motion são gravadas na hora no `.ozmotion` (não entram no "•" de não salvo).
-- Legendas: a transcrição de verdade (Whisper) ainda não rodou neste PC: falta baixar um modelo. Mudar o estilo depois de criada exige gerar de novo.
+- Legendas: a transcrição de verdade (Whisper) ainda não rodou neste PC: falta baixar um modelo.
 - Na prévia do arraste só o clipe arrastado aparece se mexendo; o parceiro ligado (áudio) só pula para o lugar ao soltar.
 
 ## Próximo passo
@@ -94,7 +94,7 @@ Nada pela metade.
 1. Com o dono na frente do PC: abrir o OZ Vídeo (`target/release/oz-video.exe`), testar dois cliques no motion, zoom e play, e dar opinião sobre a timeline de motion.
 2. Dono segue `docs/testes/roteiro-edicao-basica.md` (21 passos).
 3. **Dono autorizar o download do modelo de transcrição** para o teste de ponta a ponta com um vídeo real com fala (só os testes com falas fixas rodaram até agora).
-4. Mais presets de legenda (o "nível rápido" depois de criada, sem gerar de novo) e animação de entrada por palavra.
+4. Legenda: entrada de cada bloco (Salto, Subir, Aparecer) e presets "Salto" e "Sobe suave" feitos em 22/10; o Nível rápido muda o estilo sem transcrever de novo. Falta: entrada palavra por palavra dentro do bloco (cada palavra numa camada).
 5. Análise: legenda em cima do rosto (precisa de detecção de rosto: pedir autorização para baixar o modelo). Vícios de linguagem, saltos de volume, música sem abaixar na fala e legenda rápida demais já estão feitos (22/10).
 6. Formato duplo: ajustes por formato de cada elemento (posição/tamanho de uma legenda só no 9:16), botão "ajustar" nos avisos e crop automático seguindo o rosto (precisa de modelo de rastreamento: pedir autorização para baixar).
 7. Pacote para o After: render ProRes 4444 com transparência de cada precomp (o plano pede; hoje formas, mídia e efeitos ficam só listados no relatório). Testar num After de verdade.
