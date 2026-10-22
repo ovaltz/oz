@@ -197,3 +197,41 @@ pub mod tests {
         assert!(m.iter().all(|m| m.megabytes > 100));
     }
 }
+
+/// Testes de verdade (rede e modelo): rodar à mão com `--ignored`.
+#[cfg(test)]
+mod tests_reais {
+    use super::*;
+
+    /// Baixa o modelo "Equilibrado" para a pasta do app (`%APPDATA%/oz-video/modelos`).
+    #[test]
+    #[ignore]
+    fn baixar_o_modelo_equilibrado() {
+        let t = baixar("whisper-base");
+        let r = t.resultado.recv().unwrap();
+        assert!(r.is_ok(), "{r:?}");
+        assert!(modelos().iter().any(|m| m.id == "whisper-base" && m.baixado));
+    }
+
+    /// Transcreve um áudio de verdade (caminho em `OZ_FALA_WAV`) com o modelo baixado, e a
+    /// análise acha os vícios de linguagem.
+    #[test]
+    #[ignore]
+    fn transcreve_uma_fala_de_verdade_e_acha_os_vicios() {
+        let wav = std::env::var("OZ_FALA_WAV").expect("OZ_FALA_WAV");
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.newSequence", json!({"name": "Fala", "width": 1920, "height": 1080, "fps": 30, "video": 1, "audio": 1})).unwrap();
+        crate::edicao::importar(&mut s, &wav, Tick::ZERO).unwrap();
+        let tr = carregar("whisper-base").unwrap();
+        let inicio = std::time::Instant::now();
+        let feitos = transcrever(&s, tr, Some("pt".into())).unwrap().resultado.recv().unwrap().unwrap();
+        aplicar(&mut s, &feitos).unwrap();
+        let p = palavras(&mut s);
+        let texto: Vec<String> = p.iter().map(|w| w.texto.clone()).collect();
+        eprintln!("TRANSCRITO em {:.1} s: {}", inicio.elapsed().as_secs_f64(), texto.join(" "));
+        assert!(p.len() > 10, "{texto:?}");
+        assert!(texto.join(" ").to_lowercase().contains("edição"), "{texto:?}");
+        let vicios = crate::analise::vicios(&p);
+        eprintln!("VÍCIOS: {vicios:?}");
+    }
+}
