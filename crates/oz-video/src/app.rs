@@ -188,8 +188,9 @@ pub struct OzVideo {
     raiz_packs: std::path::PathBuf,
     packs: Vec<packs::Pack>,
     /// Miniaturas dos presets (feitas numa thread) e as que estão chegando.
-    miniaturas_presets: HashMap<std::path::PathBuf, TextureHandle>,
-    miniaturas_presets_chegando: Option<std::sync::mpsc::Receiver<(std::path::PathBuf, egui::ColorImage)>>,
+    /// Miniatura de cada preset e o pedaço dela que aparece no cartão (onde está o conteúdo).
+    miniaturas_presets: HashMap<std::path::PathBuf, (TextureHandle, Rect)>,
+    miniaturas_presets_chegando: Option<std::sync::mpsc::Receiver<(std::path::PathBuf, egui::ColorImage, Rect)>>,
     /// Janela "Salvar como preset".
     janela_preset: Option<JanelaPreset>,
     /// Fontes instaladas (família, estilos), lidas em segundo plano ao abrir o app.
@@ -4980,7 +4981,7 @@ impl OzVideo {
                 // um pouco depois da entrada, quando o texto já está inteiro
                 let dur = f.projeto().comp(f.comp()).map(|c| c.duration.0).unwrap_or(0);
                 let q = f.quadro(Tick((dur as f64 * 0.45) as i64), 0.2);
-                if tx.send((a, visor::do_motion_sobre_xadrez(&q))).is_err() {
+                if tx.send((a, visor::do_motion_sobre_xadrez(&q), enquadrar_conteudo(&q))).is_err() {
                     return;
                 }
             }
@@ -4993,9 +4994,9 @@ impl OzVideo {
             let mut acabou = false;
             loop {
                 match rx.try_recv() {
-                    Ok((a, img)) => {
+                    Ok((a, img, uv)) => {
                         let tex = ui.ctx().load_texture(format!("preset-{}", a.display()), img, TextureOptions::LINEAR);
-                        self.miniaturas_presets.insert(a, tex);
+                        self.miniaturas_presets.insert(a, (tex, uv));
                     }
                     Err(std::sync::mpsc::TryRecvError::Empty) => break,
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -5181,14 +5182,38 @@ impl OzVideo {
 }
 
 /// Cartão de preset: miniatura (ou um quadro vazio enquanto ela é feita) e o nome.
-fn cartao_pack(ui: &mut Ui, nome: &str, mini: Option<&TextureHandle>) -> egui::Response {
+/// O pedaço do quadro (0..1, na proporção do quadro) que enquadra o que não é transparente, com
+/// folga, ampliando no máximo 2×. Sem nada visível, o quadro inteiro.
+fn enquadrar_conteudo(q: &filmcraft_frame::VideoFrame) -> Rect {
+    let filmcraft_frame::PixelData::RgbaF32(px) = &q.data else { return Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)) };
+    let (w, h) = (q.width as usize, q.height as usize);
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+    for y in 0..h {
+        for x in 0..w {
+            if px[(y * w + x) * 4 + 3] > 0.05 {
+                (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            }
+        }
+    }
+    if x1 < x0 {
+        return Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+    }
+    let (a, b) = (Pos2::new(x0 as f32 / w as f32, y0 as f32 / h as f32), Pos2::new((x1 + 1) as f32 / w as f32, (y1 + 1) as f32 / h as f32));
+    // o mesmo lado nas duas direções mantém a proporção do quadro
+    let lado = ((b.x - a.x).max(b.y - a.y) * 1.25).clamp(0.5, 1.0);
+    let c = a + (b - a) / 2.0;
+    let min = Pos2::new((c.x - lado / 2.0).clamp(0.0, 1.0 - lado), (c.y - lado / 2.0).clamp(0.0, 1.0 - lado));
+    Rect::from_min_size(min, vec2(lado, lado))
+}
+
+fn cartao_pack(ui: &mut Ui, nome: &str, mini: Option<&(TextureHandle, Rect)>) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(112.0, 86.0), Sense::click());
     let img = Rect::from_min_size(r.min, vec2(112.0, 63.0));
     let borda = if resp.hovered() { DESTAQUE } else { BORDA };
     match mini {
-        Some(t) => {
-            // o centro do quadro (onde fica o texto), ampliado
-            ui.painter().image(t.id(), img, Rect::from_min_max(Pos2::new(0.25, 0.25), Pos2::new(0.75, 0.75)), Color32::WHITE);
+        Some((t, uv)) => {
+            // onde o preset tem conteúdo, ampliado
+            ui.painter().image(t.id(), img, *uv, Color32::WHITE);
         }
         None => {
             ui.painter().rect_filled(img, 6.0, SUPERFICIE);

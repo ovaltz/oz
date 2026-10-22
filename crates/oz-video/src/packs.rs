@@ -207,6 +207,82 @@ fn presets_embutidos() -> Vec<(&'static str, String)> {
             t.estilo = "Medium".into();
         }, Entrada::Aparecer, None)),
     ]
+    .into_iter()
+    .chain(presets_com_formas())
+    .collect()
+}
+
+/// Uma camada de forma ou de texto de um preset: o que é, onde fica o centro e como entra.
+enum Peca<'a> {
+    Forma { tipo: oz_ponte::formas::TipoForma, tamanho: [f64; 2], raio: f64, cor: [f32; 4] },
+    Texto { texto: &'a str, tamanho: f64, cor: [f32; 4], estilo: &'a str },
+}
+
+/// Monta um motion Full HD com as peças (a primeira fica embaixo), cada uma centrada em `centro`
+/// e com a sua entrada.
+fn montar(duracao: f64, pecas: &[(Peca<'_>, [f64; 2], oz_ponte::criar::Entrada)]) -> String {
+    use oz_ponte::{criar, formas};
+    let (w, h) = (1920.0, 1080.0);
+    let (mut p, comp) = formas::motion_forma(1920, 1080, (30, 1), duracao, formas::TipoForma::Retangulo);
+    for (peca, centro, entrada) in pecas {
+        let ok = match peca {
+            Peca::Forma { tipo, tamanho, raio, cor } => formas::adicionar_forma(&mut p, comp, *tipo).is_some_and(|i| {
+                let Some(mut f) = formas::ler_forma(&p, comp, i) else { return false };
+                (f.largura, f.altura, f.arredondamento, f.cor) = (tamanho[0], tamanho[1], *raio, *cor);
+                formas::escrever_forma(&mut p, comp, i, &f)
+            }),
+            Peca::Texto { texto, tamanho, cor, estilo } => criar::adicionar_texto(&mut p, comp, texto).is_some_and(|i| {
+                let mut t = criar::Texto::simples(texto, *tamanho, *cor);
+                t.estilo = (*estilo).into();
+                criar::escrever_texto(&mut p, comp, i, &t)
+            }),
+        };
+        if ok {
+            criar::aplicar_entrada(&mut p, comp, 0, *entrada);
+            oz_ponte::propriedades::deslocar(&mut p, comp, 0, centro[0] - w / 2.0, centro[1] - h / 2.0);
+        }
+    }
+    // a forma que o motion já trazia ficou por baixo de todas: sai no fim
+    let n = p.comp(comp).map_or(0, |c| c.layers.len());
+    criar::apagar_camada(&mut p, comp, n.saturating_sub(1));
+    oz_ponte::escrever_arquivo(&p, comp)
+}
+
+/// Tarjas, chamada e vinhetas: formas e textos juntos no mesmo motion.
+fn presets_com_formas() -> Vec<(&'static str, String)> {
+    use oz_ponte::criar::Entrada;
+    use oz_ponte::formas::TipoForma;
+    const AMARELO: [f32; 4] = [0.96, 0.85, 0.04, 1.0];
+    const ESCURO: [f32; 4] = [0.05, 0.05, 0.05, 1.0];
+    const BRANCO: [f32; 4] = [0.97, 0.97, 0.97, 1.0];
+    let retangulo = |tamanho: [f64; 2], raio: f64, cor: [f32; 4]| Peca::Forma { tipo: TipoForma::Retangulo, tamanho, raio, cor };
+    let texto = |texto: &'static str, tamanho: f64, cor: [f32; 4], estilo: &'static str| Peca::Texto { texto, tamanho, cor, estilo };
+    vec![
+        ("Tarja nome", montar(4.0, &[
+            (retangulo([640.0, 104.0], 12.0, AMARELO), [440.0, 900.0], Entrada::Deslizar),
+            (texto("SEU NOME", 60.0, ESCURO, "Bold"), [440.0, 900.0], Entrada::Deslizar),
+        ])),
+        ("Tarja nome e função", montar(4.0, &[
+            (retangulo([700.0, 150.0], 10.0, [0.07, 0.07, 0.07, 0.92]), [470.0, 890.0], Entrada::Deslizar),
+            (retangulo([10.0, 150.0], 0.0, AMARELO), [125.0, 890.0], Entrada::Deslizar),
+            (texto("Seu Nome", 54.0, BRANCO, "Bold"), [480.0, 852.0], Entrada::Deslizar),
+            (texto("sua função ou canal", 34.0, [0.7, 0.7, 0.7, 1.0], "Medium"), [480.0, 908.0], Entrada::Aparecer),
+        ])),
+        ("Inscreva-se", montar(3.0, &[
+            (retangulo([500.0, 116.0], 58.0, [0.9, 0.13, 0.09, 1.0]), [960.0, 900.0], Entrada::Escala),
+            (texto("INSCREVA-SE", 58.0, BRANCO, "Bold"), [960.0, 900.0], Entrada::Escala),
+        ])),
+        ("Abertura", montar(3.0, &[
+            (retangulo([1920.0, 1080.0], 0.0, ESCURO), [960.0, 540.0], Entrada::Aparecer),
+            (texto("SEU TÍTULO", 140.0, BRANCO, "Bold"), [960.0, 520.0], Entrada::Revelar),
+            (retangulo([180.0, 10.0], 5.0, AMARELO), [960.0, 640.0], Entrada::Deslizar),
+        ])),
+        ("Encerramento", montar(5.0, &[
+            (retangulo([1920.0, 1080.0], 0.0, ESCURO), [960.0, 540.0], Entrada::Aparecer),
+            (texto("OBRIGADO POR ASSISTIR", 96.0, BRANCO, "Bold"), [960.0, 470.0], Entrada::Subir),
+            (texto("até o próximo vídeo", 44.0, [0.7, 0.7, 0.7, 1.0], "Medium"), [960.0, 580.0], Entrada::Aparecer),
+        ])),
+    ]
 }
 
 #[cfg(test)]
@@ -226,7 +302,7 @@ mod tests {
         criar_pack(&r, "Aaa meu pack", "Valter").unwrap();
         let packs = listar(&r);
         assert_eq!(packs[0].nome, PACK_EMBUTIDO, "o embutido fica no topo mesmo com nome que vem antes");
-        assert_eq!(packs[0].presets.len(), 5);
+        assert_eq!(packs[0].presets.len(), 10);
         for p in &packs[0].presets {
             let bytes = std::fs::read(&p.arquivo).unwrap();
             assert!(oz_ponte::ler_arquivo(&bytes).is_ok(), "{}", p.nome);
@@ -234,8 +310,24 @@ mod tests {
         // apagar um preset do embutido: volta na próxima vez
         std::fs::remove_file(&packs[0].presets[0].arquivo).unwrap();
         garantir_embutido(&r);
-        assert_eq!(listar(&r)[0].presets.len(), 5);
+        assert_eq!(listar(&r)[0].presets.len(), 10);
         let _ = std::fs::remove_dir_all(r);
+    }
+
+    #[test]
+    fn tarja_nome_tem_a_faixa_amarela_e_nada_no_meio() {
+        let (_, arq) = presets_embutidos().into_iter().find(|(n, _)| *n == "Tarja nome").unwrap();
+        let fonte = oz_ponte::FonteMotion::from_bytes("t", arq.as_bytes()).unwrap();
+        let q = fonte.quadro(filmcraft_time::Tick(filmcraft_time::TICKS_PER_SECOND * 2), 0.5);
+        let filmcraft_frame::PixelData::RgbaF32(px) = &q.data else { panic!() };
+        let em = |x: usize, y: usize| {
+            let i = (y * q.width as usize + x) * 4;
+            [px[i], px[i + 1], px[i + 2], px[i + 3]]
+        };
+        // ponta esquerda da faixa (fora do texto), em meia resolução
+        let a = em(150, 450);
+        assert!(a[3] > 0.9 && a[0] > 0.8 && a[2] < 0.2, "amarelo: {a:?}");
+        assert!(em(480, 270)[3] < 0.01, "o meio da tela fica vazio (a forma inicial saiu)");
     }
 
     #[test]
