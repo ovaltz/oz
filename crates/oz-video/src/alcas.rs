@@ -89,6 +89,26 @@ pub fn fator_escala(centro: [f64; 2], de: [f64; 2], para: [f64; 2]) -> f64 {
     if inicio < 1.0 { 1.0 } else { d(para) / inicio }
 }
 
+/// Quanto o ponteiro girou em volta do centro, em graus (positivo = sentido horário na tela),
+/// de -180 a 180.
+pub fn giro(centro: [f64; 2], de: [f64; 2], para: [f64; 2]) -> f64 {
+    let a = |p: [f64; 2]| (p[1] - centro[1]).atan2(p[0] - centro[0]);
+    let mut d = (a(para) - a(de)).to_degrees();
+    while d > 180.0 {
+        d -= 360.0;
+    }
+    while d < -180.0 {
+        d += 360.0;
+    }
+    d
+}
+
+/// Ângulo final do giro: com Shift, de 15 em 15 graus.
+pub fn angulo_girado(inicio: f64, giro: f64, travar: bool) -> f64 {
+    let v = inicio + giro;
+    if travar { (v / 15.0).round() * 15.0 } else { (v * 10.0).round() / 10.0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,5 +173,15 @@ mod tests {
         let antes = largura(&s);
         propriedades_clipe::escrever(&mut s, v1.id, Prop::Escala, meio, Valor::Um(50.0), true).unwrap();
         assert!((largura(&s) - antes / 2.0).abs() < 1.0, "metade da largura");
+    }
+
+    #[test]
+    fn giro_em_volta_do_centro() {
+        let c = [100.0, 100.0];
+        assert!((giro(c, [200.0, 100.0], [100.0, 200.0]) - 90.0).abs() < 1e-9, "da direita para baixo = horário");
+        assert!((giro(c, [200.0, 100.0], [100.0, 0.0]) + 90.0).abs() < 1e-9);
+        assert!((giro(c, [0.0, 99.0], [0.0, 101.0]).abs() - 1.15).abs() < 0.1, "passa pelo 180 sem pular");
+        assert_eq!(angulo_girado(10.0, 37.0, true), 45.0);
+        assert_eq!(angulo_girado(10.0, 3.04, false), 13.0);
     }
 }

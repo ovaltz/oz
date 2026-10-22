@@ -377,6 +377,37 @@ fn puxar_o_canto_no_visor_muda_a_escala() {
     assert!(depois > antes * 1.3, "aumentou: {antes} -> {depois}");
 }
 
+#[test]
+fn girar_pela_alca_de_cima_e_shift_trava_em_15_graus() {
+    let mut h = abrir();
+    let (id, cantos, centro) = pip_no_visor(&mut h);
+    clicar(&mut h, centro);
+    assert_eq!(h.state().selecionado, Some(id));
+    let t = h.state().cursor;
+    let alca = super::alca_de_girar(&cantos).expect("alça de girar");
+    // um quarto de volta no sentido horário: a alça sai de cima e vai para a direita do centro
+    let v = alca - centro;
+    let destino = centro + egui::vec2(-v.y, v.x) + egui::vec2(0.0, 3.0);
+    arrastar(&mut h, alca, destino);
+    let Valor::Um(rot) = propriedades_clipe::ler(&h.state().sessao, id, Prop::Rotacao, t).unwrap().valor else { panic!() };
+    assert!((rot - 90.0).abs() < 4.0, "girou 90° no horário: {rot}");
+    // a imagem girou para o mesmo lado da mão: o lado de cima agora aponta para a direita
+    let (_, cantos2, centro2) = pip_no_visor(&mut h);
+    let meio_cima = cantos2[0] + (cantos2[1] - cantos2[0]) / 2.0;
+    assert!(meio_cima.x > centro2.x + 10.0, "o lado de cima foi para a direita: {meio_cima:?} x {centro2:?}");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    let Valor::Um(volta) = propriedades_clipe::ler(&h.state().sessao, id, Prop::Rotacao, t).unwrap().valor else { panic!() };
+    assert!(volta.abs() < 1e-6, "um Ctrl+Z volta o giro inteiro: {volta}");
+    // com Shift, de 15 em 15
+    h.event(egui::Event::ModifiersChanged(Modifiers::SHIFT));
+    let alvo = centro + egui::Vec2::angled(-std::f32::consts::FRAC_PI_2 + 0.5) * v.length();
+    arrastar(&mut h, alca, alvo);
+    h.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+    let Valor::Um(rot) = propriedades_clipe::ler(&h.state().sessao, id, Prop::Rotacao, t).unwrap().valor else { panic!() };
+    assert!((rot / 15.0 - (rot / 15.0).round()).abs() < 1e-9 && rot > 0.0, "travado em múltiplo de 15: {rot}");
+}
+
 /// Centro (na tela) da caixa da camada escolhida do motion aberto.
 fn centro_da_camada_na_tela(h: &Harness<'_, OzVideo>) -> Pos2 {
     let app = h.state();

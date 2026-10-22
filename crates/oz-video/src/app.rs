@@ -3500,6 +3500,25 @@ enum ArrasteVisor {
     Mover { clip: ClipId, pos0: [f64; 2], de: [f64; 2], primeiro: bool },
     /// Escala pelo canto: centro da caixa, onde o ponteiro começou e a escala inicial.
     Escala { clip: ClipId, centro: [f64; 2], de: [f64; 2], escala0: f64, primeiro: bool },
+    /// Girar pela alça de cima: centro da caixa, onde o ponteiro começou e a rotação inicial.
+    Girar { clip: ClipId, centro: [f64; 2], de: [f64; 2], rot0: f64, primeiro: bool },
+}
+
+/// A alça de girar (tela): acima do meio do lado de cima da caixa, para fora.
+fn alca_de_girar(cantos: &[Pos2]) -> Option<Pos2> {
+    let meio_cima = cantos[0] + (cantos[1] - cantos[0]) / 2.0;
+    let centro = cantos.iter().fold(Pos2::ZERO, |a, k| a + k.to_vec2() / 4.0);
+    let dir = meio_cima - centro;
+    (dir.length() > 1.0).then(|| meio_cima + dir.normalized() * 24.0)
+}
+
+/// Desenha a alça de girar ligada ao meio do lado de cima.
+fn desenhar_alca_de_girar(p: &egui::Painter, cantos: &[Pos2], cor: Color32) {
+    if let Some(a) = alca_de_girar(cantos) {
+        let meio_cima = cantos[0] + (cantos[1] - cantos[0]) / 2.0;
+        p.line_segment([meio_cima, a], Stroke::new(1.0, cor));
+        p.circle(a, 5.0, FUNDO, Stroke::new(1.5, cor));
+    }
 }
 
 impl OzVideo {
@@ -3512,8 +3531,9 @@ impl OzVideo {
         let caixas = alcas::caixas(&self.sessao, &self.trilhas, self.cursor);
         let selecionada = self.selecionado.and_then(|id| caixas.iter().find(|c| c.clip == id)).cloned();
         let canto_sob = |p: Pos2, c: &alcas::Caixa| c.cantos.iter().any(|k| para_tela(*k).distance(p) <= PEGA_ALCA);
+        let girar_sob = |p: Pos2, c: &alcas::Caixa| alca_de_girar(&c.cantos.map(para_tela)).is_some_and(|a| a.distance(p) <= PEGA_ALCA);
 
-        let resp = ui.interact(r.expand(PEGA_ALCA), ui.id().with("visor-alcas"), Sense::click_and_drag());
+        let resp = ui.interact(r.expand(PEGA_ALCA + 30.0), ui.id().with("visor-alcas"), Sense::click_and_drag());
         // clicar ou arrastar aqui tira o foco de caixas de texto (o Ctrl+Z volta a ser da edição)
         if resp.drag_started() || resp.clicked() {
             soltar_foco(ui.ctx());
@@ -3523,6 +3543,8 @@ impl OzVideo {
             let icone = match (&self.arraste_visor, &selecionada) {
                 (Some(ArrasteVisor::Escala { .. }), _) => Some(egui::CursorIcon::ResizeNwSe),
                 (Some(ArrasteVisor::Mover { .. }), _) => Some(egui::CursorIcon::Move),
+                (Some(ArrasteVisor::Girar { .. }), _) => Some(egui::CursorIcon::PointingHand),
+                (_, Some(c)) if girar_sob(p, c) => Some(egui::CursorIcon::PointingHand),
                 (_, Some(c)) if canto_sob(p, c) => Some(egui::CursorIcon::ResizeNwSe),
                 _ => alcas::clipe_em(&caixas, da_tela(p)).map(|_| egui::CursorIcon::Move),
             };
@@ -3543,6 +3565,13 @@ impl OzVideo {
         {
             let de = da_tela(o);
             self.arraste_visor = match &selecionada {
+                Some(c) if girar_sob(o, c) => {
+                    let rot0 = match propriedades_clipe::ler(&self.sessao, c.clip, Prop::Rotacao, t).map(|e| e.valor) {
+                        Some(Valor::Um(v)) => v,
+                        _ => 0.0,
+                    };
+                    Some(ArrasteVisor::Girar { clip: c.clip, centro: c.centro(), de, rot0, primeiro: true })
+                }
                 Some(c) if canto_sob(o, c) => {
                     let escala0 = match propriedades_clipe::ler(&self.sessao, c.clip, Prop::Escala, t).map(|e| e.valor) {
                         Some(Valor::Um(v)) => v,
@@ -3567,6 +3596,7 @@ impl OzVideo {
             && let Some(p) = resp.interact_pointer_pos()
         {
             let agora = da_tela(p);
+            let shift = ui.input(|i| i.modifiers.shift);
             let mudanca = match &mut self.arraste_visor {
                 Some(ArrasteVisor::Mover { clip, pos0, de, primeiro }) => {
                     let novo = Valor::XY((pos0[0] + agora[0] - de[0]).round(), (pos0[1] + agora[1] - de[1]).round());
@@ -3575,6 +3605,10 @@ impl OzVideo {
                 Some(ArrasteVisor::Escala { clip, centro, de, escala0, primeiro }) => {
                     let v = (*escala0 * alcas::fator_escala(*centro, *de, agora)).max(1.0);
                     Some((*clip, Prop::Escala, Valor::Um((v * 10.0).round() / 10.0), std::mem::replace(primeiro, false)))
+                }
+                Some(ArrasteVisor::Girar { clip, centro, de, rot0, primeiro }) => {
+                    let v = alcas::angulo_girado(*rot0, alcas::giro(*centro, *de, agora), shift);
+                    Some((*clip, Prop::Rotacao, Valor::Um(v), std::mem::replace(primeiro, false)))
                 }
                 None => None,
             };
@@ -3589,7 +3623,7 @@ impl OzVideo {
         }
 
         // desenho: contorno fino ao passar por cima; caixa com alças no selecionado
-        let p = ui.painter_at(r.expand(PEGA_ALCA));
+        let p = ui.painter_at(r.expand(PEGA_ALCA + 30.0));
         if let Some(h) = resp.hover_pos().and_then(|h| caixas.iter().find(|c| c.contem(da_tela(h))))
             && Some(h.clip) != self.selecionado
         {
@@ -3600,6 +3634,7 @@ impl OzVideo {
         if let Some(c) = atual {
             let pts: Vec<Pos2> = c.cantos.iter().map(|k| para_tela(*k)).collect();
             p.add(egui::Shape::closed_line(pts.clone(), Stroke::new(1.5, DESTAQUE)));
+            desenhar_alca_de_girar(&p, &pts, DESTAQUE);
             for k in pts {
                 p.rect(Rect::from_center_size(k, vec2(8.0, 8.0)), 1.5, DESTAQUE, Stroke::new(1.0, FUNDO), StrokeKind::Outside);
             }
@@ -3618,6 +3653,7 @@ enum ArrasteCamada {
     /// `aplicado`: quanto já foi deslocado neste arraste (cada quadro aplica só a diferença).
     Mover { camada: usize, aplicado: [f64; 2], de: [f64; 2], primeiro: bool },
     Escala { camada: usize, centro: [f64; 2], de: [f64; 2], escala0: f64, primeiro: bool },
+    Girar { camada: usize, centro: [f64; 2], de: [f64; 2], rot0: f64, primeiro: bool },
 }
 
 impl OzVideo {
@@ -3662,8 +3698,9 @@ impl OzVideo {
         let sob = |p: [f64; 2]| caixas.iter().find(|(_, c)| c.contem(p)).map(|(i, _)| *i);
         let selecionada = self.camada_sel.and_then(|i| caixas.iter().find(|(j, _)| *j == i)).map(|(_, c)| c.clone());
         let canto_sob = |p: Pos2, c: &alcas::Caixa| c.cantos.iter().any(|k| para_tela(*k).distance(p) <= PEGA_ALCA);
+        let girar_sob = |p: Pos2, c: &alcas::Caixa| alca_de_girar(&c.cantos.map(para_tela)).is_some_and(|a| a.distance(p) <= PEGA_ALCA);
 
-        let resp = ui.interact(r.expand(PEGA_ALCA), ui.id().with("visor-motion"), Sense::click_and_drag());
+        let resp = ui.interact(r.expand(PEGA_ALCA + 30.0), ui.id().with("visor-motion"), Sense::click_and_drag());
         // clicar ou arrastar aqui tira o foco de caixas de texto (o Ctrl+Z volta a ser da edição)
         if resp.drag_started() || resp.clicked() {
             soltar_foco(ui.ctx());
@@ -3672,6 +3709,8 @@ impl OzVideo {
             let icone = match (&self.arraste_camada, &selecionada) {
                 (Some(ArrasteCamada::Escala { .. }), _) => Some(egui::CursorIcon::ResizeNwSe),
                 (Some(ArrasteCamada::Mover { .. }), _) => Some(egui::CursorIcon::Move),
+                (Some(ArrasteCamada::Girar { .. }), _) => Some(egui::CursorIcon::PointingHand),
+                (_, Some(c)) if girar_sob(p, c) => Some(egui::CursorIcon::PointingHand),
                 (_, Some(c)) if canto_sob(p, c) => Some(egui::CursorIcon::ResizeNwSe),
                 _ => sob(da_tela(p)).map(|_| egui::CursorIcon::Move),
             };
@@ -3695,6 +3734,14 @@ impl OzVideo {
                 propriedades::ler(m.fonte.projeto(), m.fonte.comp(), i, prop, &m.mapa, t).map(|e| e.valor)
             };
             self.arraste_camada = match &selecionada {
+                Some(c) if girar_sob(o, c) => {
+                    let i = self.camada_sel.unwrap_or(0);
+                    let rot0 = match ler(self, i, Prop::Rotacao) {
+                        Some(Valor::Um(v)) => v,
+                        _ => 0.0,
+                    };
+                    Some(ArrasteCamada::Girar { camada: i, centro: c.centro(), de, rot0, primeiro: true })
+                }
                 Some(c) if canto_sob(o, c) => {
                     let i = self.camada_sel.unwrap_or(0);
                     let escala0 = match ler(self, i, Prop::Escala) {
@@ -3713,6 +3760,7 @@ impl OzVideo {
             && let Some(p) = resp.interact_pointer_pos()
         {
             let agora = da_tela(p);
+            let shift = ui.input(|i| i.modifiers.shift);
             let mut deslocar: Option<(usize, f64, f64, bool)> = None;
             let mudanca = match &mut self.arraste_camada {
                 Some(ArrasteCamada::Mover { camada, aplicado, de, primeiro }) => {
@@ -3729,6 +3777,10 @@ impl OzVideo {
                     let v = (*escala0 * alcas::fator_escala(*centro, *de, agora)).max(1.0);
                     Some((*camada, Prop::Escala, Valor::Um((v * 10.0).round() / 10.0), std::mem::replace(primeiro, false)))
                 }
+                Some(ArrasteCamada::Girar { camada, centro, de, rot0, primeiro }) => {
+                    let v = alcas::angulo_girado(*rot0, alcas::giro(*centro, *de, agora), shift);
+                    Some((*camada, Prop::Rotacao, Valor::Um(v), std::mem::replace(primeiro, false)))
+                }
                 None => None,
             };
             if let Some((i, prop, valor, comeco)) = mudanca {
@@ -3743,7 +3795,7 @@ impl OzVideo {
         }
 
         // desenho
-        let pintor = ui.painter_at(r.expand(PEGA_ALCA));
+        let pintor = ui.painter_at(r.expand(PEGA_ALCA + 30.0));
         if let Some(h) = resp.hover_pos().and_then(|h| caixas.iter().find(|(_, c)| c.contem(da_tela(h))))
             && Some(h.0) != self.camada_sel
         {
@@ -3757,6 +3809,7 @@ impl OzVideo {
         if let Some((_, cantos)) = atual {
             let pts: Vec<Pos2> = cantos.iter().map(|k| para_tela(*k)).collect();
             pintor.add(egui::Shape::closed_line(pts.clone(), Stroke::new(1.5, COR_MOTION)));
+            desenhar_alca_de_girar(&pintor, &pts, COR_MOTION);
             for k in pts {
                 pintor.rect(Rect::from_center_size(k, vec2(8.0, 8.0)), 1.5, DESTAQUE, Stroke::new(1.0, COR_MOTION), StrokeKind::Outside);
             }
