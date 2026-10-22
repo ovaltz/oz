@@ -193,6 +193,46 @@ pub fn reposicionar_no_formato(s: &mut Session, formato: ItemId, clip: ClipId, t
     r.map_err(|e| e.to_string())?.ok_or_else(|| "a cópia não foi criada".into())
 }
 
+/// Anima a janela do formato para o centro dela passar pelos `pontos` (pixels da principal, no
+/// tempo da principal), sem sair do quadro. Troca a animação que houver. Um passo só no desfazer;
+/// devolve quantos keyframes ficaram.
+pub fn seguir_caminho(s: &mut Session, formato: ItemId, pontos: &[(Tick, [f64; 2])]) -> Result<usize, String> {
+    let Some(&(t0, _)) = pontos.first() else { return Ok(0) };
+    let (clip, principal) = clipe_aninhado(s, formato).ok_or("o formato não tem o vídeo principal")?;
+    let (pw, ph) = s.project.sequence(principal).map(|q| (f64::from(q.settings.width), f64::from(q.settings.height))).ok_or("sem principal")?;
+    let (fw, fh) = s.project.sequence(formato).map(|q| (f64::from(q.settings.width), f64::from(q.settings.height))).ok_or("sem formato")?;
+    let [x0, y0, x1, y1] = janela(s, formato, t0).ok_or("sem janela")?;
+    let (jw, jh) = (x1 - x0, y1 - y0);
+    let k = fw / jw;
+    let (ax, ay) = (pw / 2.0, ph / 2.0);
+    // centro da janela -> posição do clipe aninhado: p = meio do formato - (centro - âncora)·k
+    let posicao = |c: [f64; 2]| {
+        let cx = c[0].clamp(jw / 2.0, (pw - jw / 2.0).max(jw / 2.0));
+        let cy = c[1].clamp(jh / 2.0, (ph - jh / 2.0).max(jh / 2.0));
+        Valor::XY((fw / 2.0 - (cx - ax) * k).round(), (fh / 2.0 - (cy - ay) * k).round())
+    };
+    let r = s.edit_group("Seguir o rosto", |s| {
+        let e = |e: String| filmcraft_engine::EngineError::Other(e);
+        s.execute("sequence.open", json!({"item": formato.0}))?;
+        // começa do zero: desliga a animação que existir e liga de novo no primeiro ponto
+        if propriedades_clipe::ler(s, clip, Prop::Posicao, t0).is_some_and(|st| st.animada) {
+            propriedades_clipe::animar(s, clip, Prop::Posicao, t0).map_err(e)?;
+        }
+        propriedades_clipe::escrever(s, clip, Prop::Posicao, t0, posicao(pontos[0].1), true).map_err(e)?;
+        propriedades_clipe::animar(s, clip, Prop::Posicao, t0).map_err(e)?;
+        for (t, c) in pontos {
+            propriedades_clipe::escrever(s, clip, Prop::Posicao, *t, posicao(*c), true).map_err(e)?;
+        }
+        s.execute("sequence.open", json!({"item": principal.0}))?;
+        Ok(())
+    });
+    if s.state.active_sequence != Some(principal) {
+        let _ = s.execute("sequence.open", json!({"item": principal.0}));
+    }
+    r.map_err(|e| e.to_string())?;
+    Ok(pontos.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

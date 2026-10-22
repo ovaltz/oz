@@ -23,6 +23,7 @@ use crate::alcas;
 use crate::analise;
 use crate::edicao;
 use crate::ia;
+use crate::rosto;
 use crate::exportar;
 use crate::formatos;
 use crate::configuracoes;
@@ -135,6 +136,8 @@ pub struct OzVideo {
     analise: Option<JanelaAnalise>,
     /// Janela "Roteiro → vídeo" (IA).
     ia: Option<JanelaIa>,
+    /// "Seguir rosto" em andamento (o formato e a análise, ou o download do detector).
+    seguir: Option<SeguirRosto>,
     roda: Option<Roda>,
     /// Pontos da Caneta ainda não terminados (espaço do motion).
     caneta: Vec<[f64; 2]>,
@@ -248,7 +251,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido" | "--reposicionar-demo" | "--musica" | "--cor-demo" | "--voz-demo" | "--ia" | "--ia-feito"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido" | "--reposicionar-demo" | "--musica" | "--cor-demo" | "--voz-demo" | "--ia" | "--ia-feito" | "--rosto-demo"));
         let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
@@ -296,6 +299,7 @@ impl OzVideo {
             legendas: None,
             analise: None,
             ia: None,
+            seguir: None,
             roda: None,
             caneta: Vec::new(),
             transicoes_tela: Vec::new(),
@@ -528,6 +532,22 @@ impl OzVideo {
             app.recarregar();
             app.ler_palavras_das_legendas();
             app.cursor = Tick(inicio.0 + regua::tick(4.0).0);
+        }
+        // `--rosto-demo`: o vídeo de `OZ_ROSTO_MP4` no começo de uma sequência nova, com o 9:16
+        // seguindo o rosto
+        if args.iter().any(|a| a == "--rosto-demo")
+            && let Ok(mp4) = std::env::var("OZ_ROSTO_MP4")
+        {
+            let _ = app.sessao.execute("file.newSequence", json!({"name": "Rosto", "width": 1920, "height": 1080, "fps": 30, "video": 1, "audio": 1}));
+            let _ = edicao::importar(&mut app.sessao, &mp4, Tick::ZERO);
+            app.recarregar();
+            app.criar_formato(projeto::Formato::Vertical);
+            if let (Some(f), Ok(mut a)) = (app.formatos_derivados().into_iter().next(), rosto::Seguidor::novo(&app.sessao, Tick::ZERO, app.duracao, 0.5)) {
+                while !a.andar(&app.sessao, 4) {}
+                let _ = formatos::seguir_caminho(&mut app.sessao, f.seq, &a.resultado());
+                app.recarregar();
+            }
+            app.cursor = regua::tick(4.5);
         }
         // `--ia`: a janela Roteiro → vídeo aberta com um roteiro de exemplo
         if args.iter().any(|a| a == "--ia") {
@@ -975,6 +995,7 @@ impl eframe::App for OzVideo {
         self.janela_legendas(&ctx);
         self.janela_analise(&ctx);
         self.janela_ia(&ctx);
+        self.andar_seguir_rosto(&ctx);
         self.desenhar_roda(&ctx);
         self.janela_salvar_antes(&ctx);
         self.janela_configuracoes(&ctx);
@@ -1277,10 +1298,16 @@ impl OzVideo {
                 if aba(&mut b, &format!("Janela {}", f.rotulo()), self.janela_formato).on_hover_text("Mostra onde o formato corta; arraste a janela para enquadrar").clicked() {
                     self.janela_formato = !self.janela_formato;
                 }
+                if self.janela_formato && self.motion.is_none() {
+                    b.add_space(4.0);
+                    self.botao_seguir_rosto(&mut b);
+                }
 
             }
         }
 
+        // onde termina o que está à esquerda (o lado direito não pode encostar nele)
+        let fim_esquerda = b.min_rect().right();
         // zoom e qualidade, à direita da barra do visor
         let mut d = ui.new_child(egui::UiBuilder::new().max_rect(barra.shrink2(vec2(16.0, 8.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
         // com a janela do formato à mostra, o canto direito vira "Fora do quadro" (protótipo)
@@ -1291,7 +1318,10 @@ impl OzVideo {
         if janela_visivel {
             let mut fq = self.fora_do_quadro;
             segmentado(&mut d, &mut fq, &[(ForaDoQuadro::Escurecer, "Escurecer"), (ForaDoQuadro::Ocultar, "Ocultar"), (ForaDoQuadro::Mostrar, "Mostrar")]);
-            d.label(egui::RichText::new("Fora do quadro").size(12.0).color(TEXTO_FRACO));
+            // o rótulo só cabe com o visor largo (com "Seguir rosto" a barra fica cheia)
+            if d.min_rect().left() - fim_esquerda > 120.0 {
+                d.label(egui::RichText::new("Fora do quadro").size(12.0).color(TEXTO_FRACO));
+            }
             self.fora_do_quadro = fq;
         } else {
             self.seletores_do_visor(&mut d);
@@ -8203,5 +8233,104 @@ impl OzVideo {
             };
         }
         self.ia = Some(j);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Seguir rosto (crop 9:16)
+// ---------------------------------------------------------------------------------------------
+
+enum SeguirRosto {
+    /// Baixando o detector (1,2 MB) na primeira vez.
+    Baixando(filmcraft_project::ItemId, std::sync::mpsc::Receiver<Result<(), String>>),
+    Analisando(filmcraft_project::ItemId, Box<rosto::Seguidor>),
+}
+
+impl OzVideo {
+    fn botao_seguir_rosto(&mut self, ui: &mut Ui) {
+        match &self.seguir {
+            Some(SeguirRosto::Baixando(..)) => {
+                ui.spinner();
+                ui.label(egui::RichText::new("Baixando o detector de rosto…").size(12.0).color(TEXTO_FRACO));
+            }
+            Some(SeguirRosto::Analisando(_, a)) => {
+                let pct = (a.fracao() * 100.0).round();
+                if ui.small_button("Cancelar").clicked() {
+                    self.seguir = None;
+                }
+                ui.label(egui::RichText::new(format!("Seguindo o rosto… {pct:.0}%")).size(12.0).color(TEXTO_FRACO));
+            }
+            None => {
+                let dica = if rosto::modelo_baixado() {
+                    "A janela do formato acompanha o rosto de quem aparece (analisa o vídeo inteiro; Ctrl+Z desfaz)".to_string()
+                } else {
+                    format!("A janela do formato acompanha o rosto de quem aparece. Na primeira vez baixa o detector de rosto ({} MB).", rosto::MB_MODELO)
+                };
+                if aba(ui, "Seguir rosto", false).on_hover_text(dica).clicked() {
+                    self.comecar_seguir_rosto();
+                }
+            }
+        }
+    }
+
+    fn comecar_seguir_rosto(&mut self) {
+        let Some(f) = self.formatos_derivados().into_iter().next() else { return };
+        if !rosto::modelo_baixado() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(rosto::baixar_modelo());
+            });
+            self.seguir = Some(SeguirRosto::Baixando(f.seq, rx));
+            return;
+        }
+        match rosto::Seguidor::novo(&self.sessao, Tick::ZERO, self.duracao, 0.5) {
+            Ok(a) => self.seguir = Some(SeguirRosto::Analisando(f.seq, Box::new(a))),
+            Err(e) => self.aviso = Some(e),
+        }
+    }
+
+    /// Anda a análise alguns quadros por vez (a tela não trava) e aplica no fim.
+    fn andar_seguir_rosto(&mut self, ctx: &egui::Context) {
+        let Some(estado) = self.seguir.take() else { return };
+        match estado {
+            SeguirRosto::Baixando(f, rx) => match rx.try_recv() {
+                Ok(Ok(())) => self.comecar_seguir_rosto(),
+                Ok(Err(e)) => self.aviso = Some(e),
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    self.seguir = Some(SeguirRosto::Baixando(f, rx));
+                    ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                }
+                Err(_) => self.aviso = Some("O download do detector parou no meio.".into()),
+            },
+            SeguirRosto::Analisando(f, mut a) => {
+                // trocou de sequência no meio: para (a análise olha a principal)
+                if formatos::clipe_aninhado(&self.sessao, self.sessao.state.active_sequence.unwrap_or(f)).is_some() {
+                    self.aviso = Some("Seguir rosto parou: volte para a principal para analisar.".into());
+                    return;
+                }
+                let inicio = std::time::Instant::now();
+                // ~25 ms por quadro da tela: o resto fica para o próximo
+                while !a.terminou() && inicio.elapsed() < std::time::Duration::from_millis(25) {
+                    a.andar(&self.sessao, 1);
+                }
+                if !a.terminou() {
+                    self.seguir = Some(SeguirRosto::Analisando(f, a));
+                    ctx.request_repaint();
+                    return;
+                }
+                if a.com_rosto() == 0 {
+                    self.aviso = Some("Não achei rosto no vídeo (o detector procura rostos de frente).".into());
+                    return;
+                }
+                let r = formatos::seguir_caminho(&mut self.sessao, f, &a.resultado());
+                match r {
+                    Ok(n) => {
+                        self.recarregar();
+                        self.aviso = Some(format!("A janela agora segue o rosto ({n} pontos). Ctrl+Z desfaz; arrastar a janela ajusta um ponto."));
+                    }
+                    Err(e) => self.aviso = Some(format!("Não consegui animar a janela: {e}")),
+                }
+            }
+        }
     }
 }

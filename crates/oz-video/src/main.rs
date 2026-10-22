@@ -21,6 +21,7 @@ mod midia;
 mod modelo;
 mod regua;
 mod roda;
+mod rosto;
 mod som;
 mod tema;
 mod transcricao;

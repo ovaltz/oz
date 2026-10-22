@@ -86,7 +86,7 @@ Nada pela metade.
 ## Limitações conhecidas (ainda não é editor)
 
 - Mudanças feitas dentro do motion são gravadas na hora no `.ozmotion` (não entram no "•" de não salvo).
-- Legendas: a transcrição de verdade (Whisper) ainda não rodou neste PC: falta baixar um modelo.
+- Legendas: transcrição real conferida em 22/10 (whisper-base, fala em português de 10 s em 2,5 s; vícios "né"/"tipo" achados). Falta testar com vídeo gravado de verdade (áudio de câmera/microfone).
 
 ## Próximo passo
 
@@ -95,7 +95,7 @@ Nada pela metade.
 3. **Dono autorizar o download do modelo de transcrição** para o teste de ponta a ponta com um vídeo real com fala (só os testes com falas fixas rodaram até agora).
 4. Legenda: entrada de cada bloco (Salto, Subir, Aparecer) e presets "Salto" e "Sobe suave" feitos em 22/10; o Nível rápido muda o estilo sem transcrever de novo. Falta: entrada palavra por palavra dentro do bloco (cada palavra numa camada).
 5. Análise: legenda em cima do rosto (precisa de detecção de rosto: pedir autorização para baixar o modelo). Vícios de linguagem, saltos de volume, música sem abaixar na fala e legenda rápida demais já estão feitos (22/10).
-6. Formato duplo: ajustes por formato de cada elemento (posição/tamanho de uma legenda só no 9:16), botão "ajustar" nos avisos e crop automático seguindo o rosto (precisa de modelo de rastreamento: pedir autorização para baixar).
+6. Formato duplo: "Seguir rosto" FEITO em 22/10 (rustface/SeetaFace, modelo de 1,2 MB em %APPDATA%/oz-video/modelos/rosto, baixado com hash conferido; testado com vídeo de rosto andando: 12/12 quadros, janela acompanha). "Reposicionar só no 9:16" feito. Falta: "Quebrar linha só no 9:16". Detector só pega rosto de frente.
 7. Pacote para o After: render ProRes 4444 com transparência de cada precomp (o plano pede; hoje formas, mídia e efeitos ficam só listados no relatório). Testar num After de verdade.
 8. Packs: associar .ozpack ao app no instalador. (Preset se adapta ao tamanho do projeto ao aplicar, 22/10. OZ Básico ganhou Tarja nome, Tarja nome e função, Inscreva-se, Abertura e Encerramento em 22/10; miniatura enquadra onde o preset tem conteúdo.)
 

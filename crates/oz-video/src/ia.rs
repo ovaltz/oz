@@ -259,10 +259,11 @@ pub fn texto_da_resposta(r: &Value) -> Result<String, String> {
     if texto.trim().is_empty() { Err("A resposta veio vazia.".into()) } else { Ok(texto) }
 }
 
-/// Pede o script ao Claude (bloqueia: chamar numa thread).
-pub fn pedir_ao_claude(chave: &str, roteiro: &str, lista: &[Midia], formato: (u32, u32)) -> Result<Script, String> {
+/// Cliente HTTPS (TLS em Rust puro, certificados do Windows), o mesmo do download do modelo de
+/// transcrição. Não trata código de erro HTTP como falha: quem chama lê a resposta.
+pub(crate) fn agente_https() -> ureq::Agent {
     let provedor = std::sync::Arc::new(rustls_rustcrypto::provider());
-    let agente: ureq::Agent = ureq::Agent::config_builder()
+    ureq::Agent::config_builder()
         .tls_config(
             ureq::tls::TlsConfig::builder()
                 .provider(ureq::tls::TlsProvider::Rustls)
@@ -273,7 +274,12 @@ pub fn pedir_ao_claude(chave: &str, roteiro: &str, lista: &[Midia], formato: (u3
         .timeout_global(Some(std::time::Duration::from_secs(600)))
         .http_status_as_error(false)
         .build()
-        .into();
+        .into()
+}
+
+/// Pede o script ao Claude (bloqueia: chamar numa thread).
+pub fn pedir_ao_claude(chave: &str, roteiro: &str, lista: &[Midia], formato: (u32, u32)) -> Result<Script, String> {
+    let agente = agente_https();
     let corpo = serde_json::to_string(&corpo_do_pedido(roteiro, lista, formato)).map_err(|e| e.to_string())?;
     let mut resp = agente
         .post(URL_API)
