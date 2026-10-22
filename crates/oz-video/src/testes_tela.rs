@@ -501,7 +501,7 @@ fn botao_de_entrada_escala_muda_a_animacao_do_texto() {
 }
 
 #[test]
-fn analise_mede_e_mostra_as_quatro_notas() {
+fn analise_mede_e_mostra_as_cinco_notas() {
     use egui_kittest::kittest::Queryable;
     let mut h = abrir();
     // com falas (transcritor de teste) para ter ritmo e legendas
@@ -521,7 +521,7 @@ fn analise_mede_e_mostra_as_quatro_notas() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     let Some(EstadoAnalise::Pronta(rel)) = h.state().analise.as_ref().map(|j| &j.estado) else { unreachable!() };
-    assert_eq!(rel.notas.len(), 4);
+    assert_eq!(rel.notas.len(), 5);
     assert!(rel.notas.iter().all(|(_, n)| n.is_some()), "{:?}", rel.notas);
     assert!(rel.problemas.iter().any(|p| p.categoria == analise::Categoria::Legendas), "fala sem legenda");
     h.run_steps(1);

@@ -3974,6 +3974,37 @@ impl OzVideo {
             .collect()
     }
 
+    /// Blocos de legenda na tela e músicas, para a análise.
+    fn extras_da_analise(&self) -> analise::Extras {
+        let mut blocos = Vec::new();
+        for c in self.trilhas.iter().flat_map(|t| &t.clipes) {
+            let Some(dados) = c
+                .arquivo_motion
+                .as_ref()
+                .and_then(|a| std::fs::read(a).ok())
+                .and_then(|b| oz_ponte::ler_extras(&b))
+                .and_then(|e| e.get(oz_ponte::legendas::CHAVE_EXTRA).cloned())
+                .and_then(|d| serde_json::from_value::<oz_ponte::legendas::DadosLegendas>(d).ok())
+            else {
+                continue;
+            };
+            let Some(primeira) = dados.palavras.first().map(|p| p.inicio) else { continue };
+            // a primeira palavra está no começo do clipe; cada bloco fica até o próximo começar
+            let na_timeline = |t: i64| Tick(c.inicio.0 + t - primeira.0 - c.corte_inicio.0);
+            // os mesmos blocos que o motion de legendas monta (tamanho, pausas e pontuação)
+            let grupos = oz_ponte::legendas::blocos(&dados.palavras, dados.estilo.palavras_por_bloco);
+            for (k, g) in grupos.iter().enumerate() {
+                let fim = grupos.get(k + 1).map_or(g.palavras.last().map_or(0, |p| p.fim.0), |prox| prox.inicio().0);
+                let (a, b) = (na_timeline(g.inicio().0), na_timeline(fim));
+                if b > c.inicio && a < c.fim {
+                    blocos.push((a.max(c.inicio), b.min(c.fim)));
+                }
+            }
+        }
+        let musicas = self.trilhas.iter().flat_map(|t| &t.clipes).filter(|c| self.cor_do_clipe(c) == COR_MUSICA).map(|c| (c.id, c.inicio, c.fim, c.abaixa_na_fala)).collect();
+        analise::Extras { blocos_legenda: blocos, musicas }
+    }
+
     fn clipes_de_audio(&self) -> Vec<ClipId> {
         self.trilhas.iter().filter(|t| t.sigla.starts_with('A')).flat_map(|t| t.clipes.iter().map(|c| c.id)).collect()
     }
@@ -4018,7 +4049,8 @@ impl OzVideo {
             match rx.try_recv() {
                 Ok(m) => {
                     let palavras = transcricao::palavras(&mut self.sessao);
-                    j.estado = EstadoAnalise::Pronta(analise::avaliar(&m, &palavras, &self.trechos_com_legenda(), j.destino));
+                    let extras = self.extras_da_analise();
+                    j.estado = EstadoAnalise::Pronta(analise::avaliar_completo(&m, &palavras, &self.trechos_com_legenda(), &extras, j.destino));
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(100)),
                 Err(_) => j.estado = EstadoAnalise::Parada,
@@ -4040,7 +4072,7 @@ impl OzVideo {
                     }
                 });
             });
-            ui.label(egui::RichText::new("Só o que dá para medir: áudio, falas vazias, ritmo e legendas. Sem nota de viralidade.").small().color(TEXTO_FRACO));
+            ui.label(egui::RichText::new("Só o que dá para medir: áudio, falas vazias, ritmo, legendas e vícios de linguagem. Sem nota de viralidade.").small().color(TEXTO_FRACO));
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 rotulo(ui, "DESTINO");
@@ -4076,17 +4108,22 @@ impl OzVideo {
                     } else {
                         ui.horizontal(|ui| {
                             rotulo(ui, &format!("PROBLEMAS · {}", rel.problemas.len()));
-                            let n_silencios = rel.problemas.iter().filter(|p| matches!(p.correcao, Some(analise::Correcao::CortarTrecho(..)))).count();
-                            if n_silencios > 1 {
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.button(format!("Cortar os {n_silencios} silêncios")).clicked() {
-                                        cortar_todos = Some(rel.problemas.clone());
-                                    }
-                                });
-                            }
+                            // "cortar todos" por tipo: silêncios e vícios
+                            let cortaveis = |cat: analise::Categoria| rel.problemas.iter().filter(|p| p.categoria == cat && matches!(p.correcao, Some(analise::Correcao::CortarTrecho(..)))).cloned().collect::<Vec<_>>();
+                            let (silencios, vicios) = (cortaveis(analise::Categoria::FalasVazias), cortaveis(analise::Categoria::Vicios));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if vicios.len() > 1 && ui.button(format!("Cortar os {} vícios", vicios.len())).clicked() {
+                                    cortar_todos = Some(vicios.clone());
+                                }
+                                if silencios.len() > 1 && ui.button(format!("Cortar os {} silêncios", silencios.len())).clicked() {
+                                    cortar_todos = Some(silencios.clone());
+                                }
+                            });
                         });
                         ui.add_space(4.0);
-                        egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+                        // a altura acompanha a lista (até 300 px; mais que isso, rola)
+                        let altura = (rel.problemas.len() as f32 * 34.0).min(300.0);
+                        egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(altura).show(ui, |ui| {
                             for p in &rel.problemas {
                                 ui.horizontal(|ui| {
                                     ui.label(egui::RichText::new(p.categoria.nome().to_uppercase()).font(tema::mono(10.0)).color(ROTULO));
@@ -4099,6 +4136,7 @@ impl OzVideo {
                                                 analise::Correcao::AjustarVolume(db) if *db > 0.0 => "Subir volume",
                                                 analise::Correcao::AjustarVolume(_) => "Baixar volume",
                                                 analise::Correcao::GerarLegendas => "Gerar legendas",
+                                                analise::Correcao::AbaixarNaFala(_) => "Abaixar na fala",
                                             };
                                             if ui.button(nome).clicked() {
                                                 acao = Some(c.clone());
@@ -4139,7 +4177,7 @@ impl OzVideo {
 
 /// Cartão de nota: o número grande, a categoria embaixo. Sem nota = "—" (nada para medir).
 fn cartao_nota(ui: &mut Ui, nome: &str, nota: Option<u8>) {
-    let (r, _) = ui.allocate_exact_size(vec2(140.0, 76.0), Sense::hover());
+    let (r, _) = ui.allocate_exact_size(vec2(112.0, 76.0), Sense::hover());
     let p = ui.painter();
     p.rect(r, 12.0, FUNDO, Stroke::new(1.0, BORDA), StrokeKind::Inside);
     let (texto, cor) = match nota {

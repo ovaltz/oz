@@ -95,7 +95,7 @@ Nada pela metade.
 2. Dono segue `docs/testes/roteiro-edicao-basica.md` (21 passos).
 3. **Dono autorizar o download do modelo de transcrição** para o teste de ponta a ponta com um vídeo real com fala (só os testes com falas fixas rodaram até agora).
 4. Mais presets de legenda (o "nível rápido" depois de criada, sem gerar de novo) e animação de entrada por palavra.
-5. Análise: vícios de linguagem ("né", "tipo", "éé"), saltos de volume, música brigando com a voz, legenda rápida demais/em cima do rosto.
+5. Análise: legenda em cima do rosto (precisa de detecção de rosto: pedir autorização para baixar o modelo). Vícios de linguagem, saltos de volume, música sem abaixar na fala e legenda rápida demais já estão feitos (22/10).
 6. Formato duplo: ajustes por formato de cada elemento (posição/tamanho de uma legenda só no 9:16), botão "ajustar" nos avisos e crop automático seguindo o rosto (precisa de modelo de rastreamento: pedir autorização para baixar).
 7. Pacote para o After: render ProRes 4444 com transparência de cada precomp (o plano pede; hoje formas, mídia e efeitos ficam só listados no relatório). Testar num After de verdade.
 8. Packs: associar .ozpack ao app no instalador; adaptar o preset ao formato (9:16) ao aplicar; mais presets no OZ Básico (vinhetas, tarjas).
