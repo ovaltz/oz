@@ -102,6 +102,7 @@ Nada pela metade.
 ## Pedidos do dono para depois (anotados 20/10, noite; "não parar o que está fazendo")
 
 - **Alinhar com o protótipo** (`docs/prototipo/README.md`, lista do que falta).
+- **Painel de IA (22/10):** colar o roteiro e o app montar tudo no OZ Vídeo. Proposta enviada ao dono (roteiro → plano de edição → comandos do FilmCraft); aguardando escolha de onde a IA roda (API do Claude x modelo local) antes de começar.
 - Menu superior: primeira versão feita (Arquivo, Editar, Texto, Efeitos, Presets, Janela, Ajuda); crescer junto com as funções novas.
 
 ## Dúvidas abertas para o dono
