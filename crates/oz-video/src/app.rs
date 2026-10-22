@@ -245,7 +245,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido" | "--reposicionar-demo"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido" | "--reposicionar-demo" | "--musica"));
         let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
@@ -480,6 +480,15 @@ impl OzVideo {
                         app.abrir_motion(clip);
                     }
                 }
+            }
+        }
+        // `--musica`: a música escolhida (painel de volume, fades e abaixar na fala)
+        if args.iter().any(|a| a == "--musica") {
+            let musica = app.trilhas.iter().flat_map(|t| &t.clipes).find(|c| app.cor_do_clipe(c) == COR_MUSICA).map(|c| c.id);
+            if let Some(id) = musica {
+                app.selecionar(id);
+                let _ = edicao::fade_audio(&mut app.sessao, id, true, Some(1.0));
+                app.recarregar();
             }
         }
         if args.iter().any(|a| a == "--selecionar-clipe") {
@@ -1693,6 +1702,13 @@ impl OzVideo {
             p.vline(x, (r.top() + 6.0)..=(r.top() + 19.0), Stroke::new(1.0, Color32::from_gray(0x2A)));
             p.text(Pos2::new(x + 4.0, r.top() + 6.0), Align2::LEFT_TOP, regua::rotulo(s), tema::mono(10.0), ROTULO);
         }
+        // marcadores (M): losango verde na base da régua
+        for (t, _) in edicao::marcadores(&self.sessao) {
+            let x = self.regua.x(t);
+            if r.x_range().contains(x) {
+                losango(p, Pos2::new(x, r.bottom() - 6.0), COR_MUSICA);
+            }
+        }
         if let Some(m) = &self.motion {
             // barra fina de "trecho do motion" na régua
             let a = self.regua.x(m.mapa.inicio_clipe).max(r.left());
@@ -1901,6 +1917,7 @@ impl OzVideo {
     /// Bordas de todos os clipes (menos `exceto`), o cursor e o começo do vídeo: os alvos do ímã.
     fn alvos_ima(&self, exceto: Option<ClipId>) -> Vec<Tick> {
         let mut v = vec![Tick::ZERO, self.cursor];
+        v.extend(edicao::marcadores(&self.sessao).into_iter().map(|(t, _)| t));
         for c in self.trilhas.iter().flat_map(|t| &t.clipes).filter(|c| Some(c.id) != exceto) {
             v.push(c.inicio);
             v.push(c.fim);
@@ -2048,7 +2065,9 @@ impl OzVideo {
     fn clique_timeline(&mut self, pt: Pos2, linhas: &[(String, Rect)], regua_r: Rect, duplo: bool, tolerancia: Tick) {
         self.shift_no_clique = self.ctx_ultimo.input(|i| i.modifiers.shift);
         if pt.y <= regua_r.bottom() {
-            self.cursor = Tick(self.regua.tempo(pt.x).0.clamp(0, self.duracao.0));
+            let t = Tick(self.regua.tempo(pt.x).0.clamp(0, self.duracao.0));
+            let marcas: Vec<Tick> = edicao::marcadores(&self.sessao).into_iter().map(|(m, _)| m).collect();
+            self.cursor = edicao::imantar(t, &marcas, Tick(self.regua.tempo(self.regua.x0 + 6.0).0 - self.regua.tempo(self.regua.x0).0)).0;
             return;
         }
         let Some((c, _)) = self.clipe_em(pt, linhas) else {
@@ -2249,6 +2268,24 @@ impl OzVideo {
                 self.caneta.clear();
             } else if !ctrl && tecla(egui::Key::V) {
                 self.ferramenta = Ferramenta::Selecao;
+            }
+            return;
+        }
+        // marcadores: M põe/tira no cursor, Shift+M vai para o próximo, Alt+M para o anterior
+        let alt = ctx.input(|i| i.modifiers.alt);
+        if !ctrl && tecla(egui::Key::M) {
+            let marcas = edicao::marcadores(&self.sessao);
+            if shift {
+                if let Some((t, _)) = marcas.iter().find(|(t, _)| *t > self.cursor) {
+                    self.cursor = *t;
+                }
+            } else if alt {
+                if let Some((t, _)) = marcas.iter().rev().find(|(t, _)| *t < self.cursor) {
+                    self.cursor = *t;
+                }
+            } else {
+                let r = edicao::alternar_marcador(&mut self.sessao, self.cursor);
+                self.depois_de_editar(r);
             }
             return;
         }
@@ -7535,6 +7572,30 @@ impl OzVideo {
         });
         if soltar && (v - atual).abs() > 1e-9 {
             let r = edicao::volume(&mut self.sessao, c.id, v);
+            self.depois_de_editar(r);
+        }
+        ui.add_space(8.0);
+        let mut fade: Option<(bool, Option<f64>)> = None;
+        for (entrada, nome) in [(true, "Fade de entrada"), (false, "Fade de saída")] {
+            let atual = edicao::fade_do_clipe(&self.sessao, c.id, entrada);
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(nome).size(12.0).color(TEXTO_FRACO));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    for (seg, rotulo_fade) in [(Some(1.0), "1 s"), (Some(0.5), "0,5 s"), (None, "Sem")] {
+                        let ativo = match (atual, seg) {
+                            (None, None) => true,
+                            (Some(a), Some(b)) => (a - b).abs() < 0.05,
+                            _ => false,
+                        };
+                        if aba(ui, rotulo_fade, ativo).clicked() && !ativo {
+                            fade = Some((entrada, seg));
+                        }
+                    }
+                });
+            });
+        }
+        if let Some((entrada, seg)) = fade {
+            let r = edicao::fade_audio(&mut self.sessao, c.id, entrada, seg);
             self.depois_de_editar(r);
         }
     }

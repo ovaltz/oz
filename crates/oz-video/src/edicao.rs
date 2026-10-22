@@ -400,6 +400,73 @@ pub fn tirar_transicao(s: &mut Session, clipe: ClipId, entrada: bool) -> Resulta
     exec(s, "sequence.removeTransition", json!({"transitions": [id.0]}))
 }
 
+/// Fade do áudio na borda do clipe (`entrada` = começo). `None` tira; com outro clipe encostado,
+/// vira uma transição entre os dois (constant power).
+pub fn fade_audio(s: &mut Session, clipe: ClipId, entrada: bool, segundos: Option<f64>) -> Resultado {
+    let antiga = transicao_do_clipe(s, clipe, entrada).map(|t| t.0);
+    let fps = s.active_sequence().map_or(30.0, |q| q.settings.frame_rate.num as f64 / q.settings.frame_rate.den.max(1) as f64);
+    s.edit_group("Fade de áudio", |s| {
+        if let Some(id) = antiga {
+            s.execute("sequence.removeTransition", json!({"transitions": [id.0]}))?;
+        }
+        if let Some(seg) = segundos {
+            let quadros = (seg * fps).round().max(2.0) as i64;
+            s.execute("sequence.applyAudioTransition", json!({"clip": clipe.0, "edge": if entrada { "in" } else { "out" }, "effect": "constant_power", "frames": quadros}))?;
+        }
+        Ok(())
+    })
+    .map_err(|e| e.to_string())
+}
+
+/// Duração (s) do fade na borda do clipe, se houver.
+pub fn fade_do_clipe(s: &Session, clipe: ClipId, entrada: bool) -> Option<f64> {
+    let fps = s.active_sequence().map(|q| q.settings.frame_rate.num as f64 / q.settings.frame_rate.den.max(1) as f64)?;
+    transicao_do_clipe(s, clipe, entrada).map(|(_, _, q)| q as f64 / fps)
+}
+
+/// Marcadores da sequência aberta: (instante, nome).
+pub fn marcadores(s: &Session) -> Vec<(Tick, String)> {
+    s.active_sequence().map(|q| q.markers.iter().map(|m| (m.start, m.name.clone())).collect()).unwrap_or_default()
+}
+
+/// Põe um marcador em `t`; se já houver um ali (até meio quadro de distância), tira.
+pub fn alternar_marcador(s: &mut Session, t: Tick) -> Resultado {
+    let meio_quadro = s.active_sequence().map_or(0, |q| q.settings.frame_rate.frame_duration().0 / 2);
+    if let Some((m, _)) = marcadores(s).into_iter().find(|(m, _)| (m.0 - t.0).abs() <= meio_quadro) {
+        s.set_playhead(m);
+        return exec(s, "markers.clearCurrent", json!({}));
+    }
+    // no quadro certo (o cursor e o "tirar" trabalham em quadros)
+    let t = s.active_sequence().map_or(t, |q| q.settings.frame_rate.snap_nearest(t));
+    exec(s, "markers.add", json!({"time": t.0}))
+}
+
+#[cfg(test)]
+mod tests_fade_marcadores {
+    use super::*;
+
+    #[test]
+    fn fade_de_audio_entra_troca_e_sai_e_marcador_alterna() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        let musica = s.active_sequence().unwrap().audio_tracks.iter().find(|t| t.items.len() == 1).map(|t| t.items[0].id).expect("música sozinha numa trilha");
+        fade_audio(&mut s, musica, true, Some(1.0)).unwrap();
+        assert!((fade_do_clipe(&s, musica, true).unwrap() - 1.0).abs() < 0.05);
+        fade_audio(&mut s, musica, false, Some(0.5)).unwrap();
+        assert!((fade_do_clipe(&s, musica, false).unwrap() - 0.5).abs() < 0.05);
+        fade_audio(&mut s, musica, true, Some(0.5)).unwrap();
+        assert!((fade_do_clipe(&s, musica, true).unwrap() - 0.5).abs() < 0.05, "troca, não soma");
+        fade_audio(&mut s, musica, true, None).unwrap();
+        assert!(fade_do_clipe(&s, musica, true).is_none());
+        let t = Tick(filmcraft_time::TICKS_PER_SECOND * 3 + 7);
+        let antes = marcadores(&s).len();
+        alternar_marcador(&mut s, t).unwrap();
+        assert_eq!(marcadores(&s).len(), antes + 1);
+        alternar_marcador(&mut s, t).unwrap();
+        assert_eq!(marcadores(&s).len(), antes, "o segundo M no mesmo lugar tira");
+    }
+}
+
 #[cfg(test)]
 mod tests_transicao {
     use super::*;

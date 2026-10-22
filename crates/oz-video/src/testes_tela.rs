@@ -1204,3 +1204,23 @@ fn arrastar_video_leva_o_audio_ligado_junto_na_previa() {
     let musica = app.trilhas.iter().find(|t| t.sigla == "A2").unwrap().clipes[0].id;
     assert!(!junto.contains(&musica), "a música não está ligada ao vídeo");
 }
+
+#[test]
+fn m_poe_marcador_no_cursor_e_shift_m_vai_ao_proximo() {
+    let mut h = abrir();
+    h.state_mut().cursor = regua::tick(1.0);
+    let antes = edicao::marcadores(&h.state().sessao).len();
+    h.key_press(Key::M);
+    h.run_steps(2);
+    assert_eq!(edicao::marcadores(&h.state().sessao).len(), antes + 1);
+    let proximo = edicao::marcadores(&h.state().sessao).into_iter().map(|(t, _)| t).find(|t| *t > h.state().cursor).unwrap();
+    h.key_press_modifiers(Modifiers::SHIFT, Key::M);
+    h.run_steps(2);
+    assert_eq!(h.state().cursor, proximo);
+    h.key_press_modifiers(Modifiers::ALT, Key::M);
+    h.run_steps(2);
+    assert!(h.state().cursor < proximo, "Alt+M volta");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    assert_eq!(edicao::marcadores(&h.state().sessao).len(), antes, "Ctrl+Z tira o marcador");
+}
