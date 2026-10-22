@@ -3,6 +3,13 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-22 — Ajuste só num formato
+
+### Técnico (a IA decidiu; impacto registrado)
+- **"Reposicionar só no 9:16" = cópia do clipe no formato, por cima da principal aninhada**, trazida para dentro da janela (reduzida só se não couber, folga de 4%), com o nome "<clipe> · só no 9:16". · O FilmCraft desenha a sequência aninhada inteira (não dá para esconder um clipe só dentro de um formato); como o original está fora da janela, a cópia não aparece em dobro. Um passo só no desfazer. O aviso do clipe some quando existe a cópia.
+- Limite conhecido: a cópia não acompanha edições posteriores do original (corte, posição na timeline); se a janela andar até o original, ele aparece junto. Para isso e para "Quebrar linha só no 9:16" (a legenda está dentro da janela e não pode ser escondida no aninhamento) o formato precisaria virar cópias sincronizadas de todos os clipes, em vez de aninhar a principal. Não feito.
+- **RESULTADO 9:16 ao lado do visor**: o formato montado pelo servidor de quadros em ¼ do tamanho, sem a tela esperar.
+
 ## 2026-10-20 — Formato de pack
 
 ### Técnico (a IA decidiu; impacto registrado)

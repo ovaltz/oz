@@ -216,10 +216,12 @@ pub struct OzVideo {
     keys_sel: Vec<(usize, Tick)>,
     /// Mostrar a janela do formato derivado (ex.: 9:16) sobre a principal.
     janela_formato: bool,
+    /// Prévia do formato derivado ao lado do visor (RESULTADO 9:16): a chave do quadro mostrado.
+    resultado: Option<((filmcraft_project::ItemId, i64, u64), egui::TextureHandle)>,
     primeiro_passo_janela: bool,
     /// Último cálculo dos avisos do formato (cursor, revisões, janela) → avisos.
     #[allow(clippy::type_complexity)]
-    avisos_cache: std::cell::RefCell<Option<((i64, u64, u64, [i64; 4]), Vec<String>)>>,
+    avisos_cache: std::cell::RefCell<Option<((i64, u64, u64, [i64; 4]), Vec<AvisoFormato>)>>,
     /// A roda fica aberta sem segurar a tecla (só para conferir a tela).
     roda_presa: bool,
     /// O som tocando junto com o play.
@@ -242,7 +244,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido" | "--reposicionar-demo"));
         let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
@@ -335,6 +337,7 @@ impl OzVideo {
             quadro_mostrado: -1,
             keys_sel: Vec::new(),
             janela_formato: false,
+            resultado: None,
             primeiro_passo_janela: false,
             avisos_cache: std::cell::RefCell::new(None),
             roda_presa: false,
@@ -415,6 +418,25 @@ impl OzVideo {
                 app.selecionar(id);
                 let _ = propriedades_clipe::escrever_recorte(&mut app.sessao, id, [18.0, 0.0, 18.0, 10.0], true);
                 app.ferramenta = Ferramenta::Recorte;
+            }
+        }
+        // `--reposicionar-demo`: o vídeo de cima pequeno no canto, fora do 9:16 (com `--feito`, já
+        // reposicionado só no 9:16)
+        if args.iter().any(|a| a == "--reposicionar-demo") {
+            app.cursor = regua::tick(6.5);
+            let t = app.cursor;
+            let pip = app.trilhas.iter().find(|tr| tr.sigla == "V2").and_then(|tr| tr.clipes.iter().find(|c| c.inicio <= t && t < c.fim)).map(|c| c.id);
+            if let Some(pip) = pip {
+                let _ = propriedades_clipe::escrever(&mut app.sessao, pip, oz_ponte::propriedades::Prop::Escala, t, oz_ponte::propriedades::Valor::Um(30.0), true);
+                let _ = propriedades_clipe::escrever(&mut app.sessao, pip, oz_ponte::propriedades::Prop::Posicao, t, oz_ponte::propriedades::Valor::XY(1700.0, 200.0), true);
+                app.recarregar();
+                app.criar_formato(projeto::Formato::Vertical);
+                if args.iter().any(|a| a == "--feito")
+                    && let Some(f) = app.formatos_derivados().into_iter().next()
+                {
+                    let _ = formatos::reposicionar_no_formato(&mut app.sessao, f.seq, pip, t);
+                    app.recarregar();
+                }
             }
         }
         if args.iter().any(|a| a == "--formato-9-16") {
@@ -1205,6 +1227,17 @@ impl OzVideo {
             self.seletores_do_visor(&mut d);
         }
 
+        // com a janela do formato à mostra, o resultado do formato fica numa coluna à direita
+        let palco = match self.formatos_derivados().into_iter().next().filter(|_| janela_visivel) {
+            Some(f) => {
+                let (fw, fh) = (f.tamanho.0 as f32, f.tamanho.1 as f32);
+                let largura = ((palco.height() - 70.0) * fw / fh).min(palco.width() * 0.3).max(80.0);
+                let coluna = Rect::from_min_max(Pos2::new(palco.right() - largura - 24.0, palco.top()), palco.max);
+                self.resultado_do_formato(ui, coluna.shrink2(vec2(12.0, 0.0)), &f);
+                Rect::from_min_max(palco.min, Pos2::new(coluna.left(), palco.bottom()))
+            }
+            None => palco,
+        };
         let mut imagem: Option<Rect> = None;
         let fonte_imagem = match self.visor_gpu {
             Some((id, (w, h))) => Some((id, [w as usize, h as usize])),
@@ -4371,29 +4404,42 @@ impl OzVideo {
             v
         });
         // avisos em cartões (protótipo): bolinha âmbar, o que acontece e uma ação
-        let mut mostrar: Option<String> = None;
+        let mut mostrar: Option<ClipId> = None;
+        let mut reposicionar: Option<ClipId> = None;
         for (k, a) in avisos.iter().take(3).enumerate() {
             let largura = (r.width() - 24.0).min(620.0);
             let caixa = Rect::from_center_size(Pos2::new(r.center().x, r.bottom() - 26.0 - k as f32 * 46.0), vec2(largura, 40.0));
             let pinta = ui.painter();
             pinta.rect(caixa, 12.0, SUPERFICIE, Stroke::new(1.0, BORDA), StrokeKind::Inside);
             pinta.circle_filled(caixa.left_center() + vec2(18.0, 0.0), 4.0, Color32::from_rgb(0xE8, 0xA8, 0x3A));
-            pinta.text(caixa.left_center() + vec2(32.0, 0.0), Align2::LEFT_CENTER, format!("{a} fica fora do {}.", f.rotulo()), egui::FontId::proportional(12.5), TEXTO);
-            let b = Rect::from_min_max(caixa.right_center() + vec2(-96.0, -14.0), caixa.right_center() + vec2(-8.0, 14.0));
+            let texto = if a.inteiro { format!("{} fica fora do {}.", a.texto, f.rotulo()) } else { format!("{} passa da janela do {}.", a.texto, f.rotulo()) };
+            pinta.text(caixa.left_center() + vec2(32.0, 0.0), Align2::LEFT_CENTER, texto, egui::FontId::proportional(12.5), TEXTO);
+            let rotulo_botao = if a.inteiro { format!("Reposicionar só no {}", f.rotulo()) } else { "Mostrar".to_string() };
+            let gb = ui.fonts_mut(|fo| fo.layout_no_wrap(rotulo_botao, tema::forte(12.0), FUNDO));
+            let b = Rect::from_min_max(caixa.right_center() + vec2(-gb.size().x - 32.0, -14.0), caixa.right_center() + vec2(-8.0, 14.0));
             let rb = ui.interact(b, ui.id().with(("aviso-formato", k)), Sense::click());
+            rb.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, gb.text()));
             pinta.rect_filled(b, 14.0, if rb.hovered() { Color32::WHITE } else { DESTAQUE });
-            pinta.text(b.center(), Align2::CENTER_CENTER, "Mostrar", tema::forte(12.0), FUNDO);
+            pinta.galley(b.center() - gb.size() / 2.0, gb, FUNDO);
             if rb.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
-            if rb.on_hover_text("Escolhe o elemento para reposicionar (ajuste só no formato: em breve)").clicked() {
-                mostrar = Some(a.clone());
+            let dica = if a.inteiro { "Põe uma cópia dentro do formato, só nele; a principal não muda" } else { "Escolhe o elemento para ajustar" };
+            if rb.on_hover_text(dica).clicked() {
+                if a.inteiro { reposicionar = Some(a.clip) } else { mostrar = Some(a.clip) }
             }
         }
-        if let Some(nome) = mostrar {
-            let alvo = nome.split(" › ").next().unwrap_or(&nome).to_string();
-            if let Some(id) = self.trilhas.iter().flat_map(|t| &t.clipes).find(|c| c.nome == alvo || c.nome.trim_end_matches(".ozmotion") == alvo).map(|c| c.id) {
-                self.selecionar(id);
+        if let Some(id) = mostrar {
+            self.selecionar(id);
+        }
+        if let Some(id) = reposicionar {
+            let r = formatos::reposicionar_no_formato(&mut self.sessao, f.seq, id, t).map(|_| serde_json::Value::Null).map_err(|e| e.to_string());
+            match r {
+                Ok(_) => {
+                    self.recarregar();
+                    self.aviso = Some(format!("Reposicionado só no {} (Ctrl+Z desfaz). A principal não mudou.", f.rotulo()));
+                }
+                Err(e) => self.aviso = Some(format!("Não consegui reposicionar: {e}")),
             }
         }
 
@@ -4420,7 +4466,7 @@ impl OzVideo {
 impl OzVideo {
     /// Avisos do formato duplo: o que aparece no cursor e fica cortado pela janela do formato
     /// (por exemplo, uma tarja ou legenda passando da largura do 9:16).
-    fn avisos_de_formato(&self, j: [f64; 4]) -> Vec<String> {
+    fn avisos_de_formato(&self, j: [f64; 4]) -> Vec<AvisoFormato> {
         let mut out = Vec::new();
         let t = self.cursor;
         let cortada = |cantos: &[[f64; 2]; 4]| {
@@ -4435,8 +4481,10 @@ impl OzVideo {
             let toca = x1 > j[0] && x0 < j[2] && y1 > j[1] && y0 < j[3];
             // o que cobre a janela de lado a lado (um vídeo de fundo) é cortado de propósito
             let fundo = x0 <= j[0] + 1.0 && x1 >= j[2] - 1.0;
-            toca && !dentro && !fundo
+            (toca && !dentro && !fundo, !dentro && !fundo)
         };
+        let formato = self.formatos_derivados().into_iter().next().map(|f| f.seq);
+        let seq = self.sessao.active_sequence();
         for tr in self.trilhas.iter().filter(|t| t.sigla.starts_with('V')) {
             for c in tr.clipes.iter().filter(|c| c.inicio <= t && t < c.fim) {
                 match &c.arquivo_motion {
@@ -4451,17 +4499,21 @@ impl OzVideo {
                                 let v = mat.apply(filmcraft_geom::Vec2::new(k[0], k[1]));
                                 [v.x, v.y]
                             });
-                            if cortada(&m) {
+                            if cortada(&m).0 {
                                 let nome = proj.comp(comp).and_then(|cc| cc.layers.get(i)).map(|l| l.name.clone()).unwrap_or_default();
-                                out.push(format!("{} › {}", c.nome.trim_end_matches(".ozmotion"), nome));
+                                out.push(AvisoFormato { texto: format!("{} › {}", c.nome.trim_end_matches(".ozmotion"), nome), clip: c.id, inteiro: false });
                             }
                         }
                     }
                     None => {
-                        if let Some(cx) = alcas::caixas(&self.sessao, &self.trilhas, t).into_iter().find(|k| k.clip == c.id)
-                            && cortada(&cx.cantos)
+                        // um vídeo inteiro fora (uma webcam no canto) também avisa; com ajuste só
+                        // no formato, já está resolvido
+                        let ajustado = formato.zip(seq.and_then(|q| q.find_item(c.id))).is_some_and(|(f, (_, it))| formatos::tem_ajuste(&self.sessao, f, it));
+                        if !ajustado
+                            && let Some(cx) = alcas::caixas(&self.sessao, &self.trilhas, t).into_iter().find(|k| k.clip == c.id)
+                            && cortada(&cx.cantos).1
                         {
-                            out.push(c.nome.clone());
+                            out.push(AvisoFormato { texto: c.nome.clone(), clip: c.id, inteiro: true });
                         }
                     }
                 }
@@ -6123,6 +6175,15 @@ fn paleta_clipe(borda: Color32) -> (Color32, Color32) {
 }
 
 /// O motion de um clipe lido do disco (Nível rápido).
+/// Um aviso do formato duplo: o que passa da janela (uma camada de motion) ou fica fora dela (um
+/// vídeo inteiro, que dá para reposicionar só no formato).
+#[derive(Clone, Debug, PartialEq)]
+struct AvisoFormato {
+    texto: String,
+    clip: ClipId,
+    inteiro: bool,
+}
+
 struct MotionRapido {
     clip: ClipId,
     revisao: u64,
@@ -7506,5 +7567,47 @@ impl OzVideo {
             self.parar_play();
             self.cursor = Tick(k.0.clamp(0, self.duracao.0));
         }
+    }
+}
+
+impl OzVideo {
+    /// RESULTADO 9:16 (protótipo): o formato derivado como vai sair, no instante do cursor.
+    /// Montado nas threads do servidor de quadros em ¼ do tamanho; a tela não espera.
+    fn resultado_do_formato(&mut self, ui: &mut Ui, coluna: Rect, f: &formatos::InfoFormato) {
+        let p = ui.painter_at(coluna);
+        p.text(coluna.left_top() + vec2(0.0, 14.0), Align2::LEFT_TOP, format!("RESULTADO {}", f.rotulo()), tema::mono(10.5), ROTULO);
+        let (fw, fh) = (f.tamanho.0 as f32, f.tamanho.1 as f32);
+        let caixa_max = Rect::from_min_max(coluna.left_top() + vec2(0.0, 36.0), coluna.right_bottom() - vec2(0.0, 30.0));
+        let k = (caixa_max.width() / fw).min(caixa_max.height() / fh);
+        let caixa = Rect::from_min_size(caixa_max.min, vec2(fw * k, fh * k));
+        p.rect_filled(caixa, 8.0, FUNDO_VISOR);
+        let revisao = self.sessao.revision.wrapping_add(self.revisao_motion << 32);
+        let quadro = self.sessao.project.sequence(f.seq).map(|q| q.settings.frame_rate.frame_at(self.cursor)).unwrap_or(0);
+        let chave = (f.seq, quadro, revisao);
+        if self.resultado.as_ref().is_none_or(|(c, _)| *c != chave) {
+            match self.quadros.imagem(&self.sessao, f.seq, self.cursor, 0.25, revisao, false) {
+                Some((fk, img)) => {
+                    let imagem = quadros::para_tela(&img);
+                    match &mut self.resultado {
+                        Some((_, t)) => t.set(imagem, TextureOptions::LINEAR),
+                        None => self.resultado = Some((chave, ui.ctx().load_texture("resultado-formato", imagem, TextureOptions::LINEAR))),
+                    }
+                    // o pronto mais perto fica à mostra até chegar o pedido
+                    let exato = fk.frame >= 0;
+                    if let Some((c, _)) = &mut self.resultado {
+                        *c = if exato { chave } else { (f.seq, -1, revisao) };
+                    }
+                    if !exato {
+                        ui.ctx().request_repaint_after(std::time::Duration::from_millis(16));
+                    }
+                }
+                None => ui.ctx().request_repaint_after(std::time::Duration::from_millis(16)),
+            }
+        }
+        if let Some((_, t)) = &self.resultado {
+            p.add(egui::Shape::image(t.id(), caixa, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE));
+        }
+        p.rect_stroke(caixa, 8.0, Stroke::new(1.0, BORDA), StrokeKind::Outside);
+        p.text(caixa.left_bottom() + vec2(0.0, 10.0), Align2::LEFT_TOP, format!("{}×{} · como sai na exportação", f.tamanho.0, f.tamanho.1), egui::FontId::proportional(11.5), TEXTO_FRACO);
     }
 }

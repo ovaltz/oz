@@ -599,8 +599,30 @@ fn aviso_quando_a_tarja_sai_do_9_16() {
     let v = app.formatos_derivados()[0].seq;
     let j = formatos::janela(&app.sessao, v, app.cursor).unwrap();
     let avisos = app.avisos_de_formato(j);
-    assert!(avisos.iter().any(|a| a.starts_with("Tarja")), "{avisos:?}");
-    assert!(!avisos.iter().any(|a| a.starts_with("Aurora")), "o vídeo de fundo não conta: {avisos:?}");
+    assert!(avisos.iter().any(|a| a.texto.starts_with("Tarja") && !a.inteiro), "{avisos:?}");
+    assert!(!avisos.iter().any(|a| a.texto.starts_with("Aurora")), "o vídeo de fundo não conta: {avisos:?}");
+}
+
+#[test]
+fn reposicionar_so_no_9_16_pelo_aviso_e_o_aviso_some() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    // o vídeo de cima (V2), pequeno no canto: fica fora do 9:16 central
+    h.state_mut().cursor = regua::tick(6.5);
+    let t = h.state().cursor;
+    let pip = h.state().trilhas.iter().find(|tr| tr.sigla == "V2").and_then(|tr| tr.clipes.iter().find(|c| c.inicio <= t && t < c.fim)).unwrap().id;
+    crate::propriedades_clipe::escrever(&mut h.state_mut().sessao, pip, oz_ponte::propriedades::Prop::Escala, t, oz_ponte::propriedades::Valor::Um(30.0), true).unwrap();
+    crate::propriedades_clipe::escrever(&mut h.state_mut().sessao, pip, oz_ponte::propriedades::Prop::Posicao, t, oz_ponte::propriedades::Valor::XY(1700.0, 200.0), true).unwrap();
+    h.state_mut().recarregar();
+    h.state_mut().criar_formato(projeto::Formato::Vertical);
+    h.run_steps(3);
+    let v = h.state().formatos_derivados()[0].seq;
+    h.get_by_label("Reposicionar só no 9:16").click();
+    h.run_steps(3);
+    assert_eq!(formatos::ajustes_do_formato(&h.state().sessao, v).len(), 1, "cópia só no 9:16");
+    let app = h.state();
+    let j = formatos::janela(&app.sessao, v, app.cursor).unwrap();
+    assert!(!app.avisos_de_formato(j).iter().any(|a| a.clip == pip), "com o ajuste o aviso some");
 }
 
 #[test]

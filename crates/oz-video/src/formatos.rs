@@ -123,6 +123,76 @@ pub fn mover_janela(s: &mut Session, formato: ItemId, t: Tick, dx: f64, dy: f64,
     })
 }
 
+/// Sufixo do nome das cópias feitas por "Reposicionar só no formato".
+pub const SO_NO_FORMATO: &str = " · só no ";
+
+/// Clipes do formato que são ajustes só dele (cópias por cima da principal): (clipe, mídia, início).
+pub fn ajustes_do_formato(s: &Session, formato: ItemId) -> Vec<(ClipId, ItemId, Tick)> {
+    let Some(q) = s.project.sequence(formato) else { return Vec::new() };
+    q.video_tracks.iter().flat_map(|t| &t.items).filter(|c| c.name.contains(SO_NO_FORMATO)).map(|c| (c.id, c.item, c.start)).collect()
+}
+
+/// O clipe da principal já tem um ajuste só neste formato.
+pub fn tem_ajuste(s: &Session, formato: ItemId, principal: &filmcraft_project::TrackItem) -> bool {
+    ajustes_do_formato(s, formato).iter().any(|(_, item, inicio)| *item == principal.item && *inicio == principal.start)
+}
+
+/// "Reposicionar só no 9:16": um clipe da principal que fica fora da janela do formato ganha, só
+/// no formato, uma cópia por cima, trazida para dentro da janela (e reduzida se não couber). O
+/// original continua fora da janela, então não aparece em dobro. Um passo só no desfazer. Precisa
+/// da principal aberta; devolve o clipe novo (no formato).
+pub fn reposicionar_no_formato(s: &mut Session, formato: ItemId, clip: ClipId, t: Tick) -> Result<ClipId, String> {
+    let seq = s.active_sequence().ok_or("sem sequência aberta")?;
+    let c = seq.find_item(clip).ok_or("clipe não encontrado")?.1.clone();
+    let [x0, y0, x1, y1] = janela(s, formato, t).ok_or("o formato não tem a janela")?;
+    let fw = s.project.sequence(formato).map(|q| f64::from(q.settings.width)).ok_or("sem formato")?;
+    // a caixa do clipe na principal
+    let src = s.source(c.item).ok_or("sem mídia")?;
+    let v = src.info().video.clone().ok_or("o clipe não tem imagem")?;
+    let (w, h) = (f64::from(v.width), f64::from(v.height));
+    let m = filmcraft_engine::render::motion_matrix(seq, &c, (v.width, v.height), filmcraft_engine::render::source_par(&s.project, c.item), c.source_time_at(t));
+    let cantos = [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)].map(|(x, y)| m.apply(filmcraft_geom::Vec2::new(x, y)));
+    let (bx0, bx1) = cantos.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.x), b.max(p.x)));
+    let (by0, by1) = cantos.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.y), b.max(p.y)));
+    let (bw, bh) = (bx1 - bx0, by1 - by0);
+    let (jw, jh) = (x1 - x0, y1 - y0);
+    // cabe com folga de 4% da janela; o centro vai para o ponto mais perto dentro dela
+    let folga = jw * 0.04;
+    let caber = ((jw - 2.0 * folga) / bw).min((jh - 2.0 * folga) / bh).min(1.0);
+    let (nw, nh) = (bw * caber, bh * caber);
+    let centro = [(bx0 + bx1) / 2.0, (by0 + by1) / 2.0];
+    let novo = [centro[0].clamp(x0 + folga + nw / 2.0, x1 - folga - nw / 2.0), centro[1].clamp(y0 + folga + nh / 2.0, y1 - folga - nh / 2.0)];
+    // da principal para o formato: v = (p - canto da janela) * k
+    let k = fw / jw;
+    let Some(Valor::XY(px, py)) = propriedades_clipe::ler(s, clip, Prop::Posicao, t).map(|e| e.valor) else { return Err("sem posição".into()) };
+    let Some(Valor::Um(escala)) = propriedades_clipe::ler(s, clip, Prop::Escala, t).map(|e| e.valor) else { return Err("sem escala".into()) };
+    let pos = [(novo[0] - x0) * k + (px - centro[0]) * k * caber, (novo[1] - y0) * k + (py - centro[1]) * k * caber];
+    let escala_nova = escala * k * caber;
+    let rotulo = formatos(s).into_iter().find(|f| f.seq == formato).map(|f| f.rotulo()).unwrap_or_default();
+    let nome = format!("{}{SO_NO_FORMATO}{rotulo}", c.name);
+    let principal = s.state.active_sequence.ok_or("sem principal")?;
+    let r = s.edit_group(&format!("Reposicionar só no {rotulo}"), |s| {
+        s.execute("sequence.open", json!({"item": formato.0}))?;
+        let dur = ((c.duration.0 as f64) * c.speed).round() as i64;
+        let r = s.execute("timeline.place", json!({"item": c.item.0, "track": "new", "time": c.start.0, "sourceIn": c.source_in.0, "duration": dur, "audio": false, "insert": false}))?;
+        let novo = r["clips"].as_array().and_then(|a| a.first()).and_then(serde_json::Value::as_u64).map(ClipId);
+        if let Some(n) = novo {
+            if (c.speed - 1.0).abs() > 1e-9 {
+                s.execute("clip.speedDuration", json!({"clips": [n.0], "speed": c.speed * 100.0, "reverse": c.reverse, "ripple": false}))?;
+            }
+            s.execute("clip.rename", json!({"clip": n.0, "name": nome}))?;
+            s.execute("effects.setParam", json!({"clip": n.0, "effect": "motion", "param": "position", "value": [pos[0].round(), pos[1].round()], "time": c.source_in.0, "begin": true, "merge": false, "mask": null}))?;
+            s.execute("effects.setParam", json!({"clip": n.0, "effect": "motion", "param": "scale", "value": (escala_nova * 100.0).round() / 100.0, "time": c.source_in.0, "begin": true, "merge": false, "mask": null}))?;
+        }
+        s.execute("sequence.open", json!({"item": principal.0}))?;
+        Ok(novo)
+    });
+    if s.state.active_sequence != Some(principal) {
+        let _ = s.execute("sequence.open", json!({"item": principal.0}));
+    }
+    r.map_err(|e| e.to_string())?.ok_or_else(|| "a cópia não foi criada".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,5 +244,45 @@ mod tests {
         let ids: Vec<u64> = s.active_sequence().unwrap().video_tracks.iter().flat_map(|t| t.items.iter()).filter(|c| c.start <= t && t < c.end()).map(|c| c.id.0).collect();
         s.execute("edit.clear", json!({"clips": ids})).unwrap();
         assert_ne!(quadro(&mut s), antes, "conteúdo compartilhado");
+    }
+
+    #[test]
+    fn reposicionar_so_no_formato_traz_o_pip_para_dentro_da_janela() {
+        let (mut s, principal) = demo();
+        let v = criar(&mut s, principal, Formato::Vertical).unwrap();
+        // o vídeo de cima (V2) num canto, menor: fica fora da janela 9:16 do centro
+        let t = tick(6.5);
+        let q = s.active_sequence().unwrap();
+        let pip = q.video_tracks.iter().skip(1).flat_map(|tr| &tr.items).find(|c| c.start <= t && t < c.end()).map(|c| c.id).expect("clipe em V2");
+        propriedades_clipe::escrever(&mut s, pip, Prop::Escala, t, Valor::Um(30.0), true).unwrap();
+        propriedades_clipe::escrever(&mut s, pip, Prop::Posicao, t, Valor::XY(1700.0, 200.0), true).unwrap();
+        let n_antes = s.history.undo.len();
+        let novo = reposicionar_no_formato(&mut s, v, pip, t).unwrap();
+        assert_eq!(s.state.active_sequence, Some(principal), "volta para a principal");
+        assert_eq!(s.history.undo.len(), n_antes + 1, "um passo só no desfazer");
+        let item_pip = s.active_sequence().unwrap().find_item(pip).unwrap().1.clone();
+        assert!(tem_ajuste(&s, v, &item_pip));
+        // a cópia está inteira dentro do quadro 9:16, no tamanho que teria no formato
+        let fq = s.project.sequence(v).unwrap();
+        let (_, c) = fq.find_item(novo).unwrap();
+        assert!(c.name.ends_with(" · só no 9:16"), "{}", c.name);
+        let vi = s.source(c.item).unwrap().info().video.clone().unwrap();
+        let m = filmcraft_engine::render::motion_matrix(fq, c, (vi.width, vi.height), filmcraft_engine::render::source_par(&s.project, c.item), c.source_time_at(t));
+        let a = m.apply(filmcraft_geom::Vec2::new(0.0, 0.0));
+        let b = m.apply(filmcraft_geom::Vec2::new(f64::from(vi.width), f64::from(vi.height)));
+        for p in [a, b] {
+            assert!(p.x >= -1.0 && p.x <= 1081.0 && p.y >= -1.0 && p.y <= 1921.0, "dentro do 1080×1920: {p:?}");
+        }
+        let qm = s.active_sequence().unwrap();
+        let (_, ci) = qm.find_item(pip).unwrap();
+        let mp = filmcraft_engine::render::motion_matrix(qm, ci, (vi.width, vi.height), filmcraft_engine::render::source_par(&s.project, ci.item), ci.source_time_at(t));
+        let larg_principal = mp.apply(filmcraft_geom::Vec2::new(f64::from(vi.width), 0.0)).x - mp.apply(filmcraft_geom::Vec2::new(0.0, 0.0)).x;
+        let k = 1080.0 / 607.5;
+        // o mesmo tamanho que teria no formato, reduzido só se não couber (folga de 4% dos lados)
+        let esperado = (larg_principal * k).min(1080.0 * 0.92);
+        assert!(((b.x - a.x) - esperado).abs() < 3.0, "{} contra {esperado}", b.x - a.x);
+        // desfazer tira a cópia
+        s.execute("edit.undo", json!({})).unwrap();
+        assert!(ajustes_do_formato(&s, v).is_empty());
     }
 }
