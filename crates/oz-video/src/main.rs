@@ -8,6 +8,7 @@ mod configuracoes;
 mod edicao;
 mod exportar;
 mod formatos;
+mod ia;
 mod previa_gpu;
 mod ondas;
 mod packs;

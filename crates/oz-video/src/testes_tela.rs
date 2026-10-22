@@ -1224,3 +1224,25 @@ fn m_poe_marcador_no_cursor_e_shift_m_vai_ao_proximo() {
     h.run_steps(2);
     assert_eq!(edicao::marcadores(&h.state().sessao).len(), antes, "Ctrl+Z tira o marcador");
 }
+
+#[test]
+fn ia_pelo_site_cola_a_resposta_e_monta_na_timeline() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    let antes = h.state().trilhas.iter().map(|t| t.clipes.len()).sum::<usize>();
+    h.get_by_label("IA").click();
+    h.run_steps(3);
+    let j = h.state_mut().ia.as_mut().expect("janela da IA aberta");
+    j.modo = ModoIa::Site;
+    j.roteiro = "Abertura e depois o pôr do sol".into();
+    // a resposta do Claude, com texto em volta, como vem do site
+    j.resposta = "Aqui está o script:\n```json\n{\"cenas\":[{\"texto\":\"Bem-vindos\",\"midia\":null,\"segundos\":2,\"na_tela\":\"OI\",\"tarja\":null,\"transicao\":null},{\"texto\":\"Olha esse pôr do sol\",\"midia\":\"Ocean_Sunset.mp4\",\"segundos\":3,\"na_tela\":null,\"tarja\":null,\"transicao\":null}],\"legendas\":\"Pop\",\"musica\":null,\"melhorar_voz\":false,\"visual\":null}\n```".into();
+    h.run_steps(2);
+    h.get_by_label("Montar").click();
+    h.run_steps(3);
+    let Some(EstadoIa::Feito(r)) = h.state().ia.as_ref().map(|j| &j.estado) else { panic!("não montou") };
+    assert_eq!((r.cenas, r.legendas), (2, true));
+    let depois = h.state().trilhas.iter().map(|t| t.clipes.len()).sum::<usize>();
+    assert!(depois >= antes + 4, "cartão, vídeo + áudio, legenda: {antes} -> {depois}");
+    let _ = h.get_by_label("Copiar pedido");
+}

@@ -3,6 +3,17 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-22 — IA: roteiro → vídeo
+
+### Produto (o dono decidiu)
+- Só o Claude. Dois caminhos: chave da API, ou "pelo site" para quem tem o Claude grátis (o app gera o pedido, a pessoa cola no claude.ai e traz a resposta). Modelo local só como download à parte, depois.
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Script OZ (JSON) entre a IA e o app**: cenas (fala, mídia, duração, texto na tela, tarja, transição) + legenda, música, voz e cor. O mesmo script nos dois caminhos; o app executa com os comandos de sempre, num passo só de desfazer, depois do que já está na timeline.
+- API por HTTP direto (Rust não tem SDK oficial), com o `ureq` que já baixava o modelo de transcrição: `claude-opus-5-5`, esforço `medium`, saída estruturada no esquema do script, `fallbacks: "default"` (se os filtros recusarem, outro modelo tenta no servidor).
+- Legenda do roteiro com tempo estimado (palavras espalhadas pela cena); com a transcrição do áudio fica exata.
+- Mídia citada que não existe vira cartão de texto (e aparece no resumo).
+
 ## 2026-10-22 — Ajuste só num formato
 
 ### Técnico (a IA decidiu; impacto registrado)

@@ -41,6 +41,9 @@ egui_dock = { version = "=0.21.1", features = ["serde"] }
 windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] }
 # som no play (o mesmo do FilmCraft)
 cpal = "0.16"
+# IA: pedido ao Claude por HTTPS (o mesmo cliente que baixa o modelo de transcrição)
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls-rustcrypto = "0.0.2-alpha"
 
 [dev-dependencies]
 effectcraft-keyframe = { workspace = true }

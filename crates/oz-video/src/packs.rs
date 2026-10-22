@@ -263,6 +263,37 @@ fn montar(duracao: f64, pecas: &[(Peca<'_>, [f64; 2], oz_ponte::criar::Entrada)]
     oz_ponte::escrever_arquivo(&p, comp)
 }
 
+/// Tarja de nome e função (a do OZ Básico) com os textos dados. Motion Full HD.
+pub(crate) fn tarja(nome: &str, funcao: &str, duracao: f64) -> String {
+    use oz_ponte::criar::Entrada;
+    montar(duracao, &[
+        (Peca::Forma { tipo: oz_ponte::formas::TipoForma::Retangulo, tamanho: [700.0, 150.0], raio: 10.0, cor: [0.07, 0.07, 0.07, 0.92] }, [470.0, 890.0], Entrada::Deslizar),
+        (Peca::Forma { tipo: oz_ponte::formas::TipoForma::Retangulo, tamanho: [10.0, 150.0], raio: 0.0, cor: [0.96, 0.85, 0.04, 1.0] }, [125.0, 890.0], Entrada::Deslizar),
+        (Peca::Texto { texto: nome, tamanho: 54.0, cor: [0.97, 0.97, 0.97, 1.0], estilo: "Bold" }, [480.0, 852.0], Entrada::Deslizar),
+        (Peca::Texto { texto: funcao, tamanho: 34.0, cor: [0.7, 0.7, 0.7, 1.0], estilo: "Medium" }, [480.0, 908.0], Entrada::Aparecer),
+    ])
+}
+
+/// Cartão de texto em tela cheia (fundo escuro, texto no meio): cena sem vídeo.
+pub(crate) fn cartao(texto: &str, duracao: f64) -> String {
+    use oz_ponte::criar::Entrada;
+    let tamanho = if texto.chars().count() > 40 { 64.0 } else { 104.0 };
+    montar(duracao, &[
+        (Peca::Forma { tipo: oz_ponte::formas::TipoForma::Retangulo, tamanho: [1920.0, 1080.0], raio: 0.0, cor: [0.05, 0.05, 0.05, 1.0] }, [960.0, 540.0], Entrada::Aparecer),
+        (Peca::Texto { texto, tamanho, cor: [0.97, 0.97, 0.97, 1.0], estilo: "Bold" }, [960.0, 540.0], Entrada::Subir),
+    ])
+}
+
+/// Título por cima do vídeo (no alto, com sombra de fundo para ler em qualquer imagem).
+pub(crate) fn titulo(texto: &str, duracao: f64) -> String {
+    use oz_ponte::criar::Entrada;
+    let largura = (texto.chars().count() as f64 * 46.0 + 120.0).min(1800.0);
+    montar(duracao, &[
+        (Peca::Forma { tipo: oz_ponte::formas::TipoForma::Retangulo, tamanho: [largura, 130.0], raio: 16.0, cor: [0.0, 0.0, 0.0, 0.55] }, [960.0, 170.0], Entrada::Aparecer),
+        (Peca::Texto { texto, tamanho: 76.0, cor: [0.97, 0.97, 0.97, 1.0], estilo: "Bold" }, [960.0, 170.0], Entrada::Escala),
+    ])
+}
+
 /// Tarjas, chamada e vinhetas: formas e textos juntos no mesmo motion.
 fn presets_com_formas() -> Vec<(&'static str, String)> {
     use oz_ponte::criar::Entrada;

@@ -4850,8 +4850,10 @@ dependencies = [
  "oz-motor",
  "oz-ponte",
  "rfd",
+ "rustls-rustcrypto",
  "serde",
  "serde_json",
+ "ureq",
  "windows-sys 0.61.2",
 ]
 

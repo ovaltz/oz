@@ -22,6 +22,7 @@ use serde_json::json;
 use crate::alcas;
 use crate::analise;
 use crate::edicao;
+use crate::ia;
 use crate::exportar;
 use crate::formatos;
 use crate::configuracoes;
@@ -132,6 +133,8 @@ pub struct OzVideo {
     gesto_texto: bool,
     legendas: Option<JanelaLegendas>,
     analise: Option<JanelaAnalise>,
+    /// Janela "Roteiro → vídeo" (IA).
+    ia: Option<JanelaIa>,
     roda: Option<Roda>,
     /// Pontos da Caneta ainda não terminados (espaço do motion).
     caneta: Vec<[f64; 2]>,
@@ -245,7 +248,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido" | "--reposicionar-demo" | "--musica" | "--cor-demo" | "--voz-demo"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido" | "--reposicionar-demo" | "--musica" | "--cor-demo" | "--voz-demo" | "--ia" | "--ia-feito"));
         let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
@@ -292,6 +295,7 @@ impl OzVideo {
             gesto_texto: false,
             legendas: None,
             analise: None,
+            ia: None,
             roda: None,
             caneta: Vec::new(),
             transicoes_tela: Vec::new(),
@@ -507,6 +511,32 @@ impl OzVideo {
                 let _ = edicao::tratar_voz(&mut app.sessao, id, &edicao::Voz::MELHORAR, true);
                 app.recarregar();
                 app.selecionar(id);
+            }
+        }
+        // `--ia-feito`: um script de exemplo (como o Claude devolveria) já montado na timeline
+        if args.iter().any(|a| a == "--ia-feito")
+            && let Ok(script) = ia::ler_script(r#"{"cenas":[
+                {"texto":"3 lugares para ver o céu","midia":null,"segundos":2.5,"na_tela":"3 LUGARES PARA VER O CÉU","tarja":null,"transicao":null},
+                {"texto":"Primeiro o pôr do sol no mar","midia":"Ocean_Sunset.mp4","segundos":3,"na_tela":"1. PÔR DO SOL","tarja":null,"transicao":"dissolver"},
+                {"texto":"Depois a aurora boreal","midia":"Aurora_Timelapse.mp4","segundos":4,"na_tela":null,"tarja":{"nome":"Valtz","funcao":"criador"},"transicao":"dissolver"},
+                {"texto":"E a cidade à noite. Segue o canal!","midia":"City_Night_Drive.mp4","segundos":3,"na_tela":"SEGUE O CANAL","tarja":null,"transicao":"preto"}
+            ],"legendas":"Pop","musica":"Ambient_Score.wav","melhorar_voz":true,"visual":"Filme quente"}"#)
+        {
+            let inicio = app.duracao;
+            let pasta = app.pasta_de_motions_novos();
+            let _ = ia::montar(&mut app.sessao, &script, &pasta);
+            app.recarregar();
+            app.ler_palavras_das_legendas();
+            app.cursor = Tick(inicio.0 + regua::tick(4.0).0);
+        }
+        // `--ia`: a janela Roteiro → vídeo aberta com um roteiro de exemplo
+        if args.iter().any(|a| a == "--ia") {
+            app.abrir_ia();
+            if let Some(j) = app.ia.as_mut() {
+                j.roteiro = "Abertura: \"3 lugares para ver o céu\".
+Primeiro o pôr do sol no mar (Ocean_Sunset).
+Depois a aurora boreal (Aurora_Timelapse), com a tarja Valtz · criador.
+Fecha com a cidade à noite e o convite para seguir o canal.".into();
             }
         }
         if args.iter().any(|a| a == "--selecionar-clipe") {
@@ -944,6 +974,7 @@ impl eframe::App for OzVideo {
         self.janela_exportar(&ctx);
         self.janela_legendas(&ctx);
         self.janela_analise(&ctx);
+        self.janela_ia(&ctx);
         self.desenhar_roda(&ctx);
         self.janela_salvar_antes(&ctx);
         self.janela_configuracoes(&ctx);
@@ -981,8 +1012,13 @@ impl OzVideo {
                     if botao_pilula(ui, "Voltar à timeline", false, None).clicked() {
                         self.fechar_motion();
                     }
-                } else if botao_pilula(ui, "Analisar", false, Some(icone_analisar)).on_hover_text("Nota de áudio, falas vazias, ritmo e legendas, com correções").clicked() {
-                    self.abrir_analise();
+                } else {
+                    if botao_pilula(ui, "Analisar", false, Some(icone_analisar)).on_hover_text("Nota de áudio, falas vazias, ritmo e legendas, com correções").clicked() {
+                        self.abrir_analise();
+                    }
+                    if botao_pilula(ui, "IA", false, None).on_hover_text("Roteiro → vídeo: cole o roteiro e o Claude monta as cenas").clicked() {
+                        self.abrir_ia();
+                    }
                 }
             });
         });
@@ -5656,6 +5692,10 @@ impl OzVideo {
                     self.dialogo_importar_pack();
                 }
                 ui.separator();
+                if item(ui, "Montar com IA (roteiro)…", "") {
+                    self.abrir_ia();
+                }
+                ui.separator();
                 if item(ui, "Exportar vídeo…", "Ctrl+M") {
                     self.abrir_exportar();
                 }
@@ -7959,5 +7999,209 @@ impl OzVideo {
             let r = edicao::tratar_voz(&mut self.sessao, c.id, &nova, comeco);
             self.depois_de_editar(r);
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// IA: roteiro → vídeo
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ModoIa {
+    /// Chave da API: o app pede direto ao Claude.
+    Chave,
+    /// Conta grátis: copiar o pedido para o claude.ai e colar a resposta.
+    Site,
+}
+
+enum EstadoIa {
+    Parada,
+    Pedindo(std::sync::mpsc::Receiver<Result<ia::Script, String>>),
+    Erro(String),
+    Feito(ia::Resumo),
+}
+
+struct JanelaIa {
+    roteiro: String,
+    modo: ModoIa,
+    /// Chave sendo digitada (a salva fica em disco, nunca na tela).
+    chave_nova: String,
+    tem_chave: bool,
+    resposta: String,
+    copiado: bool,
+    estado: EstadoIa,
+}
+
+impl OzVideo {
+    fn abrir_ia(&mut self) {
+        if self.ia.is_none() {
+            let tem_chave = ia::chave_salva().is_some();
+            // sem chave, o caminho do site (funciona com a conta grátis)
+            let modo = if tem_chave { ModoIa::Chave } else { ModoIa::Site };
+            self.ia = Some(JanelaIa { roteiro: String::new(), modo, chave_nova: String::new(), tem_chave, resposta: String::new(), copiado: false, estado: EstadoIa::Parada });
+        }
+    }
+
+    fn formato_atual(&self) -> (u32, u32) {
+        self.sessao.active_sequence().map_or((1920, 1080), |q| (q.settings.width, q.settings.height))
+    }
+
+    /// Executa o script na timeline e mostra o resumo.
+    fn montar_script(&mut self, script: &ia::Script) -> EstadoIa {
+        let pasta = self.pasta_de_motions_novos();
+        match ia::montar(&mut self.sessao, script, &pasta) {
+            Ok(r) => {
+                self.recarregar();
+                self.ler_palavras_das_legendas();
+                EstadoIa::Feito(r)
+            }
+            Err(e) => EstadoIa::Erro(format!("Não consegui montar: {e}")),
+        }
+    }
+
+    fn janela_ia(&mut self, ctx: &egui::Context) {
+        let Some(mut j) = self.ia.take() else { return };
+        // chegou a resposta da API
+        if let EstadoIa::Pedindo(rx) = &j.estado {
+            match rx.try_recv() {
+                Ok(Ok(script)) => j.estado = self.montar_script(&script),
+                Ok(Err(e)) => j.estado = EstadoIa::Erro(e),
+                Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(200)),
+                Err(_) => j.estado = EstadoIa::Erro("O pedido parou no meio.".into()),
+            }
+        }
+        let mut fechar = false;
+        let mut pedir_api = false;
+        let mut montar_resposta = false;
+        let pedindo = matches!(j.estado, EstadoIa::Pedindo(_));
+        let quadro = egui::Frame::new().fill(SUPERFICIE).stroke(Stroke::new(1.0, BORDA)).corner_radius(14).inner_margin(egui::Margin::same(22));
+        egui::Modal::new(egui::Id::new("ia")).frame(quadro).backdrop_color(Color32::from_black_alpha(170)).show(ctx, |ui| {
+            ui.set_width(640.0);
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Roteiro → vídeo").font(tema::forte(17.0)));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add_enabled(!pedindo, egui::Button::new("Fechar")).clicked() {
+                        fechar = true;
+                    }
+                });
+            });
+            ui.label(egui::RichText::new("Cole o roteiro. O Claude monta as cenas com as mídias do projeto, os textos, tarjas, legenda e música. Tudo fica editável, e um Ctrl+Z desfaz a montagem.").small().color(TEXTO_FRACO));
+            ui.add_space(10.0);
+            rotulo(ui, "ROTEIRO");
+            ui.add_space(4.0);
+            egui::ScrollArea::vertical().id_salt("roteiro-ia").max_height(170.0).show(ui, |ui| {
+                ui.add_enabled(!pedindo, egui::TextEdit::multiline(&mut j.roteiro).desired_rows(7).desired_width(f32::INFINITY).hint_text("Ex.: Abertura com o título \"5 dicas de edição\". Eu falo da dica 1 com o vídeo Tela_1…"));
+            });
+            ui.add_space(10.0);
+            let mut modo = j.modo;
+            ui.add_enabled_ui(!pedindo, |ui| segmentado(ui, &mut modo, &[(ModoIa::Chave, "Com chave da API"), (ModoIa::Site, "Pelo site do Claude (grátis)")]));
+            j.modo = modo;
+            ui.add_space(10.0);
+            let roteiro_ok = !j.roteiro.trim().is_empty();
+            match j.modo {
+                ModoIa::Chave => {
+                    if j.tem_chave {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new("Chave salva neste computador.").size(12.0).color(TEXTO_FRACO));
+                            if ui.add_enabled(!pedindo, egui::Button::new("Trocar")).clicked() {
+                                ia::apagar_chave();
+                                j.tem_chave = ia::chave_salva().is_some();
+                            }
+                        });
+                    } else {
+                        ui.label(egui::RichText::new("Chave da API do Claude (console.anthropic.com). Fica salva só neste computador; cada montagem custa alguns centavos na sua conta.").size(12.0).color(TEXTO_FRACO));
+                        ui.horizontal(|ui| {
+                            ui.add(egui::TextEdit::singleline(&mut j.chave_nova).password(true).desired_width(420.0).hint_text("sk-ant-…"));
+                            if ui.add_enabled(!j.chave_nova.trim().is_empty(), egui::Button::new("Salvar")).clicked() {
+                                match ia::salvar_chave(&j.chave_nova) {
+                                    Ok(()) => {
+                                        j.chave_nova.clear();
+                                        j.tem_chave = true;
+                                    }
+                                    Err(e) => j.estado = EstadoIa::Erro(format!("Não consegui salvar a chave: {e}")),
+                                }
+                            }
+                        });
+                    }
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if ui.add_enabled(roteiro_ok && j.tem_chave && !pedindo, egui::Button::new(egui::RichText::new("Montar com o Claude").strong())).clicked() {
+                            pedir_api = true;
+                        }
+                        if pedindo {
+                            ui.spinner();
+                            ui.label(egui::RichText::new("O Claude está montando o roteiro… (pode levar um minuto)").size(12.0).color(TEXTO_FRACO));
+                        }
+                    });
+                }
+                ModoIa::Site => {
+                    ui.label(egui::RichText::new("1. Copie o pedido (já vai com o roteiro e a lista das suas mídias) e cole numa conversa nova do claude.ai.").size(12.0).color(TEXTO_FRACO));
+                    ui.horizontal(|ui| {
+                        if ui.add_enabled(roteiro_ok, egui::Button::new("Copiar pedido")).clicked() {
+                            let lista = ia::midias(&self.sessao);
+                            ui.ctx().copy_text(ia::pedido_para_o_site(&j.roteiro, &lista, self.formato_atual()));
+                            j.copiado = true;
+                        }
+                        if ui.button("Abrir claude.ai").clicked() {
+                            let _ = std::process::Command::new("cmd").args(["/C", "start", "", "https://claude.ai/new"]).spawn();
+                        }
+                        if j.copiado {
+                            ui.label(egui::RichText::new("Copiado").size(12.0).color(COR_MUSICA));
+                        }
+                    });
+                    ui.add_space(8.0);
+                    ui.label(egui::RichText::new("2. Copie a resposta inteira do Claude e cole aqui.").size(12.0).color(TEXTO_FRACO));
+                    egui::ScrollArea::vertical().id_salt("resposta-ia").max_height(110.0).show(ui, |ui| {
+                        ui.add(egui::TextEdit::multiline(&mut j.resposta).desired_rows(4).desired_width(f32::INFINITY).font(tema::mono(11.0)).hint_text("{ \"cenas\": [ … ] }"));
+                    });
+                    ui.add_space(6.0);
+                    if ui.add_enabled(!j.resposta.trim().is_empty(), egui::Button::new(egui::RichText::new("Montar").strong())).clicked() {
+                        montar_resposta = true;
+                    }
+                }
+            }
+            ui.add_space(10.0);
+            match &j.estado {
+                EstadoIa::Erro(e) => {
+                    ui.label(egui::RichText::new(e).color(Color32::from_rgb(0xE5, 0x8A, 0x6A)));
+                }
+                EstadoIa::Feito(r) => {
+                    let mut t = format!("Montado: {} cenas ({:.0} s), {} textos", r.cenas, r.duracao, r.textos);
+                    if r.legendas {
+                        t.push_str(", legenda");
+                    }
+                    if r.musica {
+                        t.push_str(", música");
+                    }
+                    t.push('.');
+                    ui.label(egui::RichText::new(t).color(COR_MUSICA));
+                    if !r.faltaram.is_empty() {
+                        ui.label(egui::RichText::new(format!("Não achei no projeto: {} (essas cenas viraram cartões de texto).", r.faltaram.join(", "))).size(12.0).color(TEXTO_FRACO));
+                    }
+                }
+                _ => {}
+            }
+        });
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !pedindo {
+            fechar = true;
+        }
+        if fechar {
+            return;
+        }
+        if pedir_api && let Some(chave) = ia::chave_salva() {
+            let (roteiro, lista, formato) = (j.roteiro.clone(), ia::midias(&self.sessao), self.formato_atual());
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(ia::pedir_ao_claude(&chave, &roteiro, &lista, formato));
+            });
+            j.estado = EstadoIa::Pedindo(rx);
+        }
+        if montar_resposta {
+            j.estado = match ia::ler_script(&j.resposta) {
+                Ok(script) => self.montar_script(&script),
+                Err(e) => EstadoIa::Erro(e),
+            };
+        }
+        self.ia = Some(j);
     }
 }

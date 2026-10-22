@@ -102,7 +102,7 @@ Nada pela metade.
 ## Pedidos do dono para depois (anotados 20/10, noite; "não parar o que está fazendo")
 
 - **Alinhar com o protótipo** (`docs/prototipo/README.md`, lista do que falta).
-- **Painel de IA (22/10):** colar o roteiro e o app montar tudo no OZ Vídeo. Proposta enviada ao dono (roteiro → plano de edição → comandos do FilmCraft); aguardando escolha de onde a IA roda (API do Claude x modelo local) antes de começar.
+- **Painel de IA (22/10): FEITO "Roteiro → vídeo"** (botão IA no topo, Arquivo › Montar com IA). Dono escolheu: só o Claude, com dois caminhos: chave da API (pede direto, saída estruturada, claude-opus-5-5, fallbacks "default") e "pelo site" para quem tem a conta grátis (copia o pedido para o claude.ai e cola a resposta). Os dois produzem o mesmo **script OZ** (`crates/oz-video/src/ia.rs`). A chave fica em `%APPDATA%/oz-video/chave-claude.txt`. Modelo local: download à parte, depois e só com autorização. Falta: testar com uma chave real (nunca chamou a API de verdade); casar o roteiro com a transcrição das gravações (escolher a tomada certa).
 - Menu superior: primeira versão feita (Arquivo, Editar, Texto, Efeitos, Presets, Janela, Ajuda); crescer junto com as funções novas.
 
 ## Dúvidas abertas para o dono
