@@ -48,6 +48,10 @@ rustls-rustcrypto = "0.0.2-alpha"
 rustface = "0.1.7"
 sha2 = "0.10"
 
+[build-dependencies]
+# ícone do app dentro do .exe
+embed-resource = "3"
+
 [dev-dependencies]
 effectcraft-keyframe = { workspace = true }
 egui_kittest = { version = "0.36", features = ["eframe"] }
