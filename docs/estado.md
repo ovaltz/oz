@@ -98,7 +98,7 @@ Nada pela metade.
 5. Análise: legenda em cima do rosto (precisa de detecção de rosto: pedir autorização para baixar o modelo). Vícios de linguagem, saltos de volume, música sem abaixar na fala e legenda rápida demais já estão feitos (22/10).
 6. Formato duplo: ajustes por formato de cada elemento (posição/tamanho de uma legenda só no 9:16), botão "ajustar" nos avisos e crop automático seguindo o rosto (precisa de modelo de rastreamento: pedir autorização para baixar).
 7. Pacote para o After: render ProRes 4444 com transparência de cada precomp (o plano pede; hoje formas, mídia e efeitos ficam só listados no relatório). Testar num After de verdade.
-8. Packs: associar .ozpack ao app no instalador; adaptar o preset ao formato (9:16) ao aplicar. (OZ Básico ganhou Tarja nome, Tarja nome e função, Inscreva-se, Abertura e Encerramento em 22/10; miniatura enquadra onde o preset tem conteúdo.)
+8. Packs: associar .ozpack ao app no instalador. (Preset se adapta ao tamanho do projeto ao aplicar, 22/10. OZ Básico ganhou Tarja nome, Tarja nome e função, Inscreva-se, Abertura e Encerramento em 22/10; miniatura enquadra onde o preset tem conteúdo.)
 
 ## Pedidos do dono para depois (anotados 20/10, noite; "não parar o que está fazendo")
 

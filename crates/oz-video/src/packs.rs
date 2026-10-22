@@ -108,6 +108,21 @@ pub fn copia_para_projeto(preset: &Preset, pasta: &Path) -> Result<PathBuf, Stri
     Ok(destino)
 }
 
+/// Muda o motion do arquivo para o tamanho do projeto (um preset 16:9 num projeto 9:16), se for
+/// diferente. Os dados extras do arquivo (legendas) ficam.
+pub fn adaptar_ao_projeto(arquivo: &Path, largura: u32, altura: u32) -> Result<(), String> {
+    let bytes = std::fs::read(arquivo).map_err(|e| e.to_string())?;
+    let (mut p, comp) = oz_ponte::ler_arquivo(&bytes).map_err(|e| e.to_string())?;
+    if p.comp(comp).is_some_and(|c| (c.width, c.height) == (largura, altura)) {
+        return Ok(());
+    }
+    if !oz_ponte::adaptar::adaptar(&mut p, comp, largura, altura) {
+        return Err("não consegui adaptar o preset ao tamanho do projeto".into());
+    }
+    let extras = oz_ponte::ler_extras(&bytes);
+    std::fs::write(arquivo, oz_ponte::escrever_arquivo_com(&p, comp, extras)).map_err(|e| e.to_string())
+}
+
 /// Extensão do pack em arquivo único (para distribuir).
 pub const EXTENSAO_PACK: &str = "ozpack";
 /// Versão do formato `.ozpack`.
@@ -328,6 +343,31 @@ mod tests {
         let a = em(150, 450);
         assert!(a[3] > 0.9 && a[0] > 0.8 && a[2] < 0.2, "amarelo: {a:?}");
         assert!(em(480, 270)[3] < 0.01, "o meio da tela fica vazio (a forma inicial saiu)");
+    }
+
+    #[test]
+    fn preset_16_9_se_adapta_ao_projeto_9_16() {
+        let r = raiz("adaptar");
+        std::fs::create_dir_all(&r).unwrap();
+        let arq = r.join("tarja.ozmotion");
+        let (_, bytes) = presets_embutidos().into_iter().find(|(n, _)| *n == "Tarja nome").unwrap();
+        std::fs::write(&arq, &bytes).unwrap();
+        adaptar_ao_projeto(&arq, 1080, 1920).unwrap();
+        let (p, comp) = oz_ponte::ler_arquivo(&std::fs::read(&arq).unwrap()).unwrap();
+        let c = p.comp(comp).unwrap();
+        assert_eq!((c.width, c.height), (1080, 1920));
+        // tudo dentro do quadro novo
+        let t = effectcraft_time::Tick((c.duration.0 as f64 * 0.6) as i64);
+        for (_, cantos) in oz_ponte::timeline_motion::caixas_camadas(&p, comp, t) {
+            for k in cantos {
+                assert!(k[0] >= -1.0 && k[0] <= 1081.0 && k[1] >= -1.0 && k[1] <= 1921.0, "{k:?}");
+            }
+        }
+        // mesmo tamanho: não mexe no arquivo
+        let antes = std::fs::read(&arq).unwrap();
+        adaptar_ao_projeto(&arq, 1080, 1920).unwrap();
+        assert_eq!(std::fs::read(&arq).unwrap(), antes);
+        let _ = std::fs::remove_dir_all(r);
     }
 
     #[test]

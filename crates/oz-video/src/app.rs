@@ -5092,7 +5092,16 @@ impl OzVideo {
     /// Põe o preset no cursor (uma cópia na pasta de motions do projeto) e seleciona.
     fn aplicar_preset(&mut self, preset: &packs::Preset) {
         let pasta = self.pasta_de_motions_novos();
-        let r = packs::copia_para_projeto(preset, &pasta).and_then(|arq| self.sessao.execute("graphics.newFromFile", json!({"path": arq.to_string_lossy(), "time": self.cursor.0})).map_err(|e| e.to_string()));
+        let tamanho = self.sessao.active_sequence().map(|q| (q.settings.width, q.settings.height));
+        let r = packs::copia_para_projeto(preset, &pasta)
+            .and_then(|arq| {
+                // um preset feito em 16:9 num projeto 9:16 (ou 1:1) se ajeita ao quadro do projeto
+                if let Some((w, h)) = tamanho {
+                    packs::adaptar_ao_projeto(&arq, w, h)?;
+                }
+                Ok(arq)
+            })
+            .and_then(|arq| self.sessao.execute("graphics.newFromFile", json!({"path": arq.to_string_lossy(), "time": self.cursor.0})).map_err(|e| e.to_string()));
         match r {
             Ok(v) => {
                 self.recarregar();
