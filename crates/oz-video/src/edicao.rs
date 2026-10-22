@@ -441,6 +441,107 @@ pub fn alternar_marcador(s: &mut Session, t: Tick) -> Resultado {
     exec(s, "markers.add", json!({"time": t.0}))
 }
 
+/// Tratamento da voz (Essential Sound "Dialogue"): cada ajuste ligado ou não, com a intensidade
+/// de 0 a 10.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Voz {
+    /// Ruído de fundo (ventilador, chiado).
+    pub ruido: Option<f64>,
+    /// Zumbido da rede elétrica (60 Hz no Brasil).
+    pub zumbido: Option<f64>,
+    /// Ronco grave (vento, mesa batendo).
+    pub ronco: Option<f64>,
+    /// "Sss" ardido.
+    pub chiado: Option<f64>,
+    /// Nivelar: fala baixa e alta mais parecidas.
+    pub nivelar: Option<f64>,
+    /// Realçar a voz (mais presença).
+    pub realcar: Option<f64>,
+}
+
+impl Voz {
+    /// O "Melhorar voz" de um clique.
+    pub const MELHORAR: Voz = Voz { ruido: Some(5.0), zumbido: None, ronco: Some(5.0), chiado: Some(4.0), nivelar: Some(5.0), realcar: Some(4.0) };
+    pub const NADA: Voz = Voz { ruido: None, zumbido: None, ronco: None, chiado: None, nivelar: None, realcar: None };
+}
+
+/// Os ajustes de voz do clipe (`None` se o clipe não está marcado como fala).
+pub fn voz_do_clipe(s: &Session, clipe: ClipId) -> Option<Voz> {
+    let e = s.active_sequence()?.find_item(clipe)?.1.essential.clone()?;
+    if e.kind != filmcraft_project::essential::AudioType::Dialogue {
+        return None;
+    }
+    let slot = |on: bool, amount: f64, ligada: bool| (ligada && on).then_some(amount);
+    Some(Voz {
+        ruido: slot(e.repair.noise.on, e.repair.noise.amount, e.repair.enabled),
+        zumbido: slot(e.repair.dehum.on, e.repair.dehum.amount, e.repair.enabled),
+        ronco: slot(e.repair.rumble.on, e.repair.rumble.amount, e.repair.enabled),
+        chiado: slot(e.repair.deess.on, e.repair.deess.amount, e.repair.enabled),
+        nivelar: slot(e.clarity.dynamics.on, e.clarity.dynamics.amount, e.clarity.enabled),
+        realcar: slot(e.clarity.enhance.on, e.clarity.enhance.amount, e.clarity.enabled),
+    })
+}
+
+/// Grava os ajustes de voz (marca o clipe como fala na primeira vez). `comeco` = primeiro passo de
+/// um arraste.
+pub fn tratar_voz(s: &mut Session, clipe: ClipId, voz: &Voz, comeco: bool) -> Resultado {
+    let fala = voz_do_clipe(s, clipe).is_some();
+    let mut valores = serde_json::Map::new();
+    valores.insert("repair.enabled".into(), json!(true));
+    valores.insert("clarity.enabled".into(), json!(true));
+    valores.insert("repair.humHz".into(), json!(60));
+    for (chave, v) in [("repair.noise", voz.ruido), ("repair.dehum", voz.zumbido), ("repair.rumble", voz.ronco), ("repair.deess", voz.chiado), ("clarity.dynamics", voz.nivelar), ("clarity.enhance", voz.realcar)] {
+        valores.insert(format!("{chave}.on"), json!(v.is_some()));
+        if let Some(a) = v {
+            valores.insert(format!("{chave}.amount"), json!(a.clamp(0.0, 10.0)));
+        }
+    }
+    // já é fala: um comando só; no meio de um arraste ele se junta ao passo anterior no desfazer
+    if fala {
+        return exec(s, "essentialSound.set", json!({"clips": [clipe.0], "values": valores, "begin": comeco}));
+    }
+    s.edit_group("Voz", |s| {
+        if !fala {
+            s.execute("essentialSound.setType", json!({"clips": [clipe.0], "type": "dialogue"}))?;
+        }
+        s.execute("essentialSound.set", json!({"clips": [clipe.0], "values": valores, "begin": comeco || !fala}))?;
+        Ok(())
+    })
+    .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests_voz {
+    use super::*;
+
+    #[test]
+    fn melhorar_voz_poe_os_efeitos_e_desliga_tira() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        let a = s.active_sequence().unwrap().audio_tracks[0].items[0].id;
+        assert!(voz_do_clipe(&s, a).is_none());
+        let n = s.history.undo.len();
+        tratar_voz(&mut s, a, &Voz::MELHORAR, true).unwrap();
+        assert_eq!(s.history.undo.len(), n + 1, "um passo só");
+        assert_eq!(voz_do_clipe(&s, a), Some(Voz::MELHORAR));
+        let efeitos: Vec<String> = s.active_sequence().unwrap().find_item(a).unwrap().1.effects.iter().map(|e| e.effect.clone()).collect();
+        for e in ["denoise", "highpass", "deesser", "dynamics", "speech_enhance"] {
+            assert!(efeitos.iter().any(|x| x == e), "{e} em {efeitos:?}");
+        }
+        // um arraste (vários passos seguidos) volta inteiro com um desfazer
+        let n = s.history.undo.len();
+        for k in 0..5 {
+            tratar_voz(&mut s, a, &Voz { ruido: Some(6.0 + f64::from(k)), ..Voz::MELHORAR }, k == 0).unwrap();
+        }
+        assert!(s.history.undo.len() <= n + 1, "{} passos", s.history.undo.len() - n);
+        tratar_voz(&mut s, a, &Voz { ruido: Some(9.0), ..Voz::NADA }, true).unwrap();
+        let v = voz_do_clipe(&s, a).unwrap();
+        assert_eq!((v.ruido, v.realcar), (Some(9.0), None));
+        let efeitos: Vec<String> = s.active_sequence().unwrap().find_item(a).unwrap().1.effects.iter().map(|e| e.effect.clone()).collect();
+        assert!(!efeitos.iter().any(|x| x == "speech_enhance"), "desligado sai: {efeitos:?}");
+    }
+}
+
 #[cfg(test)]
 mod tests_fade_marcadores {
     use super::*;

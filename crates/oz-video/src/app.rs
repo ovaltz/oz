@@ -245,7 +245,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido" | "--reposicionar-demo" | "--musica" | "--cor-demo"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido" | "--reposicionar-demo" | "--musica" | "--cor-demo" | "--voz-demo"));
         let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
@@ -498,6 +498,15 @@ impl OzVideo {
                 app.selecionar(id);
                 let _ = propriedades_clipe::escrever_cor(&mut app.sessao, id, &propriedades_clipe::Cor { contraste: 20.0, visual: 6, ..Default::default() }, true);
                 app.recarregar();
+            }
+        }
+        // `--voz-demo`: o áudio do cursor escolhido, com "Melhorar voz"
+        if args.iter().any(|a| a == "--voz-demo") {
+            let no_cursor = app.trilhas.iter().find(|t| t.sigla == "A1").and_then(|t| t.clipes.iter().find(|c| c.inicio <= app.cursor && app.cursor < c.fim)).map(|c| c.id);
+            if let Some(id) = no_cursor {
+                let _ = edicao::tratar_voz(&mut app.sessao, id, &edicao::Voz::MELHORAR, true);
+                app.recarregar();
+                app.selecionar(id);
             }
         }
         if args.iter().any(|a| a == "--selecionar-clipe") {
@@ -1177,6 +1186,10 @@ impl OzVideo {
         if c.tipo == Tipo::Audio {
             ui.add_space(14.0);
             self.painel_volume(ui, &c);
+            if self.cor_do_clipe(&c) != COR_MUSICA {
+                ui.add_space(14.0);
+                self.painel_voz(ui, &c);
+            }
         }
         if self.cor_do_clipe(&c) == COR_MUSICA {
             ui.add_space(14.0);
@@ -7889,6 +7902,61 @@ impl OzVideo {
         });
         if nova != atual {
             let r = propriedades_clipe::escrever_cor(&mut self.sessao, c.id, &nova, comeco);
+            self.depois_de_editar(r);
+        }
+    }
+}
+
+impl OzVideo {
+    /// VOZ: "Melhorar voz" de um clique e os ajustes um por um (Essential Sound do FilmCraft).
+    fn painel_voz(&mut self, ui: &mut Ui, c: &Clipe) {
+        let atual = edicao::voz_do_clipe(&self.sessao, c.id);
+        let mut nova = atual.unwrap_or(edicao::Voz::NADA);
+        let mut comeco = false;
+        ui.horizontal(|ui| {
+            rotulo(ui, "VOZ");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let ligada = atual.is_some_and(|v| v != edicao::Voz::NADA);
+                if ligada {
+                    if ui.small_button("Desligar").clicked() {
+                        nova = edicao::Voz::NADA;
+                        comeco = true;
+                    }
+                } else if aba(ui, "Melhorar voz", false).on_hover_text("Tira ruído, ronco e chiado, nivela e realça a fala").clicked() {
+                    nova = edicao::Voz::MELHORAR;
+                    comeco = true;
+                }
+            });
+        });
+        ui.add_space(6.0);
+        let largura = (ui.available_width() - 130.0).max(60.0);
+        for (nome, v, dica) in [
+            ("Ruído de fundo", &mut nova.ruido, "Ventilador, ar-condicionado, chiado constante"),
+            ("Zumbido", &mut nova.zumbido, "Zumbido da rede elétrica (60 Hz)"),
+            ("Ronco grave", &mut nova.ronco, "Vento, batida na mesa, trânsito"),
+            ("Chiado do S", &mut nova.chiado, "O \"sss\" ardido"),
+            ("Nivelar", &mut nova.nivelar, "Partes baixas e altas da fala mais parecidas"),
+            ("Realçar", &mut nova.realcar, "Mais presença na voz"),
+        ] {
+            ui.horizontal(|ui| {
+                let mut ligado = v.is_some();
+                // o nome numa coluna de largura fixa: os controles ficam alinhados
+                let x0 = ui.cursor().left();
+                let caixa = ui.checkbox(&mut ligado, egui::RichText::new(nome).size(12.0));
+                ui.add_space((x0 + 124.0 - ui.cursor().left()).max(0.0));
+                if caixa.on_hover_text(dica).changed() {
+                    *v = ligado.then_some(5.0);
+                    comeco = true;
+                }
+                if let Some(a) = v {
+                    ui.spacing_mut().slider_width = largura - 40.0;
+                    let r = ui.add(egui::Slider::new(a, 0.0..=10.0).step_by(0.5));
+                    comeco |= comeco_de_gesto(&r);
+                }
+            });
+        }
+        if Some(nova) != atual && !(atual.is_none() && nova == edicao::Voz::NADA) {
+            let r = edicao::tratar_voz(&mut self.sessao, c.id, &nova, comeco);
             self.depois_de_editar(r);
         }
     }
