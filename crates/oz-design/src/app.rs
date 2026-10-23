@@ -1334,6 +1334,22 @@ impl OzDesign {
         if !sel.ids.is_empty() && sel.contorno.is_some() {
             self.opcoes_contorno(ui, &sel.contorno_opcoes);
         }
+        if let Some((raio, tipo)) = sel.cantos.clone().filter(|_| !sel.ids.is_empty()) {
+            ui.add_space(12.0);
+            rotulo(ui, "Cantos");
+            ui.horizontal_wrapped(|ui| {
+                let mut r = raio;
+                if ui.add(egui::DragValue::new(&mut r).speed(0.5).range(0.0..=10000.0).max_decimals(1).suffix(" px")).on_hover_text("Raio dos cantos (também dá para arrastar as bolinhas dentro dos cantos)").changed() && (r - raio).abs() > 1e-9 {
+                    self.comecar_grupo("Cantos");
+                    self.executar("object.setLiveShape", json!({"radius": r, "kind": tipo}));
+                }
+                for (valor, nome) in [("round", "Redondo"), ("invertedRound", "Invertido"), ("chamfer", "Chanfrado")] {
+                    if ui.selectable_label(tipo == valor, nome).clicked() && tipo != valor {
+                        self.executar("object.setLiveShape", json!({"kind": valor, "radius": raio.max(10.0)}));
+                    }
+                }
+            });
+        }
         if !sel.ids.is_empty() {
             ui.add_space(12.0);
             rotulo(ui, "Opacidade");

@@ -85,6 +85,9 @@ pub struct Selecao {
     pub contorno_opcoes: Value,
     /// Preenchimento em gradiente do primeiro selecionado.
     pub gradiente: Option<Gradiente>,
+    /// Cantos do primeiro selecionado (raio em pontos, tipo: "round", "invertedRound" ou
+    /// "chamfer"), quando ele tem cantos que se arredondam.
+    pub cantos: Option<(f64, String)>,
     /// Efeitos ao vivo do primeiro selecionado, na ordem em que são aplicados.
     pub efeitos: Vec<crate::efeitos::Efeito>,
     /// Estilo do texto, quando o primeiro selecionado é texto.
@@ -249,6 +252,7 @@ impl Documento {
         }
         if let Some(id) = ids.first() {
             selecao.gradiente = self.gradiente_de(*id);
+            selecao.cantos = self.cantos_de(*id);
             if let Ok(l) = self.sessao.execute("effect.list", &json!({"ids": [id]})) {
                 selecao.efeitos = l["applied"][0]["effects"]
                     .as_array()
@@ -304,6 +308,20 @@ impl Documento {
             titulo: v["title"].as_str().unwrap_or("Sem título").to_string(),
             objetos: v["objects"].as_u64().unwrap_or(0),
         };
+    }
+
+    /// Raio e tipo do primeiro canto do objeto `id` (os Cantos dinâmicos do motor).
+    fn cantos_de(&self, id: u64) -> Option<(f64, String)> {
+        let st = self.sessao.doc().ok()?;
+        let no = st.doc.node(vectorcraft_doc::NodeId(id))?;
+        let c = vectorcraft_doc::corners::LiveCorners::of(no)?;
+        let primeiro = c.corners.first()?.index;
+        let tipo = match c.kind(primeiro) {
+            vectorcraft_geom::shapes::CornerKind::InvertedRound => "invertedRound",
+            vectorcraft_geom::shapes::CornerKind::Chamfer => "chamfer",
+            _ => "round",
+        };
+        Some((c.drawn_radius(primeiro), tipo.to_string()))
     }
 
     /// O gradiente do preenchimento do objeto `id`, se ele tiver um (linear ou radial).

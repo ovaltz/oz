@@ -33,6 +33,14 @@ fn arrastar(h: &mut Harness<'_, OzDesign>, de: Pos2, para: Pos2) {
     h.run_steps(2);
 }
 
+/// Rola até o botão de nome `nome` (se o painel estiver comprido) e clica nele.
+fn apertar(h: &mut Harness<'_, OzDesign>, nome: &str) {
+    h.get_by_label(nome).scroll_to_me();
+    h.run_steps(40); // a rolagem é animada: espera ela terminar antes de clicar
+    h.get_by_label(nome).click();
+    h.run_steps(1);
+}
+
 fn clicar(h: &mut Harness<'_, OzDesign>, em: Pos2) {
     h.hover_at(em);
     h.run_steps(1);
@@ -268,13 +276,13 @@ fn caixa_de(h: &mut Harness<'_, OzDesign>, id: u64) -> [f64; 4] {
 fn alinhar_a_esquerda_e_centralizar_na_prancheta() {
     let mut h = abrir();
     let (a, b) = dois_retangulos(&mut h);
-    h.get_by_label("Alinhar à esquerda").click();
+    apertar(&mut h, "Alinhar à esquerda");
     h.run_steps(2);
     assert!((caixa_de(&mut h, a)[0] - caixa_de(&mut h, b)[0]).abs() < 0.01, "as duas formas na mesma esquerda");
     // um objeto sozinho alinha na prancheta (1080 de largura)
     h.state_mut().executar("select.set", json!({"ids": [b]}));
     h.run_steps(2);
-    h.get_by_label("Centralizar na horizontal").click();
+    apertar(&mut h, "Centralizar na horizontal");
     h.run_steps(2);
     let [x, _, l, _] = caixa_de(&mut h, b);
     assert!((x + l / 2.0 - 540.0).abs() < 0.01, "centro da forma no centro da prancheta: x {x}, l {l}");
@@ -288,7 +296,7 @@ fn unir_junta_duas_formas_numa_so() {
     let b = app.executar("shape.ellipse", json!({"x": 300, "y": 150, "width": 200, "height": 200})).unwrap()["id"].as_u64().unwrap();
     app.executar("select.set", json!({"ids": [a, b]}));
     h.run_steps(2);
-    h.get_by_label("Unir").click();
+    apertar(&mut h, "Unir");
     h.run_steps(2);
     let obj = objetos(&h);
     assert_eq!(obj.len(), 1, "virou uma forma só: {obj:?}");
@@ -300,16 +308,16 @@ fn unir_junta_duas_formas_numa_so() {
 fn gradiente_liga_muda_para_radial_e_volta_para_cor() {
     let mut h = abrir();
     desenhar_retangulo(&mut h);
-    h.get_by_label("Gradiente").click();
+    apertar(&mut h, "Gradiente");
     h.run_steps(2);
     let g = h.state().doc.selecao().gradiente.clone().expect("preenchimento em gradiente");
     assert!(!g.radial);
     assert_eq!(g.paradas.len(), 2);
     assert_eq!(g.paradas[1].1, "#000000");
-    h.get_by_label("Radial").click();
+    apertar(&mut h, "Radial");
     h.run_steps(2);
     assert!(h.state().doc.selecao().gradiente.as_ref().unwrap().radial);
-    h.get_by_label("Cor").click();
+    apertar(&mut h, "Cor");
     h.run_steps(2);
     let sel = h.state().doc.selecao().clone();
     assert!(sel.gradiente.is_none());
@@ -348,7 +356,7 @@ fn clicar_sem_arrastar_com_uma_forma_pede_o_tamanho() {
         }
         outra => panic!("esperava a janela de tamanho, veio {outra:?}"),
     }
-    h.get_by_label("OK").click();
+    apertar(&mut h, "OK");
     h.run_steps(2);
     assert!(h.state().janela.is_none());
     let [x, y, l, a] = h.state().doc.selecao().caixa.expect("forma criada e selecionada");
@@ -392,7 +400,7 @@ fn passo_da_regua_fica_legivel_em_qualquer_zoom() {
 fn pranchetas_novas_ficam_ao_lado_e_viram_a_ativa() {
     let mut h = abrir();
     assert_eq!(h.state().doc.pranchetas()[0].0, "Prancheta 1");
-    h.get_by_label("+").click();
+    apertar(&mut h, "+");
     h.run_steps(2);
     let todas = h.state().doc.pranchetas();
     assert_eq!(todas.len(), 2);
@@ -555,13 +563,13 @@ fn amostras_pintam_e_guardam_cores() {
     let n = h.state().doc.estado().amostras.len();
     assert!(n > 20, "o documento novo já tem as amostras padrão: {n}");
     let vermelho = h.state().doc.estado().amostras.iter().find(|a| a.nome == "Red").cloned().expect("amostra Red");
-    h.get_by_label("Red").click();
+    apertar(&mut h, "Red");
     h.run_steps(2);
     assert_eq!(h.state().doc.selecao().preenchimento, vermelho.cor);
     // cor nova vira amostra
     h.state_mut().executar("paint.setFill", json!({"color": "#123456"}));
     h.run_steps(2);
-    h.get_by_label("Nova amostra").click();
+    apertar(&mut h, "Nova amostra");
     h.run_steps(2);
     let amostras = &h.state().doc.estado().amostras;
     assert_eq!(amostras.len(), n + 1);
@@ -606,10 +614,10 @@ fn efeitos_aplicar_mudar_esconder_e_tirar() {
     assert_eq!(app.doc.selecao().efeitos[0].parametros["opacity"], 75.0);
     h.run_steps(2);
     // o painel mostra o efeito; o olho esconde, o × tira
-    h.get_by_label("Mostrar Sombra projetada").click();
+    apertar(&mut h, "Mostrar Sombra projetada");
     h.run_steps(2);
     assert!(!h.state().doc.selecao().efeitos[0].visivel);
-    h.get_by_label("Tirar Sombra projetada").click();
+    apertar(&mut h, "Tirar Sombra projetada");
     h.run_steps(2);
     assert!(h.state().doc.selecao().efeitos.is_empty());
 }
@@ -657,11 +665,11 @@ fn simbolo_criar_colocar_copias_e_desvincular() {
     desenhar_retangulo(&mut h);
     h.state_mut().aba_simbolos = true;
     h.run_steps(2);
-    h.get_by_label("Novo símbolo").click();
+    apertar(&mut h, "Novo símbolo");
     h.run_steps(2);
     assert_eq!(h.state().doc.estado().simbolos, vec![("Símbolo 1".to_string(), 1)]);
     assert_eq!(objetos(&h)[0].0, "Symbol", "a arte virou a primeira cópia do símbolo");
-    h.get_by_label("Símbolo 1").click();
+    apertar(&mut h, "Símbolo 1");
     h.run_steps(2);
     assert_eq!(h.state().doc.estado().simbolos[0].1, 2, "duas cópias");
     assert_eq!(objetos(&h).len(), 2);
@@ -767,4 +775,25 @@ fn dois_cliques_na_bolinha_viram_caixa_de_texto() {
     }
     h.run_steps(2);
     assert!(tipo(&h), "dois cliques na bolinha: virou caixa de texto");
+}
+
+#[test]
+fn cantos_arredondados_pelo_painel() {
+    let mut h = abrir();
+    desenhar_retangulo(&mut h);
+    assert_eq!(h.state().doc.selecao().cantos, Some((0.0, "round".to_string())), "retângulo novo: cantos vivos");
+    let app = h.state_mut();
+    for r in [10.0, 25.0, 40.0] {
+        app.comecar_grupo("Cantos");
+        app.executar("object.setLiveShape", json!({"radius": r, "kind": "round"}));
+    }
+    app.fechar_grupo();
+    assert_eq!(app.doc.selecao().cantos, Some((40.0, "round".to_string())));
+    h.run_steps(2);
+    apertar(&mut h, "Chanfrado");
+    h.run_steps(2);
+    assert_eq!(h.state().doc.selecao().cantos.as_ref().map(|c| c.1.as_str()), Some("chamfer"));
+    h.state_mut().desfazer();
+    h.state_mut().desfazer();
+    assert_eq!(h.state().doc.selecao().cantos, Some((0.0, "round".to_string())), "dois Ctrl+Z: tipo e o arraste inteiro do raio");
 }
