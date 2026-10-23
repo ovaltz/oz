@@ -6,6 +6,7 @@ mod arquivo;
 mod documento;
 mod efeitos;
 mod exemplo;
+mod layout;
 mod preferencias;
 mod visor;
 

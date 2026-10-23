@@ -894,3 +894,25 @@ fn janela_exportar_escolhe_o_formato_pelo_cartao() {
     h.run_steps(1);
     assert!(h.state().janela.is_none(), "Cancelar fecha");
 }
+
+#[test]
+fn paineis_reorganizados_continuam_funcionando_e_voltam_ao_padrao() {
+    use crate::layout::{self, Painel};
+    let mut h = abrir();
+    // a pessoa juntou Propriedades, Camadas e Pranchetas numa pilha de abas à esquerda
+    let mut d = egui_dock::DockState::new(vec![Painel::Visor]);
+    d.main_surface_mut().split_left(egui_dock::NodeIndex::root(), 0.3, vec![Painel::Propriedades, Painel::Camadas, Painel::Pranchetas]);
+    h.state_mut().dock = d;
+    h.state_mut().vista = None;
+    h.run_steps(3);
+    let id = desenhar_retangulo(&mut h);
+    assert!(h.state().doc.selecao().ids.contains(&id), "o visor no lugar novo desenha e seleciona");
+    assert!(h.query_by_label("Cor do preenchimento").is_some(), "propriedades aparecem na aba ativa");
+    h.state_mut().restaurar_layout = true;
+    h.run_steps(2);
+    let folhas = h.state().dock.iter_all_nodes().filter(|(_, n)| n.is_leaf()).count();
+    assert_eq!(folhas, 4, "de volta: um lugar para cada painel");
+    let padrao: Vec<_> = layout::padrao().iter_all_tabs().map(|(_, p)| *p).collect();
+    let agora: Vec<_> = h.state().dock.iter_all_tabs().map(|(_, p)| *p).collect();
+    assert_eq!(agora, padrao);
+}

@@ -3,6 +3,16 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — OZ Design: pedidos do dono depois do primeiro teste
+
+### Produto (o dono pediu)
+- Abrir `.ai`, SVG, PDF e EPS editáveis; Ctrl+A no texto; dois cliques na bolinha do texto trocam linha ↔ caixa; cantos das formas (arredondado e outros); cor por HEX, RGB e CMYK; novo documento escolhendo CMYK ou RGB, com sangria e margens; mais respiro na janela Exportar e nos painéis; painéis móveis como no OZ Vídeo.
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Painéis com `egui_dock` 0.21.1**, a mesma biblioteca e versão do OZ Vídeo: Camadas (com Símbolos), Pranchetas, Visor (com a faixa de ferramentas) e Propriedades se arrastam, juntam em abas e redimensionam; layout em `%APPDATA%/oz-design/layout.json`; "Restaurar layout padrão" no menu Exibir e no botão direito da aba. O código de layout é uma cópia adaptada do OZ Vídeo; dá para levar ao `oz-nucleo` quando o Vídeo passar a usar o tema comum.
+- **Formatos de gráfica** do novo documento vêm em mm, CMYK, 3 mm de sangria e 10 mm de margem (4 mm no cartão de visita), valores comuns de gráfica; tudo editável na janela. As margens viram guias da prancheta (o motor não tem "margem" como o InDesign); o PDF sai com a sangria do documento e marcas de corte.
+- **CMYK de verdade:** a cor digitada em CMYK fica guardada como tinta no motor; a cor feita em RGB mostra a conversão pelo perfil de cor ativo.
+
 ## 2026-10-23 — OZ Design publicado no OZ Suite (Dark), versão 0.1.0
 
 ### Produto (o dono decidiu)

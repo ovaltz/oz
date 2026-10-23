@@ -19,6 +19,7 @@ use vectorcraft_tools::{Mods, PointerEvent, PointerKind, ScreenFrame, ToolKey};
 use crate::arquivo;
 use crate::preferencias::{self, FUNDOS, Preferencias};
 use crate::efeitos;
+use crate::layout;
 use crate::documento::{self, Documento, EstiloTexto, Gradiente, No, tipo_pt};
 use crate::visor::{self, Desenhista, Vista};
 
@@ -269,6 +270,11 @@ pub struct OzDesign {
     hex_de: String,
     /// Matiz do seletor (guardado: no branco, no preto e nos cinzas a cor não diz a matiz).
     matiz: f32,
+    /// Painéis em abas (arrastar, juntar, redimensionar), o último layout gravado e o pedido de
+    /// voltar ao padrão.
+    pub dock: egui_dock::DockState<layout::Painel>,
+    layout_gravado: String,
+    restaurar_layout: bool,
     pode_fechar: bool,
     titulo: String,
 }
@@ -309,6 +315,9 @@ impl OzDesign {
             catalogo_efeitos: None,
             fontes: None,
             busca_fonte: String::new(),
+            dock: if cfg!(test) { layout::padrao() } else { layout::carregar() },
+            layout_gravado: String::new(),
+            restaurar_layout: false,
             pode_fechar: false,
             titulo: String::new(),
         };
@@ -986,6 +995,9 @@ impl OzDesign {
                 v.zoom = 1.0;
             }
             ui.separator();
+            if ui.button("Restaurar layout padrão").on_hover_text("Painéis de volta aos lugares de fábrica").clicked() {
+                self.restaurar_layout = true;
+            }
             ui.menu_button("Cor do fundo", |ui| {
                 for (nome, cor) in FUNDOS {
                     if ui.selectable_label(self.preferencias.fundo == cor, nome).clicked() {
@@ -2728,33 +2740,24 @@ impl eframe::App for OzDesign {
 
         egui::Panel::top("topo").exact_size(48.0).frame(egui::Frame::new().fill(tema::FUNDO)).show(ui, |ui| self.topo(ui));
         egui::Panel::bottom("status").exact_size(24.0).frame(egui::Frame::new().fill(tema::FUNDO)).show(ui, |ui| self.barra_status(ui));
-        egui::Panel::left("camadas")
-            .default_size(250.0)
-            .frame(egui::Frame::new().fill(tema::FUNDO).inner_margin(vec2(14.0, 8.0)).stroke(Stroke::new(1.0, tema::DIVISOR)))
-            .show(ui, |ui| {
-                egui::Panel::bottom("pranchetas")
-                    .resizable(true)
-                    .default_size(150.0)
-                    .frame(egui::Frame::new().fill(tema::FUNDO).stroke(Stroke::new(1.0, tema::DIVISOR)))
-                    .show(ui, |ui| self.pranchetas(ui));
-                self.abas_esquerda(ui);
-            });
-        egui::Panel::left("ferramentas").exact_size(52.0).frame(egui::Frame::new().fill(tema::FUNDO).stroke(Stroke::new(1.0, tema::DIVISOR))).show(ui, |ui| self.faixa_ferramentas(ui));
-        // Largura só muda quando a pessoa arrasta a borda: o conteúdo nunca alarga o painel (senão
-        // o visor encolhe e o desenho pula no meio de um arraste; BUG-0006).
-        egui::Panel::right("propriedades")
-            .resizable(true)
-            .default_size(300.0)
-            .size_range(260.0..=520.0)
-            .frame(egui::Frame::new().fill(tema::FUNDO).inner_margin(vec2(16.0, 8.0)).stroke(Stroke::new(1.0, tema::DIVISOR)))
-            .show(ui, |ui| {
-                let largura = ui.available_width();
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    ui.set_max_width(largura);
-                    self.propriedades(ui)
-                })
-            });
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(self.preferencias.fundo)).show(ui, |ui| self.visor(ui));
+        // painéis em abas: o dock sai do app enquanto desenha (as abas usam o app inteiro)
+        let mut dock = std::mem::replace(&mut self.dock, egui_dock::DockState::new(Vec::new()));
+        egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(tema::FUNDO)).show(ui, |ui| {
+            let estilo = layout::estilo(ui.style());
+            // o egui_dock soma no raio do tema (pílula = 255) e estoura: raio normal só na área do
+            // dock; cada aba volta ao estilo do tema
+            let tema_app = ui.style().clone();
+            layout::raio_seguro(ui.style_mut());
+            egui_dock::DockArea::new(&mut dock)
+                .style(estilo)
+                .show_close_buttons(false)
+                .show_leaf_collapse_buttons(false)
+                .show_leaf_close_all_buttons(false)
+                .hidable_tab_bars(true)
+                .show_inside(ui, &mut Abas { app: self, tema: tema_app });
+        });
+        self.dock = dock;
+        self.guardar_layout(&ctx);
 
         self.desenhar_roda(&ctx);
         self.janelas(&ctx);
@@ -2769,3 +2772,97 @@ impl eframe::App for OzDesign {
 #[cfg(test)]
 #[path = "testes_tela.rs"]
 mod testes_tela;
+
+// ---------- painéis em abas ----------
+
+struct Abas<'a> {
+    app: &'a mut OzDesign,
+    /// Estilo do tema (o dock desenha com raio reduzido; o conteúdo usa o do tema).
+    tema: std::sync::Arc<egui::Style>,
+}
+
+impl egui_dock::TabViewer for Abas<'_> {
+    type Tab = layout::Painel;
+
+    fn id(&mut self, tab: &mut Self::Tab) -> egui::Id {
+        egui::Id::new(("painel", *tab as u8))
+    }
+
+    fn title(&mut self, tab: &mut Self::Tab) -> egui::WidgetText {
+        RichText::new(tab.nome()).size(12.5).into()
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Self::Tab) {
+        ui.set_style(self.tema.clone());
+        let app = &mut *self.app;
+        match tab {
+            layout::Painel::Camadas => {
+                egui::Frame::new().inner_margin(egui::Margin::symmetric(14, 8)).show(ui, |ui| {
+                    ui.set_min_size(ui.available_size());
+                    app.abas_esquerda(ui);
+                });
+            }
+            layout::Painel::Pranchetas => {
+                egui::Frame::new().inner_margin(egui::Margin::symmetric(14, 8)).show(ui, |ui| {
+                    ui.set_min_size(ui.available_size());
+                    app.pranchetas(ui);
+                });
+            }
+            layout::Painel::Visor => {
+                egui::Panel::left("ferramentas").exact_size(52.0).frame(egui::Frame::new().fill(tema::FUNDO).stroke(Stroke::new(1.0, tema::DIVISOR))).show(ui, |ui| app.faixa_ferramentas(ui));
+                egui::CentralPanel::default().frame(egui::Frame::new().fill(app.preferencias.fundo)).show(ui, |ui| app.visor(ui));
+            }
+            layout::Painel::Propriedades => {
+                // a largura só muda pela divisória: o conteúdo nunca alarga o painel (BUG-0006)
+                egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 8)).show(ui, |ui| {
+                    ui.set_min_size(ui.available_size());
+                    let largura = ui.available_width();
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        ui.set_max_width(largura);
+                        app.propriedades(ui)
+                    });
+                });
+            }
+        }
+    }
+
+    fn context_menu(&mut self, ui: &mut egui::Ui, _tab: &mut Self::Tab, _path: egui_dock::NodePath) {
+        if ui.button("Restaurar layout padrão").clicked() {
+            self.app.restaurar_layout = true;
+            ui.close();
+        }
+    }
+
+    fn is_closeable(&self, _tab: &Self::Tab) -> bool {
+        false
+    }
+
+    fn allowed_in_windows(&self, _tab: &mut Self::Tab) -> bool {
+        false
+    }
+
+    fn scroll_bars(&self, _tab: &Self::Tab) -> [bool; 2] {
+        // cada painel cuida da própria rolagem (o visor não rola)
+        [false, false]
+    }
+}
+
+impl OzDesign {
+    /// Restaura o padrão quando pedido e grava o layout quando ele muda (fora de arrastes).
+    fn guardar_layout(&mut self, ctx: &egui::Context) {
+        if std::mem::take(&mut self.restaurar_layout) {
+            self.dock = layout::padrao();
+        }
+        if ctx.input(|i| i.pointer.any_down()) {
+            return;
+        }
+        layout::ajustar_barras(&mut self.dock);
+        let texto = layout::para_texto(&self.dock);
+        if texto != self.layout_gravado {
+            if !self.layout_gravado.is_empty() {
+                layout::salvar(&texto);
+            }
+            self.layout_gravado = texto;
+        }
+    }
+}

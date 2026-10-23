@@ -106,5 +106,9 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
   margem. Criar: a linha vermelha é a sangria, as guias azuis são as margens, o topo diz CMYK.
 - [ ] 45. Exporte esse A4 em PDF e abra no Acrobat: a página tem a sangria e as marcas de corte.
 
+- [ ] 46. **Painéis móveis**: arraste a faixa de cima do painel Propriedades e solte sobre Camadas
+  (aparece um quadro mostrando onde ele vai encaixar). Arraste as divisórias para mudar larguras.
+  Feche e abra o app: o layout continua. Exibir › Restaurar layout padrão volta ao original.
+
 O que **ainda não** tem nesta aba: biblioteca de pincéis (o Pincel usa o padrão), estilos gráficos,
 variáveis, perspectiva e gráficos (o motor tem; ficam para quando o dono pedir).
