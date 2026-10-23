@@ -1,0 +1,57 @@
+# Roteiro de teste — OZ Design, Fase 1 (aba Vetor, primeira versão)
+
+Para o dono testar no PC, sem precisar entender código.
+Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo em `docs/bugs/`.
+
+## Abrir
+
+- [ ] 1. No terminal, na pasta do projeto: `cargo run --release -p oz-design -- --exemplo`
+  (a primeira vez demora). Esperado: janela "oz design" com o cartaz de exemplo (círculo vermelho,
+  estrela branca, linha e "OZ DESIGN") no meio, camadas à esquerda, propriedades à direita.
+- [ ] 2. Arquivo › Novo… Esperado: pergunta se quer salvar (o exemplo não mudou, então não
+  pergunta) e mostra os formatos (Post quadrado, Post retrato, Story / Reels, Paisagem, A4,
+  Carta, Personalizado). Escolha **Story / Reels**: prancheta 1080×1920 ajustada na tela.
+
+## Desenhar (feeling do Illustrator)
+
+- [ ] 3. Tecla **M** (Retângulo) e arraste no visor. Esperado: retângulo branco com contorno preto,
+  já selecionado, com a caixa de 8 alças. Aparece nas camadas como "Retângulo".
+- [ ] 4. Tecla **L** (Elipse) e arraste segurando **Shift**. Esperado: círculo perfeito.
+- [ ] 5. Tecla **P** (Caneta): clique em 3 pontos e clique de novo no primeiro. Esperado: triângulo
+  fechado. Clique e **arraste** ao criar um ponto: sai uma curva.
+- [ ] 6. Tecla **T** (Texto), clique no visor e digite. Esperado: o texto aparece.
+- [ ] 7. Tecla **V** (Seleção): clique numa forma, arraste para mover, puxe uma alça do canto para
+  mudar o tamanho. Fora do canto, perto da alça, o ponteiro vira giro.
+- [ ] 8. Tecla **A** (Seleção direta): clique na borda de uma forma. Esperado: aparecem os pontos;
+  arraste um ponto para deformar.
+- [ ] 9. Segure **Q**, aponte para uma ferramenta e solte. Esperado: a roda de 8 ferramentas abre em
+  volta do ponteiro e a escolhida fica ativa.
+
+## Propriedades e camadas
+
+- [ ] 10. Com uma forma selecionada, arraste o número **X** no painel. Esperado: a forma anda junto;
+  **Ctrl+Z** desfaz o arraste inteiro de uma vez.
+- [ ] 11. Clique na amostra de **Preenchimento** e escolha outra cor. **NENHUM** tira a cor.
+- [ ] 12. Mude **Espessura** do contorno e a **Opacidade**.
+- [ ] 13. Nas camadas: clique num nome (seleciona), **Shift**+clique (soma), dois cliques (renomeia),
+  olho (esconde/mostra).
+- [ ] 14. **Ctrl+G** agrupa, **Ctrl+Shift+G** desagrupa, **Ctrl+]** / **Ctrl+[** sobe/desce,
+  **Ctrl+D** duplica, **Delete** apaga, **Ctrl+Z** / **Ctrl+Shift+Z** desfaz/refaz.
+
+## Visor
+
+- [ ] 15. **Ctrl + roda** aproxima no ponteiro; roda rola; **Espaço** + arrastar (ou botão do meio,
+  ou **H**) move a vista; **Ctrl+0** ajusta; **Ctrl+1** 100%.
+- [ ] 16. Com um desenho cheio de formas, o zoom continua solto (o desenho é feito fora da tela).
+
+## Arquivo
+
+- [ ] 17. **Ctrl+S**: salva como `.ozdesign`. O "•" some do título.
+- [ ] 18. Mude algo e feche a janela. Esperado: pergunta "Salvar as mudanças?".
+- [ ] 19. **Ctrl+O** e abra o arquivo salvo: tudo volta igual (cores, nomes das camadas).
+- [ ] 20. **Exportar** (botão no topo): PNG, JPG, SVG e PDF. Abra cada um fora do app.
+- [ ] 21. Arquivo › Exportar › **Illustrator (.ai)** e abra no Illustrator de verdade.
+
+O que **ainda não** tem: janela de tamanho ao clicar sem arrastar com uma forma, régua e guias,
+alinhar e distribuir, gradiente, Pathfinder, painel de texto (fonte e tamanho), pranchetas várias,
+abas Páginas e Telas.

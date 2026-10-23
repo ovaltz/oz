@@ -3,6 +3,15 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — OZ Design, Fase 1 (aba Vetor)
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Crate `oz-nucleo` (núcleo comum do Studio)** com o tema, os ícones de ferramenta e a roda de ferramentas, vindos do OZ Vídeo. O OZ Design usa desde já; o **OZ Vídeo continua com as cópias** dele até uma sessão no PC do dono (aqui na nuvem o app do Vídeo não compila: depende do Windows), para não mexer no Vídeo sem testar.
+- **Formato `.ozdesign` = zip** com `ozdesign.json` (manifesto com versão) e o conteúdo de cada aba no formato do motor (`vetor.vectorcraft` hoje; Páginas e Telas entram como novos arquivos no mesmo zip). Zip porque o arquivo vai juntar várias abas e imagens.
+- **Ferramentas do VectorCraft por baixo** da nossa interface (Seleção, Seleção direta, Caneta, Texto, Retângulo, Elipse, Estrela, Linha). Lógica de interação do Illustrator, aparência nossa.
+- **Desenho da seleção feito por nós** (o VectorCraft desenha isso na interface dele, que não usamos).
+- **Exemplo** (Arquivo › Abrir exemplo, `oz-design --exemplo`): cartaz 1080×1350 feito por comandos.
+
 ## 2026-10-23 — OZ Design, Fase 0 (teste de junção)
 
 ### Técnico (a IA decidiu; impacto registrado)

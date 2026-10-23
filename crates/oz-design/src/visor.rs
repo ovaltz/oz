@@ -156,6 +156,7 @@ impl Desenhista {
     }
 
     /// O último quadro está em dia com o último pedido.
+    #[cfg(test)]
     pub fn em_dia(&self) -> bool {
         matches!((&self.textura, self.pedido), (Some((_, a)), Some(b)) if *a == b)
     }
@@ -270,6 +271,99 @@ pub fn desenhar_guias(p: &egui::Painter, area: Rect, vista: Vista, guias: &[Over
             Overlay::GridLine { a, b, color: [r, g, bl, al] } => {
                 p.line_segment([t(*a), t(*b)], Stroke::new(1.0, Color32::from_rgba_unmultiplied(*r, *g, *bl, *al)));
             }
+        }
+    }
+}
+
+/// Caminhos de um objeto (e dos objetos dentro dele), como o motor os guarda.
+fn caminhos<'a>(n: &'a vectorcraft_doc::Node, saida: &mut Vec<(vectorcraft_doc::NodeId, &'a vectorcraft_geom::PathData)>) {
+    if let vectorcraft_doc::NodeKind::Path { path, .. } = &n.kind {
+        saida.push((n.id, path));
+    }
+    for f in n.children().into_iter().flatten() {
+        caminhos(f, saida);
+    }
+}
+
+/// Acima disso o contorno de cada ponto pesa mais do que ajuda: só a caixa.
+const MAX_PONTOS: usize = 4000;
+
+/// A seleção no visor, como no Illustrator: contorno do objeto na cor da camada, pontos de
+/// ancoragem (cheios = escolhidos), alças das curvas com a Seleção direta e a caixa com 8 alças
+/// com a Seleção. A caixa some enquanto um arraste move ou muda o tamanho.
+pub fn desenhar_selecao(p: &egui::Painter, area: Rect, vista: Vista, sessao: &vectorcraft_engine::Session) {
+    let Ok(st) = sessao.doc() else { return };
+    let sel = &st.selection;
+    if sel.objects.is_empty() {
+        return;
+    }
+    let ferramenta = sessao.tool_id();
+    let direta = vectorcraft_tools::catalog::edits_anchors(ferramenta);
+    let t = |pt: Point| vista.tela(area, pt);
+    let mut todos = vec![];
+    for id in &sel.objects {
+        if let Some(n) = st.doc.node(*id) {
+            caminhos(n, &mut todos);
+        }
+    }
+    let muitos = todos.iter().map(|(_, c)| c.anchors().count()).sum::<usize>() > MAX_PONTOS;
+    for id in &sel.objects {
+        let Some(n) = st.doc.node(*id) else { continue };
+        let cor_ = cor(st.doc.layer_color(*id));
+        let parcial = sel.partial(*id);
+        let mut dentro = vec![];
+        caminhos(n, &mut dentro);
+        for (dono, caminho) in dentro {
+            for (pts, fechado) in polilinhas(&caminho.to_bezpath(), vista, area) {
+                let mut pts = pts;
+                if fechado && pts.len() > 1 {
+                    pts.push(pts[0]);
+                }
+                p.add(Shape::line(pts, Stroke::new(1.0, cor_)));
+            }
+            if muitos {
+                continue;
+            }
+            for (si, ai, a) in caminho.anchors() {
+                let (escolhido, com_alcas) = match parcial {
+                    Some(set) => {
+                        let e = set.contains(&(si, ai));
+                        (e, e)
+                    }
+                    None => (true, direta && dono == *id),
+                };
+                let centro = t(a.p);
+                if com_alcas {
+                    for h in [a.h_in, a.h_out].into_iter().filter(|h| h.distance(a.p) > 1e-6) {
+                        p.line_segment([centro, t(h)], Stroke::new(1.0, cor_));
+                        p.circle_filled(t(h), 2.5, cor_);
+                    }
+                }
+                let lado = if direta || parcial.is_some() { 5.0 } else { 4.0 };
+                let r = Rect::from_center_size(centro, vec2(lado, lado));
+                if escolhido && (parcial.is_some() || !direta) {
+                    p.rect_filled(r, 0.0, cor_);
+                } else {
+                    p.rect_filled(r, 0.0, Color32::WHITE);
+                    p.rect_stroke(r, 0.0, Stroke::new(1.0, cor_), egui::StrokeKind::Inside);
+                }
+            }
+        }
+    }
+    if ferramenta == "selection"
+        && !sessao.tool_transforming()
+        && sel.anchors.is_empty()
+        && let Some(caixa) = sessao.transform_box(&sel.objects)
+    {
+        let cor_ = cor(st.doc.layer_color(sel.objects[0]));
+        let doc = caixa.to_doc();
+        let r = caixa.rect;
+        let cantos = [Point::new(r.x0, r.y0), Point::new(r.x1, r.y0), Point::new(r.x1, r.y1), Point::new(r.x0, r.y1)].map(|q| t(doc * q));
+        p.add(Shape::closed_line(cantos.to_vec(), Stroke::new(1.0, cor_)));
+        for h in vectorcraft_tools::bbox::Handle::ALL {
+            let q = Rect::from_center_size(t(doc * h.pos(r)), vec2(7.0, 7.0));
+            p.rect_filled(q, 0.0, Color32::WHITE);
+            p.rect_stroke(q, 0.0, Stroke::new(1.0, cor_), egui::StrokeKind::Inside);
         }
     }
 }

@@ -6,10 +6,34 @@
 
 | Crate | O que faz | Depende de |
 | --- | --- | --- |
+| `oz-nucleo` | Núcleo comum do Studio: tema (cores, fontes, estilo), ícones de ferramenta, roda de ferramentas. O OZ Design usa; o OZ Vídeo ainda tem as cópias dele. | egui |
+| `oz-design` | O app (janela própria, egui). Documento, arquivo `.ozdesign`, visor, painéis, exemplo. | `oz-nucleo`, VectorCraft (engine, render, tools, geom, doc) |
 | `oz-design-ponte` | Um documento com as quatro abas e os Smart Objects entre elas. Binário `oz-design-juncao` (teste de junção por linha de comando). | VectorCraft, DesignCraft, DeckCraft e FigCraft (`*-engine`), `deckcraft-model`, `designcraft-render` |
 
 Os motores entram como dependências Git presas a um commit (`Cargo.toml` da raiz; versões em `docs/decisoes.md`).
 Os quatro usam Rust 1.95, egui 0.36 e `vello_cpu`, como o resto do Studio.
+
+## O app (Fase 1, aba Vetor)
+
+- **Documento** (`oz-design/src/documento.rs`): a `Session` do VectorCraft. Toda mudança é um comando
+  (`Session::execute`), que entra no desfazer. Camadas e seleção vêm de `document.inspect`, relidas só
+  quando a revisão do documento muda.
+- **Ferramentas:** são as do VectorCraft (`Session::select_tool`, `pointer`, `tool_key`, `tool_text`,
+  `overlays`, `cursor`). O app só traduz o mouse para coordenadas do documento e desenha o que o motor
+  devolve. A Mão (H, Espaço, botão do meio) é nossa.
+- **Seleção no visor** (`visor::desenhar_selecao`): o VectorCraft desenha isso na interface dele, não
+  no motor; fizemos a nossa versão (contorno na cor da camada, pontos, alças das curvas na Seleção
+  direta, caixa com 8 alças pela `Session::transform_box`).
+- **Desenho do documento** (`visor::Desenhista`): numa thread própria (`vectorcraft_render::Renderer`,
+  que já divide o trabalho em várias threads). A tela mostra o último quadro pronto encaixado na vista
+  atual; só o pedido mais novo é desenhado. A tela nunca espera o desenho.
+- **Passo único do desfazer** para arrastes no painel (números, cor, opacidade):
+  `edit.undoGroup.begin` no primeiro valor, `edit.undoGroup.end` quando o botão do mouse solta.
+- **Arquivo `.ozdesign`** (`arquivo.rs`): zip com `ozdesign.json` (`{"ozDesign": 1, "abas": {"vetor":
+  "vetor.vectorcraft"}}`) e o documento no formato nativo do VectorCraft. Grava num arquivo ao lado e
+  troca no fim. Versão maior que a do app não abre (avisa para atualizar).
+- **Testes:** 20 no app (unidade e tela com egui_kittest) e 3 no núcleo. Para ver a janela na nuvem: Xvfb + Mesa
+  (lavapipe), `xvfb-run oz-design --exemplo` e `import -window root`.
 
 ## Bibliotecas de PDF compartilhadas
 

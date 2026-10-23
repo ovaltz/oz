@@ -174,8 +174,10 @@ impl Documento {
         // Cores: do primeiro selecionado; sem seleção, as de arte nova.
         let primeiro = ids.first().and_then(|id| achar(&v["layers"], *id));
         let pintura = primeiro.unwrap_or(&v["paint"]);
-        selecao.preenchimento = pintura["fill"].as_str().map(str::to_string);
-        selecao.contorno = pintura["stroke"].as_str().map(str::to_string);
+        // "none" = sem cor
+        let cor = |v: &Value| v.as_str().filter(|c| c.starts_with('#')).map(str::to_string);
+        selecao.preenchimento = cor(&pintura["fill"]);
+        selecao.contorno = cor(&pintura["stroke"]);
         selecao.espessura = pintura["strokeWidth"].as_f64().unwrap_or(1.0);
         if let Some(p) = primeiro {
             selecao.opacidade = p["opacity"].as_f64().map_or(100.0, |o| o * 100.0);

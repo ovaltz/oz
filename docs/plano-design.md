@@ -114,7 +114,7 @@ mesmo programa; uma peça desenhada no Vetor entra como Smart Object numa págin
 numa tela; mudar a peça atualiza os três; exportar PDF, `.pptx` e PNG. Medir tempo de abrir,
 memória e o custo do cache. Se dois motores brigarem por versão de biblioteca, resolver aqui.
 
-**Fase 1 — Vetor:** interface OZ da aba Vetor (ferramentas, camadas, propriedades, roda de
+**Fase 1 — Vetor (primeira versão pronta em 23/10; roteiro em `docs/testes/roteiro-design-fase-1.md`):** interface OZ da aba Vetor (ferramentas, camadas, propriedades, roda de
 ferramentas, pranchetas), abrir/salvar `.ozdesign`, SVG/PDF/PNG/JPG/EPS/`.ai`.
 
 **Fase 2 — Páginas e Smart Objects:** publicação (livro, revista), colocar peças do Vetor e

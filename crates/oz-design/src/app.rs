@@ -1,0 +1,1078 @@
+//! A janela do OZ Design: topo (marca, menus, documento, abas, Exportar), camadas, faixa de
+//! ferramentas, visor, propriedades e barra de status.
+//!
+//! O feeling é do Illustrator (as ferramentas são as do VectorCraft, por baixo); a aparência é
+//! do OZ. Toda edição é um comando do motor e entra no desfazer; arrastar um número no painel é
+//! um passo só.
+
+use std::path::{Path, PathBuf};
+
+use egui::{Color32, Key, Pos2, Rect, RichText, Sense, Stroke, Vec2, vec2};
+use oz_nucleo::icones::{self, Ferramenta as Icone};
+use oz_nucleo::roda;
+use oz_nucleo::tema::{self, mono, rotulo};
+use serde_json::{Value, json};
+use vectorcraft_engine::ViewInfo;
+use vectorcraft_geom::Point;
+use vectorcraft_tools::{Mods, PointerEvent, PointerKind, ScreenFrame, ToolKey};
+
+use crate::arquivo;
+use crate::documento::{Documento, No, tipo_pt};
+use crate::visor::{self, Desenhista, Vista};
+
+/// Uma ferramenta da faixa (id do VectorCraft, ou "mao", que é nossa).
+pub struct Ferramenta {
+    pub id: &'static str,
+    pub nome: &'static str,
+    pub tecla: Option<Key>,
+    pub atalho: &'static str,
+    pub icone: Icone,
+}
+
+pub const MAO: &str = "mao";
+
+pub const FERRAMENTAS: [Ferramenta; 9] = [
+    Ferramenta { id: "selection", nome: "Seleção", tecla: Some(Key::V), atalho: "V", icone: Icone::Selecao },
+    Ferramenta { id: "directSelection", nome: "Seleção direta", tecla: Some(Key::A), atalho: "A", icone: Icone::SelecaoDireta },
+    Ferramenta { id: "pen", nome: "Caneta", tecla: Some(Key::P), atalho: "P", icone: Icone::Caneta },
+    Ferramenta { id: "type", nome: "Texto", tecla: Some(Key::T), atalho: "T", icone: Icone::Texto },
+    Ferramenta { id: "rectangle", nome: "Retângulo", tecla: Some(Key::M), atalho: "M", icone: Icone::Retangulo },
+    Ferramenta { id: "ellipse", nome: "Elipse", tecla: Some(Key::L), atalho: "L", icone: Icone::Elipse },
+    Ferramenta { id: "star", nome: "Estrela", tecla: None, atalho: "", icone: Icone::Estrela },
+    Ferramenta { id: "lineSegment", nome: "Linha", tecla: Some(Key::Backslash), atalho: "\\", icone: Icone::Linha },
+    Ferramenta { id: MAO, nome: "Mão", tecla: Some(Key::H), atalho: "H", icone: Icone::Mao },
+];
+
+/// O que cada posição da roda escolhe (no sentido do relógio a partir de cima).
+pub const RODA: [&str; 8] = ["selection", "directSelection", "pen", "type", "rectangle", "ellipse", "star", MAO];
+
+pub fn ferramenta(id: &str) -> &'static Ferramenta {
+    FERRAMENTAS.iter().find(|f| f.id == id).unwrap_or(&FERRAMENTAS[0])
+}
+
+/// Tamanhos prontos do "Novo documento" (pixels).
+pub const FORMATOS: [(&str, f64, f64); 6] = [
+    ("Post quadrado", 1080.0, 1080.0),
+    ("Post retrato", 1080.0, 1350.0),
+    ("Story / Reels", 1080.0, 1920.0),
+    ("Paisagem 16:9", 1920.0, 1080.0),
+    ("A4", 595.0, 842.0),
+    ("Carta", 612.0, 792.0),
+];
+
+/// O que fazer depois de responder "Salvar as mudanças?".
+#[derive(Clone, Debug, PartialEq)]
+pub enum Depois {
+    Novo,
+    Abrir(Option<PathBuf>),
+    Exemplo,
+    Fechar,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Janela {
+    Novo { largura: f64, altura: f64 },
+    SalvarMudancas(Depois),
+    Erro(String),
+}
+
+pub struct OzDesign {
+    pub doc: Documento,
+    pub vista: Option<Vista>,
+    desenhista: Desenhista,
+    pub ferramenta: &'static str,
+    /// Área do visor no último quadro.
+    pub area_visor: Rect,
+    pub status: String,
+    pub janela: Option<Janela>,
+    /// Um grupo de desfazer aberto por um arraste no painel (fecha quando o botão solta).
+    grupo_aberto: bool,
+    /// O botão do mouse estava apertado no visor (para mandar o "soltou" à ferramenta).
+    apertado_no_visor: bool,
+    ultimo_ponteiro: Option<Pos2>,
+    /// Roda aberta: centro na tela.
+    pub roda: Option<Pos2>,
+    renomeando: Option<(u64, String)>,
+    pode_fechar: bool,
+    titulo: String,
+}
+
+impl OzDesign {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        tema::aplicar(&cc.egui_ctx);
+        let doc = Documento::novo("Sem título", 1080.0, 1080.0).expect("documento novo");
+        let mut app = OzDesign {
+            doc,
+            vista: None,
+            desenhista: Desenhista::novo(&cc.egui_ctx),
+            ferramenta: "selection",
+            area_visor: Rect::NOTHING,
+            status: String::new(),
+            janela: None,
+            grupo_aberto: false,
+            apertado_no_visor: false,
+            ultimo_ponteiro: None,
+            roda: None,
+            renomeando: None,
+            pode_fechar: false,
+            titulo: String::new(),
+        };
+        // Abrir o app com um .ozdesign (dois cliques no arquivo), ou com o exemplo.
+        match std::env::args().nth(1) {
+            Some(a) if a == "--exemplo" => app.abrir_exemplo(),
+            Some(a) if a.ends_with(&format!(".{}", arquivo::EXTENSAO)) => app.abrir_de(Path::new(&a)),
+            _ => {}
+        }
+        app
+    }
+
+    // ---------- documento ----------
+
+    /// Roda um comando; um erro vai para a barra de status.
+    pub fn executar(&mut self, comando: &str, params: Value) -> Option<Value> {
+        match self.doc.executar(comando, params) {
+            Ok(v) => Some(v),
+            Err(e) => {
+                self.status = e;
+                None
+            }
+        }
+    }
+
+    fn info_vista(&self) -> ViewInfo {
+        let area = self.area_visor;
+        let vista = self.vista.unwrap_or(Vista { zoom: 1.0, centro: Point::ZERO });
+        let screen = (area.width() > 0.0).then(|| ScreenFrame {
+            origin: vista.doc(area, area.min),
+            right: vectorcraft_geom::Vec2::new(1.0 / vista.zoom, 0.0),
+            down: vectorcraft_geom::Vec2::new(0.0, 1.0 / vista.zoom),
+            size: (area.width() as f64, area.height() as f64),
+        });
+        ViewInfo { zoom: vista.zoom, screen, ..Default::default() }
+    }
+
+    pub fn escolher_ferramenta(&mut self, id: &'static str) {
+        self.ferramenta = ferramenta(id).id;
+        if id != MAO {
+            let v = self.info_vista();
+            if let Err(e) = self.doc.sessao.select_tool(id, v) {
+                self.status = e.to_string();
+            }
+            self.doc.atualizar_estado();
+        }
+    }
+
+    fn tratar_pedidos(&mut self, pedidos: Vec<vectorcraft_engine::UiRequest>) {
+        for p in pedidos {
+            match p {
+                vectorcraft_engine::UiRequest::SwitchTool(id) => {
+                    if let Some(f) = FERRAMENTAS.iter().find(|f| f.id == id) {
+                        self.ferramenta = f.id;
+                    } else {
+                        let v = self.info_vista();
+                        let _ = self.doc.sessao.select_tool(&id, v);
+                    }
+                }
+                vectorcraft_engine::UiRequest::Status(s) => self.status = s,
+                // Clicar sem arrastar com uma forma pede o tamanho numa janela: ainda não temos.
+                vectorcraft_engine::UiRequest::Dialog(..) | vectorcraft_engine::UiRequest::Place(_) => {}
+            }
+        }
+        self.doc.atualizar_estado();
+    }
+
+    /// Manda um evento do mouse para a ferramenta.
+    pub fn ponteiro(&mut self, tipo: PointerKind, doc: Point, mods: Mods) {
+        let v = self.info_vista();
+        match self.doc.sessao.pointer(&PointerEvent::new(tipo, doc.x, doc.y).with_mods(mods), v) {
+            Ok(p) => self.tratar_pedidos(p),
+            Err(e) => self.status = e.to_string(),
+        }
+    }
+
+    fn tecla_ferramenta(&mut self, tecla: ToolKey, mods: Mods) -> bool {
+        let v = self.info_vista();
+        match self.doc.sessao.tool_key(tecla, mods, v) {
+            Ok(p) => {
+                self.tratar_pedidos(p);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    pub fn desfazer(&mut self) {
+        self.executar("edit.undo", json!({}));
+    }
+
+    pub fn refazer(&mut self) {
+        self.executar("edit.redo", json!({}));
+    }
+
+    /// Apaga o que está selecionado (ou o ponto escolhido com a Seleção direta).
+    pub fn apagar(&mut self) {
+        let v = self.info_vista();
+        if self.doc.sessao.tool_claims_key(ToolKey::Delete, v) {
+            self.tecla_ferramenta(ToolKey::Delete, Mods::default());
+        } else if !self.doc.selecao().ids.is_empty() {
+            self.executar("edit.clear", json!({}));
+        }
+    }
+
+    /// Abre (ou continua) um passo do desfazer que junta várias mudanças seguidas.
+    fn comecar_grupo(&mut self, nome: &str) {
+        if !self.grupo_aberto {
+            self.executar("edit.undoGroup.begin", json!({"label": nome}));
+            self.grupo_aberto = true;
+        }
+    }
+
+    fn fechar_grupo(&mut self) {
+        if self.grupo_aberto {
+            self.grupo_aberto = false;
+            self.executar("edit.undoGroup.end", json!({}));
+        }
+    }
+
+    // ---------- arquivos ----------
+
+    pub fn novo_documento(&mut self, largura: f64, altura: f64) {
+        match Documento::novo("Sem título", largura, altura) {
+            Ok(d) => {
+                self.doc = d;
+                self.vista = None;
+                self.escolher_ferramenta("selection");
+            }
+            Err(e) => self.janela = Some(Janela::Erro(e)),
+        }
+    }
+
+    pub fn abrir_exemplo(&mut self) {
+        match crate::exemplo::cartaz() {
+            Ok(d) => {
+                self.doc = d;
+                self.vista = None;
+                self.escolher_ferramenta("selection");
+            }
+            Err(e) => self.janela = Some(Janela::Erro(format!("Não deu para montar o exemplo: {e}"))),
+        }
+    }
+
+    pub fn abrir_de(&mut self, caminho: &Path) {
+        match arquivo::abrir(caminho) {
+            Ok(d) => {
+                self.doc = d;
+                self.vista = None;
+                self.escolher_ferramenta("selection");
+                self.status = format!("Aberto: {}", caminho.display());
+            }
+            Err(e) => self.janela = Some(Janela::Erro(format!("Não deu para abrir {}: {e}", caminho.display()))),
+        }
+    }
+
+    pub fn salvar_em(&mut self, caminho: &Path) -> bool {
+        let caminho = if caminho.extension().is_some_and(|e| e == arquivo::EXTENSAO) { caminho.to_path_buf() } else { caminho.with_extension(arquivo::EXTENSAO) };
+        match arquivo::salvar(&mut self.doc, &caminho) {
+            Ok(()) => {
+                self.status = format!("Salvo: {}", caminho.display());
+                true
+            }
+            Err(e) => {
+                self.janela = Some(Janela::Erro(format!("Não deu para salvar: {e}")));
+                false
+            }
+        }
+    }
+
+    /// Ctrl+S: salva onde já está, ou pergunta onde.
+    fn salvar(&mut self) -> bool {
+        match self.doc.caminho.clone() {
+            Some(c) => self.salvar_em(&c),
+            None => self.salvar_como(),
+        }
+    }
+
+    fn salvar_como(&mut self) -> bool {
+        let nome = format!("{}.{}", self.doc.nome(), arquivo::EXTENSAO);
+        match rfd::FileDialog::new().add_filter("OZ Design", &[arquivo::EXTENSAO]).set_file_name(nome).save_file() {
+            Some(c) => self.salvar_em(&c),
+            None => false,
+        }
+    }
+
+    fn escolher_para_abrir() -> Option<PathBuf> {
+        rfd::FileDialog::new().add_filter("OZ Design", &[arquivo::EXTENSAO]).pick_file()
+    }
+
+    /// Novo, abrir ou fechar: pergunta antes se há mudança não salva.
+    pub fn pedir(&mut self, depois: Depois) {
+        if self.doc.sujo() {
+            self.janela = Some(Janela::SalvarMudancas(depois));
+        } else {
+            self.fazer(depois);
+        }
+    }
+
+    fn fazer(&mut self, depois: Depois) {
+        match depois {
+            Depois::Novo => self.janela = Some(Janela::Novo { largura: 1080.0, altura: 1080.0 }),
+            Depois::Abrir(caminho) => {
+                if let Some(c) = caminho.or_else(Self::escolher_para_abrir) {
+                    self.abrir_de(&c);
+                }
+            }
+            Depois::Exemplo => self.abrir_exemplo(),
+            Depois::Fechar => self.pode_fechar = true,
+        }
+    }
+
+    fn exportar(&mut self, formato: &str) {
+        let nome = format!("{}.{formato}", self.doc.nome());
+        if let Some(c) = rfd::FileDialog::new().add_filter(formato.to_uppercase(), &[formato]).set_file_name(nome).save_file() {
+            if self.executar("document.export", json!({"format": formato, "path": c.to_string_lossy()})).is_some() {
+                self.status = format!("Exportado: {}", c.display());
+            }
+        }
+    }
+
+    // ---------- teclado ----------
+
+    fn teclado(&mut self, ctx: &egui::Context) {
+        // Caixa de texto do painel com o foco: as teclas são dela.
+        if ctx.memory(|m| m.focused().is_some()) || self.janela.is_some() {
+            return;
+        }
+        let (eventos, m) = ctx.input(|i| (i.events.clone(), i.modifiers));
+        let mods = Mods { shift: m.shift, alt: m.alt, cmd: m.command, ctrl: m.ctrl, space: false };
+        // Texto sendo digitado no documento (ferramenta Texto).
+        if self.doc.sessao.tool_wants_text() {
+            for e in eventos {
+                match e {
+                    egui::Event::Text(t) => {
+                        let v = self.info_vista();
+                        if let Ok(p) = self.doc.sessao.tool_text(&t, v) {
+                            self.tratar_pedidos(p);
+                        }
+                    }
+                    egui::Event::Key { key, pressed: true, .. } => {
+                        if let Some(t) = tecla_do_motor(key) {
+                            self.tecla_ferramenta(t, mods);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            return;
+        }
+        for e in eventos {
+            match e {
+                egui::Event::Copy => {
+                    self.executar("edit.copy", json!({}));
+                }
+                egui::Event::Cut => {
+                    self.executar("edit.cut", json!({}));
+                }
+                egui::Event::Paste(_) => {
+                    self.executar("edit.paste", json!({"center": self.centro_da_vista()}));
+                }
+                egui::Event::Key { key, pressed: true, repeat, modifiers, .. } => self.atalho(key, repeat, modifiers, mods),
+                _ => {}
+            }
+        }
+    }
+
+    fn centro_da_vista(&self) -> [f64; 2] {
+        self.vista.map(|v| [v.centro.x, v.centro.y]).unwrap_or([0.0, 0.0])
+    }
+
+    fn atalho(&mut self, key: Key, repetida: bool, m: egui::Modifiers, mods: Mods) {
+        if m.command {
+            match key {
+                Key::Z if m.shift => self.refazer(),
+                Key::Z => self.desfazer(),
+                Key::Y => self.refazer(),
+                Key::S if m.shift => {
+                    self.salvar_como();
+                }
+                Key::S => {
+                    self.salvar();
+                }
+                Key::O => self.pedir(Depois::Abrir(None)),
+                Key::N => self.pedir(Depois::Novo),
+                Key::G if m.shift => {
+                    self.executar("object.ungroup", json!({}));
+                }
+                Key::G => {
+                    self.executar("object.group", json!({}));
+                }
+                Key::D => {
+                    self.executar("edit.duplicate", json!({"dx": 10, "dy": 10}));
+                }
+                Key::A if m.shift => {
+                    self.executar("select.none", json!({}));
+                }
+                Key::A => {
+                    self.executar("select.all", json!({}));
+                }
+                Key::CloseBracket => {
+                    self.executar(if m.shift { "object.arrange.bringToFront" } else { "object.arrange.bringForward" }, json!({}));
+                }
+                Key::OpenBracket => {
+                    self.executar(if m.shift { "object.arrange.sendToBack" } else { "object.arrange.sendBackward" }, json!({}));
+                }
+                Key::Num0 => self.vista = Some(Vista::ajustar(self.area_visor, self.doc.prancheta())),
+                Key::Num1 => {
+                    if let Some(v) = &mut self.vista {
+                        v.zoom = 1.0;
+                    }
+                }
+                Key::Equals | Key::Plus => self.zoom_centro(1.25),
+                Key::Minus => self.zoom_centro(0.8),
+                _ => {}
+            }
+            return;
+        }
+        match key {
+            Key::Delete | Key::Backspace => self.apagar(),
+            Key::Q if !repetida => self.roda = self.ultimo_ponteiro.or(Some(self.area_visor.center())),
+            _ => {
+                if let Some(t) = tecla_do_motor(key).filter(|t| matches!(t, ToolKey::Enter | ToolKey::Escape | ToolKey::Up | ToolKey::Down | ToolKey::Left | ToolKey::Right)) {
+                    self.tecla_ferramenta(t, mods);
+                } else if !repetida && let Some(f) = FERRAMENTAS.iter().find(|f| f.tecla == Some(key)) {
+                    self.escolher_ferramenta(f.id);
+                }
+            }
+        }
+    }
+
+    fn zoom_centro(&mut self, fator: f64) {
+        let area = self.area_visor;
+        if let Some(v) = &mut self.vista {
+            v.zoom_em(area, area.center(), fator);
+        }
+    }
+
+    // ---------- partes da tela ----------
+
+    fn topo(&mut self, ui: &mut egui::Ui) {
+        let faixa = ui.max_rect();
+        // documento no centro da faixa, sempre no meio da janela
+        let sujo = if self.doc.sujo() { " •" } else { "" };
+        let [_, _, l, a] = self.doc.prancheta();
+        let nome = ui.painter().layout_no_wrap(format!("{}{sujo}", self.doc.nome()), tema::forte(13.0), tema::TEXTO);
+        let medida = ui.painter().layout_no_wrap(format!("{l:.0}×{a:.0}"), mono(10.5), tema::ROTULO);
+        let pilula = Rect::from_center_size(faixa.center(), vec2(nome.size().x + medida.size().x + 40.0, 28.0));
+        ui.painter().rect(pilula, 255.0, tema::SUPERFICIE, Stroke::new(1.0, tema::BORDA), egui::StrokeKind::Inside);
+        let y = pilula.center().y;
+        let x = pilula.left() + 14.0;
+        let largura_nome = nome.size().x;
+        ui.painter().galley(Pos2::new(x, y - nome.size().y / 2.0), nome, tema::TEXTO);
+        ui.painter().galley(Pos2::new(x + largura_nome + 12.0, y - medida.size().y / 2.0), medida, tema::ROTULO);
+
+        ui.horizontal_centered(|ui| {
+            ui.add_space(6.0);
+            let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+            ui.painter().rect_filled(r, 6.0, tema::DESTAQUE);
+            icones::ferramenta(ui.painter(), r.shrink(5.0), Icone::Caneta, tema::FUNDO);
+            ui.label(RichText::new("oz design").font(tema::marca(17.0)).color(tema::DESTAQUE));
+            ui.add_space(14.0);
+            // menus só em texto, como no protótipo
+            ui.scope(|ui| {
+                let w = &mut ui.style_mut().visuals.widgets;
+                w.inactive.weak_bg_fill = Color32::TRANSPARENT;
+                w.inactive.bg_stroke = Stroke::NONE;
+                self.menus(ui);
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(8.0);
+                let botao = egui::Button::new(RichText::new("Exportar").color(tema::FUNDO).font(tema::forte(12.5))).fill(tema::DESTAQUE).corner_radius(255);
+                let r = ui.add(botao);
+                egui::Popup::menu(&r).show(|ui| {
+                    for (f, nome) in [("png", "PNG"), ("jpg", "JPG"), ("svg", "SVG"), ("pdf", "PDF")] {
+                        if ui.button(nome).clicked() {
+                            self.exportar(f);
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    /// Vetor | Páginas | Telas. Só o Vetor existe por enquanto.
+    fn abas(&mut self, ui: &mut egui::Ui) {
+        egui::Frame::new().fill(tema::SUPERFICIE_2).stroke(Stroke::new(1.0, tema::BORDA)).corner_radius(255).inner_margin(2.0).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                for (nome, ativa, fase) in [("Vetor", true, ""), ("Páginas", false, "Fase 2"), ("Telas", false, "Fase 4")] {
+                    let texto = RichText::new(nome).color(if ativa { tema::FUNDO } else { tema::ROTULO });
+                    let b = egui::Button::new(texto).fill(if ativa { tema::DESTAQUE } else { Color32::TRANSPARENT }).corner_radius(255).stroke(Stroke::NONE);
+                    let r = ui.add_enabled(ativa, b);
+                    if !ativa {
+                        r.on_disabled_hover_text(format!("Em breve ({fase})"));
+                    }
+                }
+            });
+        });
+    }
+
+    fn menus(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button("Arquivo", |ui| {
+            if ui.add(egui::Button::new("Novo…").shortcut_text("Ctrl+N")).clicked() {
+                self.pedir(Depois::Novo);
+            }
+            if ui.add(egui::Button::new("Abrir…").shortcut_text("Ctrl+O")).clicked() {
+                self.pedir(Depois::Abrir(None));
+            }
+            if ui.button("Abrir exemplo").clicked() {
+                self.pedir(Depois::Exemplo);
+            }
+            ui.separator();
+            if ui.add(egui::Button::new("Salvar").shortcut_text("Ctrl+S")).clicked() {
+                self.salvar();
+            }
+            if ui.add(egui::Button::new("Salvar como…").shortcut_text("Ctrl+Shift+S")).clicked() {
+                self.salvar_como();
+            }
+            ui.separator();
+            ui.menu_button("Exportar", |ui| {
+                for (f, nome) in [("png", "PNG"), ("jpg", "JPG"), ("svg", "SVG"), ("pdf", "PDF"), ("eps", "EPS"), ("ai", "Illustrator (.ai)")] {
+                    if ui.button(nome).clicked() {
+                        self.exportar(f);
+                    }
+                }
+            });
+        });
+        ui.menu_button("Editar", |ui| {
+            let itens: [(&str, &str, &str, Value); 8] = [
+                ("Desfazer", "Ctrl+Z", "edit.undo", json!({})),
+                ("Refazer", "Ctrl+Shift+Z", "edit.redo", json!({})),
+                ("Recortar", "Ctrl+X", "edit.cut", json!({})),
+                ("Copiar", "Ctrl+C", "edit.copy", json!({})),
+                ("Colar", "Ctrl+V", "edit.paste", json!({"center": self.centro_da_vista()})),
+                ("Duplicar", "Ctrl+D", "edit.duplicate", json!({"dx": 10, "dy": 10})),
+                ("Selecionar tudo", "Ctrl+A", "select.all", json!({})),
+                ("Tirar seleção", "Ctrl+Shift+A", "select.none", json!({})),
+            ];
+            for (nome, atalho, comando, params) in itens {
+                if ui.add(egui::Button::new(nome).shortcut_text(atalho)).clicked() {
+                    self.executar(comando, params);
+                }
+            }
+            ui.separator();
+            if ui.add(egui::Button::new("Apagar").shortcut_text("Delete")).clicked() {
+                self.apagar();
+            }
+        });
+        ui.menu_button("Objeto", |ui| {
+            for (nome, atalho, comando) in [
+                ("Agrupar", "Ctrl+G", "object.group"),
+                ("Desagrupar", "Ctrl+Shift+G", "object.ungroup"),
+                ("Trazer para a frente", "Ctrl+Shift+]", "object.arrange.bringToFront"),
+                ("Trazer um para cima", "Ctrl+]", "object.arrange.bringForward"),
+                ("Enviar um para baixo", "Ctrl+[", "object.arrange.sendBackward"),
+                ("Enviar para trás", "Ctrl+Shift+[", "object.arrange.sendToBack"),
+                ("Travar", "Ctrl+2", "object.lock"),
+                ("Destravar tudo", "Ctrl+Alt+2", "object.unlockAll"),
+                ("Esconder", "Ctrl+3", "object.hide"),
+                ("Mostrar tudo", "Ctrl+Alt+3", "object.showAll"),
+            ] {
+                if ui.add(egui::Button::new(nome).shortcut_text(atalho)).clicked() {
+                    self.executar(comando, json!({}));
+                }
+            }
+        });
+        ui.menu_button("Exibir", |ui| {
+            if ui.add(egui::Button::new("Ajustar à tela").shortcut_text("Ctrl+0")).clicked() {
+                self.vista = Some(Vista::ajustar(self.area_visor, self.doc.prancheta()));
+            }
+            if ui.add(egui::Button::new("Tamanho real (100%)").shortcut_text("Ctrl+1")).clicked()
+                && let Some(v) = &mut self.vista
+            {
+                v.zoom = 1.0;
+            }
+            if ui.add(egui::Button::new("Aproximar").shortcut_text("Ctrl+=")).clicked() {
+                self.zoom_centro(1.25);
+            }
+            if ui.add(egui::Button::new("Afastar").shortcut_text("Ctrl+−")).clicked() {
+                self.zoom_centro(0.8);
+            }
+        });
+    }
+
+    fn faixa_ferramentas(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(8.0);
+        ui.vertical_centered(|ui| {
+            for f in &FERRAMENTAS {
+                let ativa = self.ferramenta == f.id;
+                let (r, resp) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::click());
+                if ativa {
+                    ui.painter().rect_filled(r, 8.0, tema::DESTAQUE);
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(r, 8.0, tema::SELECIONADO);
+                }
+                icones::ferramenta(ui.painter(), r.shrink(9.0), f.icone, if ativa { tema::FUNDO } else { tema::TEXTO_FRACO });
+                let dica = if f.atalho.is_empty() { f.nome.to_string() } else { format!("{} ({})", f.nome, f.atalho) };
+                if resp.on_hover_text(dica).clicked() {
+                    self.escolher_ferramenta(f.id);
+                }
+                ui.add_space(2.0);
+            }
+        });
+    }
+
+    fn camadas(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(10.0);
+        rotulo(ui, &format!("Camadas · {}", self.doc.estado().objetos));
+        ui.add_space(6.0);
+        let camadas = self.doc.camadas().to_vec();
+        let selecionados = self.doc.selecao().ids.clone();
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            for c in &camadas {
+                self.linha_camada(ui, c, 0, &selecionados);
+            }
+        });
+    }
+
+    fn linha_camada(&mut self, ui: &mut egui::Ui, no: &No, nivel: usize, selecionados: &[u64]) {
+        let selecionado = selecionados.contains(&no.id);
+        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+        let p = ui.painter();
+        if selecionado {
+            p.rect_filled(r, 6.0, tema::SELECIONADO);
+            p.rect_stroke(r, 6.0, Stroke::new(1.0, tema::BORDA_FORTE), egui::StrokeKind::Inside);
+        } else if resp.hovered() {
+            p.rect_filled(r, 6.0, tema::SUPERFICIE);
+        }
+        let x = r.left() + 8.0 + nivel as f32 * 14.0;
+        let cor = if no.visivel { tema::TEXTO } else { tema::ROTULO };
+        let fonte = if no.tipo == "Layer" { tema::forte(12.5) } else { egui::FontId::proportional(12.5) };
+        // olho à direita
+        let olho = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.center().y), vec2(14.0, 14.0));
+        let olho_resp = ui.interact(olho, resp.id.with("olho"), Sense::click());
+        icones::olho(ui.painter(), olho, if olho_resp.hovered() { tema::TEXTO } else { tema::ROTULO }, !no.visivel);
+        if olho_resp.clicked() {
+            self.executar("layer.setProps", json!({"ids": [no.id], "visible": !no.visivel}));
+        }
+        let tipo = if no.tipo == "Layer" { "" } else { tipo_pt(&no.tipo) };
+        let rotulo_tipo = tipo.to_uppercase();
+        if !rotulo_tipo.is_empty() && !no.nome.starts_with('<') {
+            ui.painter().text(Pos2::new(olho.left() - 8.0, r.center().y), egui::Align2::RIGHT_CENTER, &rotulo_tipo, mono(9.5), tema::ROTULO);
+        }
+        match &mut self.renomeando {
+            Some((id, texto)) if *id == no.id => {
+                let caixa = Rect::from_min_max(Pos2::new(x - 4.0, r.top() + 2.0), Pos2::new(olho.left() - 8.0, r.bottom() - 2.0));
+                let resp = ui.put(caixa, egui::TextEdit::singleline(texto).font(egui::FontId::proportional(12.5)));
+                resp.request_focus();
+                if resp.lost_focus() {
+                    let nome = texto.trim().to_string();
+                    let id = *id;
+                    self.renomeando = None;
+                    if !nome.is_empty() && !ui.input(|i| i.key_pressed(Key::Escape)) {
+                        self.executar("layer.setProps", json!({"ids": [id], "name": nome}));
+                    }
+                }
+            }
+            _ => {
+                ui.painter().text(Pos2::new(x, r.center().y), egui::Align2::LEFT_CENTER, no.rotulo(), fonte, cor);
+            }
+        }
+        if resp.double_clicked() {
+            self.renomeando = Some((no.id, no.rotulo()));
+        } else if resp.clicked() {
+            if no.tipo == "Layer" {
+                self.executar("layer.setCurrent", json!({"id": no.id}));
+            } else if ui.input(|i| i.modifiers.shift) {
+                let mut ids: Vec<u64> = selecionados.to_vec();
+                if let Some(i) = ids.iter().position(|i| *i == no.id) {
+                    ids.remove(i);
+                } else {
+                    ids.push(no.id);
+                }
+                self.executar("select.set", json!({"ids": ids}));
+            } else {
+                self.executar("select.set", json!({"ids": [no.id]}));
+            }
+        }
+        if no.tipo != "Layer" || !no.filhos.is_empty() {
+            for f in &no.filhos {
+                self.linha_camada(ui, f, nivel + 1, selecionados);
+            }
+        }
+    }
+
+    fn propriedades(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(10.0);
+        rotulo(ui, "Propriedades");
+        let sel = self.doc.selecao().clone();
+        let titulo = match sel.ids.len() {
+            0 => "Nada selecionado".to_string(),
+            1 => tipo_pt(&sel.tipo).to_string(),
+            n => format!("{n} objetos"),
+        };
+        ui.label(RichText::new(titulo).font(tema::forte(15.0)));
+        if sel.ids.is_empty() {
+            ui.label(RichText::new("As cores abaixo valem para a próxima forma desenhada.").color(tema::TEXTO_FRACO).small());
+        }
+        ui.add_space(10.0);
+
+        if let Some([x, y, l, a]) = sel.caixa.filter(|_| !sel.ids.is_empty()) {
+            rotulo(ui, "Posição e tamanho");
+            egui::Grid::new("caixa").num_columns(4).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+                for (linha, campos) in [[("X", "x", x), ("Y", "y", y)], [("L", "width", l), ("A", "height", a)]].iter().enumerate() {
+                    for (nome, chave, valor) in campos {
+                        ui.label(RichText::new(*nome).font(mono(10.5)).color(tema::ROTULO));
+                        let mut v = *valor;
+                        let r = ui.add(egui::DragValue::new(&mut v).speed(1.0).max_decimals(1).range(if linha == 1 { 0.1..=1e6 } else { -1e6..=1e6 }));
+                        if r.changed() && (v - valor).abs() > 1e-9 {
+                            self.comecar_grupo("Posição e tamanho");
+                            self.executar("object.setBounds", json!({*chave: v, "reference": 0}));
+                        }
+                    }
+                    ui.end_row();
+                }
+            });
+            ui.add_space(12.0);
+        }
+
+        rotulo(ui, "Cores");
+        for (nome, comando, atual) in [("Preenchimento", "paint.setFill", sel.preenchimento.clone()), ("Contorno", "paint.setStroke", sel.contorno.clone())] {
+            ui.horizontal(|ui| {
+                let mut rgb = atual.as_deref().and_then(hex).unwrap_or([255, 255, 255]);
+                let antes = rgb;
+                let r = ui.color_edit_button_srgb(&mut rgb);
+                if atual.is_none() {
+                    let q = r.rect.shrink(1.0);
+                    ui.painter().rect_filled(q, 2.0, tema::SUPERFICIE_2);
+                    ui.painter().line_segment([q.left_bottom(), q.right_top()], Stroke::new(1.5, tema::ERRO));
+                }
+                if r.changed() && rgb != antes {
+                    self.comecar_grupo(nome);
+                    self.executar(comando, json!({"color": format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2])}));
+                }
+                ui.label(nome);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let nenhum = atual.is_none();
+                    if ui.selectable_label(nenhum, RichText::new("NENHUM").font(mono(9.5))).on_hover_text("Sem cor").clicked() && !nenhum {
+                        self.executar(comando, json!({"none": true}));
+                    }
+                    if let Some(h) = &atual {
+                        ui.label(RichText::new(h.to_uppercase()).font(mono(10.5)).color(tema::TEXTO_FRACO));
+                    }
+                });
+            });
+        }
+        ui.add_space(12.0);
+        rotulo(ui, "Contorno");
+        ui.horizontal(|ui| {
+            ui.label("Espessura");
+            let mut e = sel.espessura;
+            if ui.add(egui::DragValue::new(&mut e).speed(0.1).range(0.0..=1000.0).max_decimals(2).suffix(" px")).changed() && (e - sel.espessura).abs() > 1e-9 {
+                self.comecar_grupo("Espessura");
+                self.executar("stroke.set", json!({"weight": e}));
+            }
+        });
+        if !sel.ids.is_empty() {
+            ui.add_space(12.0);
+            rotulo(ui, "Opacidade");
+            let mut o = sel.opacidade;
+            if ui.add(egui::Slider::new(&mut o, 0.0..=100.0).suffix("%").max_decimals(0)).changed() && (o - sel.opacidade).abs() > 1e-9 {
+                self.comecar_grupo("Opacidade");
+                self.executar("transparency.set", json!({"opacity": o}));
+            }
+            ui.add_space(12.0);
+            rotulo(ui, "Organizar");
+            ui.horizontal_wrapped(|ui| {
+                for (nome, comando) in [("Frente", "object.arrange.bringToFront"), ("Trás", "object.arrange.sendToBack"), ("Agrupar", "object.group"), ("Desagrupar", "object.ungroup")] {
+                    if ui.button(nome).clicked() {
+                        self.executar(comando, json!({}));
+                    }
+                }
+            });
+        }
+    }
+
+    fn barra_status(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_centered(|ui| {
+            ui.add_space(8.0);
+            let zoom = self.vista.map(|v| v.zoom * 100.0).unwrap_or(100.0);
+            ui.label(RichText::new(format!("{zoom:.0}%")).font(mono(10.5)).color(tema::ROTULO));
+            ui.label(RichText::new("·").color(tema::ROTULO));
+            ui.label(RichText::new(ferramenta(self.ferramenta).nome.to_uppercase()).font(mono(10.5)).color(tema::ROTULO));
+            ui.add_space(12.0);
+            ui.label(RichText::new(&self.status).small().color(tema::TEXTO_FRACO));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(8.0);
+                ui.label(RichText::new("Q: roda de ferramentas").small().color(tema::ROTULO));
+            });
+        });
+    }
+
+    // ---------- visor ----------
+
+    fn visor(&mut self, ui: &mut egui::Ui) {
+        let (area, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
+        self.area_visor = area;
+        let ctx = ui.ctx().clone();
+        let vista = *self.vista.get_or_insert_with(|| Vista::ajustar(area, self.doc.prancheta()));
+        let (m, ponteiro, espaco, meio, rolagem, zoom_pinça) = ctx.input(|i| {
+            (i.modifiers, i.pointer.hover_pos(), i.key_down(Key::Space), i.pointer.middle_down(), i.smooth_scroll_delta, i.zoom_delta())
+        });
+        let mods = Mods { shift: m.shift, alt: m.alt, cmd: m.command, ctrl: m.ctrl, space: espaco };
+        if let Some(p) = ponteiro.filter(|p| area.contains(*p)) {
+            self.ultimo_ponteiro = Some(p);
+        }
+
+        // zoom (Ctrl + roda ou pinça) e rolagem
+        if resp.hovered() {
+            let mut v = vista;
+            if zoom_pinça != 1.0 {
+                v.zoom_em(area, ponteiro.unwrap_or(area.center()), zoom_pinça as f64);
+            } else if rolagem != Vec2::ZERO {
+                v.arrastar(rolagem);
+            }
+            self.vista = Some(v);
+        }
+
+        // mão: ferramenta Mão, Espaço segurado ou botão do meio
+        let mao = self.ferramenta == MAO || espaco || meio;
+        if mao {
+            if resp.dragged() {
+                if let Some(v) = &mut self.vista {
+                    v.arrastar(resp.drag_delta());
+                }
+                ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else if resp.hovered() {
+                ctx.set_cursor_icon(egui::CursorIcon::Grab);
+            }
+        } else if self.roda.is_none() {
+            let vista = self.vista.unwrap_or(vista);
+            let em_doc = |p: Pos2| vista.doc(area, p);
+            if resp.drag_started_by(egui::PointerButton::Primary) {
+                let origem = ctx.input(|i| i.pointer.press_origin()).unwrap_or(area.center());
+                self.ponteiro(PointerKind::Down, em_doc(origem), mods);
+                self.apertado_no_visor = true;
+            }
+            if resp.dragged_by(egui::PointerButton::Primary)
+                && let Some(p) = ponteiro
+            {
+                self.ponteiro(PointerKind::Drag, em_doc(p), mods);
+            }
+            if self.apertado_no_visor && resp.drag_stopped() {
+                self.apertado_no_visor = false;
+                let p = ponteiro.unwrap_or(area.center());
+                self.ponteiro(PointerKind::Up, em_doc(p), mods);
+            } else if resp.clicked_by(egui::PointerButton::Primary)
+                && let Some(p) = ctx.input(|i| i.pointer.interact_pos())
+            {
+                ui.memory_mut(|m| m.surrender_focus(resp.id));
+                ctx.memory_mut(|m| m.stop_text_input());
+                self.ponteiro(PointerKind::Down, em_doc(p), mods);
+                self.ponteiro(PointerKind::Up, em_doc(p), mods);
+                if resp.double_clicked() {
+                    self.ponteiro(PointerKind::DoubleClick, em_doc(p), mods);
+                }
+            } else if resp.hovered() && !resp.dragged() && ctx.input(|i| i.pointer.delta() != Vec2::ZERO) && let Some(p) = ponteiro {
+                self.ponteiro(PointerKind::Move, em_doc(p), mods);
+            }
+            if resp.hovered()
+                && let Some(p) = ponteiro
+            {
+                let info = self.info_vista();
+                let c = self.doc.sessao.cursor(em_doc(p), mods, info);
+                ctx.set_cursor_icon(visor::ponteiro(c));
+            }
+        }
+
+        // desenho: o quadro pronto mais novo e as guias por cima
+        let vista = self.vista.unwrap_or(vista);
+        let ppp = ctx.pixels_per_point();
+        self.desenhista.receber(&ctx);
+        self.desenhista.pedir(self.doc.doc(), self.doc.revisao(), area, vista, ppp);
+        let p = ui.painter_at(area);
+        p.rect_filled(area, 0.0, tema::FUNDO_VISOR);
+        self.desenhista.desenhar(&p, area, vista);
+        let info = self.info_vista();
+        let guias = self.doc.sessao.overlays(info);
+        visor::desenhar_selecao(&p, area, vista, &self.doc.sessao);
+        visor::desenhar_guias(&p, area, vista, &guias);
+        // abas por cima do visor, como "Vídeo completo | Só motion" no OZ Vídeo
+        let canto = Rect::from_min_size(area.min + vec2(14.0, 12.0), vec2(300.0, 32.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(canto), |ui| self.abas(ui));
+    }
+
+    fn desenhar_roda(&mut self, ctx: &egui::Context) {
+        let Some(centro) = self.roda else { return };
+        let (ponteiro, solta) = ctx.input(|i| (i.pointer.hover_pos(), i.key_released(Key::Q) || !i.key_down(Key::Q)));
+        let escolha = ponteiro.and_then(|p| roda::posicao([centro.x, centro.y], [p.x, p.y]));
+        let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("roda")));
+        p.circle_filled(centro, 96.0, Color32::from_rgba_unmultiplied(12, 12, 12, 235));
+        p.circle_stroke(centro, 96.0, Stroke::new(1.0, tema::BORDA_FORTE));
+        for (i, id) in RODA.iter().enumerate() {
+            let [x, y] = roda::ponto_da_posicao([centro.x, centro.y], i, 64.0);
+            let r = Rect::from_center_size(Pos2::new(x, y), vec2(34.0, 34.0));
+            let ativa = escolha == Some(i);
+            if ativa {
+                p.rect_filled(r, 10.0, tema::DESTAQUE);
+            }
+            icones::ferramenta(&p, r.shrink(9.0), ferramenta(id).icone, if ativa { tema::FUNDO } else { tema::TEXTO });
+        }
+        let nome = escolha.map(|i| ferramenta(RODA[i]).nome).unwrap_or("Ferramentas");
+        p.text(centro, egui::Align2::CENTER_CENTER, nome.to_uppercase(), mono(9.5), tema::TEXTO_FRACO);
+        if solta {
+            self.roda = None;
+            if let Some(i) = escolha {
+                self.escolher_ferramenta(RODA[i]);
+            }
+        }
+    }
+
+    fn janelas(&mut self, ctx: &egui::Context) {
+        let Some(janela) = self.janela.clone() else { return };
+        let mut fechar = false;
+        let titulo = match &janela {
+            Janela::Novo { .. } => "Novo documento",
+            Janela::SalvarMudancas(_) => "Salvar as mudanças?",
+            Janela::Erro(_) => "Algo deu errado",
+        };
+        egui::Window::new(titulo).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| match janela.clone() {
+            Janela::Novo { mut largura, mut altura } => {
+                rotulo(ui, "Formatos");
+                egui::Grid::new("formatos").num_columns(2).spacing(vec2(8.0, 8.0)).show(ui, |ui| {
+                    for (i, (nome, l, a)) in FORMATOS.iter().enumerate() {
+                        let texto = format!("{nome}\n{l:.0}×{a:.0}");
+                        if ui.add_sized(vec2(150.0, 44.0), egui::Button::new(texto).corner_radius(10)).clicked() {
+                            self.novo_documento(*l, *a);
+                            fechar = true;
+                        }
+                        if i % 2 == 1 {
+                            ui.end_row();
+                        }
+                    }
+                });
+                ui.add_space(8.0);
+                rotulo(ui, "Personalizado (px)");
+                ui.horizontal(|ui| {
+                    ui.add(egui::DragValue::new(&mut largura).range(1.0..=20000.0).prefix("L "));
+                    ui.add(egui::DragValue::new(&mut altura).range(1.0..=20000.0).prefix("A "));
+                    if ui.button("Criar").clicked() {
+                        self.novo_documento(largura, altura);
+                        fechar = true;
+                    }
+                    if ui.button("Cancelar").clicked() {
+                        fechar = true;
+                    }
+                });
+                if !fechar {
+                    self.janela = Some(Janela::Novo { largura, altura });
+                }
+            }
+            Janela::SalvarMudancas(depois) => {
+                ui.label(format!("“{}” tem mudanças que não foram salvas.", self.doc.nome()));
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui.button("Salvar").clicked() {
+                        fechar = true;
+                        self.janela = None;
+                        if self.salvar() {
+                            self.fazer(depois.clone());
+                        }
+                    }
+                    if ui.button("Não salvar").clicked() {
+                        fechar = true;
+                        self.janela = None;
+                        self.fazer(depois.clone());
+                    }
+                    if ui.button("Cancelar").clicked() {
+                        fechar = true;
+                    }
+                });
+            }
+            Janela::Erro(texto) => {
+                ui.label(texto);
+                if ui.button("OK").clicked() {
+                    fechar = true;
+                }
+            }
+        });
+        if fechar && self.janela.as_ref() == Some(&janela) {
+            self.janela = None;
+        }
+    }
+}
+
+/// Teclas que as ferramentas do motor entendem.
+fn tecla_do_motor(k: Key) -> Option<ToolKey> {
+    Some(match k {
+        Key::Enter => ToolKey::Enter,
+        Key::Escape => ToolKey::Escape,
+        Key::Backspace => ToolKey::Backspace,
+        Key::Delete => ToolKey::Delete,
+        Key::ArrowUp => ToolKey::Up,
+        Key::ArrowDown => ToolKey::Down,
+        Key::ArrowLeft => ToolKey::Left,
+        Key::ArrowRight => ToolKey::Right,
+        Key::Tab => ToolKey::Tab,
+        Key::Home => ToolKey::Home,
+        Key::End => ToolKey::End,
+        _ => return None,
+    })
+}
+
+/// `#rrggbb` → RGB.
+fn hex(s: &str) -> Option<[u8; 3]> {
+    let s = s.strip_prefix('#')?;
+    if s.len() != 6 {
+        return None;
+    }
+    let n = u32::from_str_radix(s, 16).ok()?;
+    Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
+}
+
+impl eframe::App for OzDesign {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        // Fechar a janela com mudança não salva: pergunta antes.
+        if ctx.input(|i| i.viewport().close_requested()) && !self.pode_fechar && self.doc.sujo() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.janela = Some(Janela::SalvarMudancas(Depois::Fechar));
+        }
+        if self.pode_fechar && self.janela.is_none() {
+            self.pode_fechar = false;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            // o pedido de fechar vem de novo e agora passa
+            self.doc.marcar_salvo();
+        }
+        let titulo = format!("{}{} — oz design", self.doc.nome(), if self.doc.sujo() { " •" } else { "" });
+        if titulo != self.titulo {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(titulo.clone()));
+            self.titulo = titulo;
+        }
+
+        self.teclado(&ctx);
+
+        egui::Panel::top("topo").exact_size(48.0).frame(egui::Frame::new().fill(tema::FUNDO)).show(ui, |ui| self.topo(ui));
+        egui::Panel::bottom("status").exact_size(24.0).frame(egui::Frame::new().fill(tema::FUNDO)).show(ui, |ui| self.barra_status(ui));
+        egui::Panel::left("camadas")
+            .default_size(250.0)
+            .frame(egui::Frame::new().fill(tema::FUNDO).inner_margin(vec2(12.0, 4.0)).stroke(Stroke::new(1.0, tema::DIVISOR)))
+            .show(ui, |ui| self.camadas(ui));
+        egui::Panel::left("ferramentas").exact_size(52.0).frame(egui::Frame::new().fill(tema::FUNDO).stroke(Stroke::new(1.0, tema::DIVISOR))).show(ui, |ui| self.faixa_ferramentas(ui));
+        egui::Panel::right("propriedades")
+            .default_size(280.0)
+            .frame(egui::Frame::new().fill(tema::FUNDO).inner_margin(vec2(14.0, 4.0)).stroke(Stroke::new(1.0, tema::DIVISOR)))
+            .show(ui, |ui| egui::ScrollArea::vertical().show(ui, |ui| self.propriedades(ui)));
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(tema::FUNDO_VISOR)).show(ui, |ui| self.visor(ui));
+
+        self.desenhar_roda(&ctx);
+        self.janelas(&ctx);
+
+        // O arraste de um número ou de uma cor no painel terminou: fecha o passo do desfazer.
+        if self.grupo_aberto && !ctx.input(|i| i.pointer.any_down()) && !egui::Popup::is_any_open(&ctx) {
+            self.fechar_grupo();
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "testes_tela.rs"]
+mod testes_tela;

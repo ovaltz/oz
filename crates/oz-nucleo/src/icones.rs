@@ -144,3 +144,23 @@ pub fn ferramenta(p: &Painter, r: Rect, f: Ferramenta, cor: Color32) {
     }
 }
 
+
+/// Olho da camada (14×14); riscado = escondida.
+pub fn olho(p: &Painter, r: Rect, cor: Color32, riscado: bool) {
+    let q = em(r, 14.0);
+    let e = r.width().min(r.height()) / 14.0;
+    let s = Stroke::new(1.2 * e, cor);
+    let mut pts = Vec::new();
+    for k in 0..=24 {
+        let t = k as f32 / 24.0 * std::f32::consts::TAU;
+        // amêndoa: pontas em (1,5;7) e (12,5;7), altura 4
+        let x = 7.0 + 5.5 * t.cos();
+        let y = 7.0 + 4.0 * t.sin() * (1.0 - 0.35 * t.cos().abs());
+        pts.push(q(x, y));
+    }
+    p.add(Shape::closed_line(pts, s));
+    p.circle_stroke(q(7.0, 7.0), 1.6 * e, s);
+    if riscado {
+        p.line_segment([q(2.0, 12.0), q(12.0, 2.0)], s);
+    }
+}

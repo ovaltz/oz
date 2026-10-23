@@ -27,3 +27,10 @@ Fase 0 (teste de junção). Dúvidas abertas no fim do plano.
 - 4 testes: aparece nas três abas, atualiza nas três, exporta PDF/`.pptx`/PNG, continua vetor. Comando `oz-design-juncao` com tempos: 0,8 s no total, 110 MB.
 - Problemas no caminho (não viraram bug nosso; são lacunas dos motores): DeckCraft desenhava um "X" no lugar do SVG; `insert.picture` recusa EMF.
 - Roteiro manual: `docs/testes/roteiro-design-fase-0.md`.
+
+## Fase 1 — aba Vetor, primeira versão (mesmo dia, "pode seguir")
+- Núcleo comum `oz-nucleo` (tema, ícones, roda) e app `oz-design` sobre o VectorCraft: as ferramentas são as do motor, a interface é nossa (identidade do protótipo do OZ Vídeo).
+- Documento lido do motor por revisão; desenho numa thread própria; seleção desenhada por nós; arraste no painel = um passo do desfazer; `.ozdesign` em zip; exemplo (cartaz).
+- 20 testes no app (11 de tela simulando mouse e teclado), 3 no núcleo. Prints conferidos numa tela virtual: topo, camadas, propriedades, caixa de seleção e pontos da Seleção direta.
+- Corrigido antes de enviar (achado nos prints, sem virar bug registrado porque nunca saiu): o menu empurrava o nome do documento e o Exportar para fora; "sem cor" aparecia como "NONE".
+- Para o dono: `docs/testes/roteiro-design-fase-1.md`.
