@@ -3,6 +3,9 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — OZ Analytics: acompanhar e ajustar, não criar campanhas
+- Acompanha quase em tempo real (15–60 min) e permite ações rápidas (pausar/ativar, verba, duplicar) com confirmação. Criar campanha fica no gerenciador de cada plataforma. Motivo: manter o app simples, aprovação mais leve e menos risco com dinheiro do cliente.
+
 ## 2026-10-23 — OZ Analytics: itens que faltavam (aprovados)
 - Acesso do cliente, segurança/LGPD, histórico diário, cliente de exemplo e custo entram na Fase 1; avisos, fuso/moeda e ligações com outros apps depois. Ver `docs/plano-analytics.md`.
 

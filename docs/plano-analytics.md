@@ -125,3 +125,9 @@ Anthropic não permitem. Caminhos:
 
 - **Fase 1:** acesso do cliente (login próprio, só os dados dele; níveis na equipe), segurança + página de privacidade (LGPD; exigida pela Meta/Google) e botão "desconectar" que apaga o acesso, cópia diária do histórico, cliente de exemplo, custo de hospedagem acompanhado.
 - **Depois:** avisos por WhatsApp/e-mail (Fase 2), fuso e moeda por cliente, ação do plano da semana → tarefa no app de gestão da agência, briefing → OZ Vídeo.
+
+## Campanhas (aprovado em 2026-10-23)
+
+- **Acompanhar:** sincroniza com as plataformas a cada 15–60 min (as plataformas também atrasam conversões em horas). Na Fase 1, enquanto só há importação de planilhas, atualiza quando uma planilha nova é importada.
+- **Ações rápidas pelo OZ:** pausar/ativar, mudar verba, duplicar anúncio; sempre com confirmação e registro (quem, quando). Fase própria, depois das aprovações de leitura (exige acesso de escrita das plataformas).
+- **Criar campanha do zero:** direto no gerenciador de cada plataforma, fora do OZ.
