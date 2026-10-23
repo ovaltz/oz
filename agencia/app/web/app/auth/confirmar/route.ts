@@ -13,6 +13,8 @@ export async function GET(req: NextRequest) {
     const sb = await supabaseServidor();
     const { error } = await sb.auth.exchangeCodeForSession(codigo);
     if (!error) {
+      // Quem foi convidado entra na agência agora (o banco confere o e-mail).
+      await sb.rpc("aceitar_convites");
       destino.pathname = "/";
       return NextResponse.redirect(destino);
     }

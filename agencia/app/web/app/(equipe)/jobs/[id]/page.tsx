@@ -6,6 +6,7 @@ import * as pode from "@oz/agencia-core/permissoes";
 import type { Pasta } from "@oz/agencia-core/modelo";
 import { MudarData } from "@/componentes/MudarData.tsx";
 import { MudarStatus } from "@/componentes/Formularios.tsx";
+import { EquipeDoJob } from "@/componentes/Equipe.tsx";
 import { cliente, codigo, codigoOrc, textoPrazo } from "@/lib/ajudantes.ts";
 import { sessao } from "@/lib/sessao.ts";
 
@@ -195,7 +196,13 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           <div className="cartao">
             <span className="rotulo">Equipe</span>
             {equipe.length === 0 && <span className="suave">Ninguém escalado ainda.</span>}
-            {equipe.map((m) => (
+            {s.modo === "real" && pode.criarJob(eu.perfil) ? (
+              <EquipeDoJob
+                jobId={j.id}
+                naEquipe={equipe.map((m) => ({ id: m.id, nome: m.nome, papel: m.papel }))}
+                disponiveis={e.membros.filter((m) => !j.equipe.includes(m.id) && pode.acessoValido(m, hoje)).map((m) => ({ id: m.id, nome: m.nome }))}
+              />
+            ) : equipe.map((m) => (
               <div key={m.id} className="entre" style={{ fontSize: 14 }}>
                 <span>{m.nome}</span>
                 <span className="suave">{m.papel}{m.acessoAte ? ` · acesso até ${dataCurta(m.acessoAte)}` : ""}</span>

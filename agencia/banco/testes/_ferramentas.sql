@@ -3,11 +3,15 @@
 create schema teste;
 grant usage on schema teste to anon, authenticated;
 
+create function teste.email_de(p_user uuid) returns text
+language sql stable security definer as $$ select email from auth.users where id = p_user $$;
+
 -- Passa a agir como um usuário logado (dentro da transação atual).
 create function teste.como(p_user uuid) returns void
 language plpgsql as $$
 begin
-  perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated',
+    'email', teste.email_de(p_user))::text, true);
   execute 'set local role authenticated';
 end $$;
 
@@ -88,15 +92,15 @@ create function teste.semear() returns void
 language plpgsql as $$
 begin
   insert into auth.users (id, email) values
-    ('00000000-0000-0000-0000-0000000000a1', 'dono.a@teste'),
-    ('00000000-0000-0000-0000-0000000000a2', 'atendimento.a@teste'),
-    ('00000000-0000-0000-0000-0000000000a3', 'financeiro.a@teste'),
-    ('00000000-0000-0000-0000-0000000000a4', 'criacao.a@teste'),
-    ('00000000-0000-0000-0000-0000000000a5', 'freela.a@teste'),
-    ('00000000-0000-0000-0000-0000000000a6', 'criacao2.a@teste'),
-    ('00000000-0000-0000-0000-0000000000a7', 'freela.vencido.a@teste'),
-    ('00000000-0000-0000-0000-0000000000a8', 'novo@teste'),
-    ('00000000-0000-0000-0000-0000000000b1', 'dono.b@teste');
+    ('00000000-0000-0000-0000-0000000000a1', 'dono.a@teste.com'),
+    ('00000000-0000-0000-0000-0000000000a2', 'atendimento.a@teste.com'),
+    ('00000000-0000-0000-0000-0000000000a3', 'financeiro.a@teste.com'),
+    ('00000000-0000-0000-0000-0000000000a4', 'criacao.a@teste.com'),
+    ('00000000-0000-0000-0000-0000000000a5', 'freela.a@teste.com'),
+    ('00000000-0000-0000-0000-0000000000a6', 'criacao2.a@teste.com'),
+    ('00000000-0000-0000-0000-0000000000a7', 'freela.vencido.a@teste.com'),
+    ('00000000-0000-0000-0000-0000000000a8', 'novo@teste.com'),
+    ('00000000-0000-0000-0000-0000000000b1', 'dono.b@teste.com');
 
   insert into agencias (id, nome, cor_primaria) values
     ('10000000-0000-0000-0000-00000000000a', 'Agência A', '#112233'),

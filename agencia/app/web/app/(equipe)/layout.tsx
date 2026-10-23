@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { NOME_PERFIL } from "@oz/agencia-core/formato";
-import { criarJob, verValores } from "@oz/agencia-core/permissoes";
+import { criarJob, gerenciarEquipe, verValores } from "@oz/agencia-core/permissoes";
 import { sair, sairDoExemplo } from "@/app/acoes.ts";
 import { Abas } from "@/componentes/Abas.tsx";
 import { VerComo } from "@/componentes/VerComo.tsx";
@@ -20,7 +20,7 @@ export default async function LayoutEquipe({ children }: { children: React.React
           </span>
           oz agência
         </Link>
-        <Abas financeiro={verValores(eu.perfil)} />
+        <Abas financeiro={verValores(eu.perfil)} equipe={gerenciarEquipe(eu.perfil) || eu.perfil === "atendimento"} />
         <div className="espaco" />
         {s.modo === "exemplo" ? (
           <>

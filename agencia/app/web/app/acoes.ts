@@ -128,3 +128,57 @@ export async function mudarStatus(jobId: string, status: StatusJob): Promise<Res
   revalidatePath("/esteira");
   return { ok: true };
 }
+
+// --- Equipe ----------------------------------------------------------------
+
+export async function convidar(_: Resultado, form: FormData): Promise<Resultado> {
+  const email = String(form.get("email") ?? "").trim().toLowerCase();
+  const nome = String(form.get("nome") ?? "").trim();
+  const perfil = String(form.get("perfil") ?? "");
+  const ate = String(form.get("acesso_ate") ?? "");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { erro: "Confira o e-mail." };
+  if (nome.length < 2) return { erro: "Escreva o nome da pessoa." };
+  if (perfil === "freelancer" && !ate) return { erro: "Freelancer precisa da data de fim do acesso." };
+  const sb = await logado();
+  const { error } = await sb.from("convites").insert({
+    agencia_id: String(form.get("agencia") ?? ""), email, nome, perfil,
+    acesso_ate: ate ? `${ate}T23:59:59-03:00` : null,
+  });
+  if (error?.code === "23505") return { erro: "Já existe um convite em aberto para esse e-mail." };
+  if (error) return { erro: mensagem(error) };
+  revalidatePath("/equipe");
+  return { ok: true };
+}
+
+export async function cancelarConvite(id: string): Promise<Resultado> {
+  const sb = await logado();
+  const { error } = await sb.from("convites").delete().eq("id", id);
+  if (error) return { erro: mensagem(error) };
+  revalidatePath("/equipe");
+  return { ok: true };
+}
+
+export async function desativarMembro(agenciaId: string, userId: string): Promise<Resultado> {
+  const sb = await logado();
+  const { error } = await sb.from("membros").update({ ativo: false }).eq("agencia_id", agenciaId).eq("user_id", userId);
+  if (error) return { erro: mensagem(error) };
+  revalidatePath("/equipe");
+  return { ok: true };
+}
+
+export async function escalar(jobId: string, userId: string): Promise<Resultado> {
+  const sb = await logado();
+  const { error } = await sb.from("job_equipe").insert({ job_id: jobId, user_id: userId });
+  if (error?.code === "23505") return { ok: true };
+  if (error) return { erro: mensagem(error) };
+  revalidatePath(`/jobs/${jobId}`);
+  return { ok: true };
+}
+
+export async function tirarDoJob(jobId: string, userId: string): Promise<Resultado> {
+  const sb = await logado();
+  const { error } = await sb.from("job_equipe").delete().eq("job_id", jobId).eq("user_id", userId);
+  if (error) return { erro: mensagem(error) };
+  revalidatePath(`/jobs/${jobId}`);
+  return { ok: true };
+}

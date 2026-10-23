@@ -37,7 +37,12 @@ export async function sessao(): Promise<Sessao> {
   }
   const u = await usuario();
   if (!u) redirect("/entrar");
-  const carregado = await carregarEspaco(u.sb, u.user.id);
+  let carregado = await carregarEspaco(u.sb, u.user.id);
+  if (!carregado) {
+    // Convite feito depois que a pessoa entrou: aceita agora.
+    const { data: aceitos } = await u.sb.rpc("aceitar_convites");
+    if (aceitos) carregado = await carregarEspaco(u.sb, u.user.id);
+  }
   if (!carregado) redirect("/comecar");
   return { modo: "real", ...carregado, hoje, email: u.user.email ?? "" };
 }

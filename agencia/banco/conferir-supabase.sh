@@ -15,7 +15,7 @@ espera() { # descrição, trecho esperado, método, caminho, corpo
 }
 
 for t in agencias membros clientes jobs job_equipe job_historico tabela_servicos valores_hora orcamentos \
-         orcamento_itens orcamento_itens_custo contratos cobrancas aprovacao_rodadas aprovacao_etapas links_job arquivos drive_pastas; do
+         orcamento_itens orcamento_itens_custo contratos cobrancas aprovacao_rodadas aprovacao_etapas links_job arquivos drive_pastas convites; do
   espera "visitante não lê $t" "permission denied" GET "$t?select=*&limit=1"
 done
 espera "visitante não cria agência" "permission denied" POST agencias '{"nome":"Invasora","plano":"pro"}'
@@ -27,6 +27,7 @@ espera "visitante não cria agência pela função" "permission denied" POST rpc
 espera "visitante não muda datas" "permission denied" POST rpc/alterar_data_job "{\"p_job\":\"$Z\",\"p_campo\":\"entrega_prevista\",\"p_data\":\"2026-11-01\"}"
 espera "visitante não muda status" "permission denied" POST rpc/mudar_status_job "{\"p_job\":\"$Z\",\"p_status\":\"entregue\"}"
 espera "visitante não cria link" "permission denied" POST rpc/criar_link_job "{\"p_job\":\"$Z\"}"
+espera "visitante não aceita convites" "permission denied" POST rpc/aceitar_convites '{}'
 
 echo
 [ "$falhas" -eq 0 ] && echo "Tudo fechado para quem é de fora." || { echo "$falhas problema(s)."; exit 1; }
