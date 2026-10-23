@@ -1,0 +1,13 @@
+{
+  "name": "@oz/agencia-core",
+  "private": true,
+  "type": "module",
+  "description": "oz agência: prazos, o que fazer hoje, esteira, preço e permissões. Sem interface.",
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "hoje": "node src/cli.ts"
+  },
+  "exports": {
+    "./*": "./src/*.ts"
+  }
+}

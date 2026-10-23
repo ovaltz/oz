@@ -1,0 +1,10 @@
+{
+  "name": "oz-agencia",
+  "private": true,
+  "workspaces": ["core", "web"],
+  "scripts": {
+    "test": "npm test --workspaces --if-present",
+    "dev": "npm run dev -w web",
+    "build": "npm run build -w web"
+  }
+}
