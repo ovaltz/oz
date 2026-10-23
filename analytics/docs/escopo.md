@@ -22,7 +22,7 @@ Distribuído por link ou QR Code; sem lojas. Precisa de servidor (hospedado) em 
 
 - Uso próprio do dono **e** agência com clientes (várias contas, relatório por cliente).
 - **Perfis com login:** dono e equipe da agência (níveis: quem vê, quem edita).
-- **Cliente não tem login nem painel** (não vê números): recebe um link da página do cliente.
+- **Cliente não tem login nem painel:** recebe, uma vez por mês, o link do relatório OnePage.
 
 ## Plataformas
 
@@ -45,13 +45,13 @@ Meta (Instagram/Facebook + Ads), TikTok (+ Ads), YouTube / Google Ads, Google An
    destaques.
 3. **Ranking de criativos:** cartões com miniatura, posição e etiqueta (Oportunidade, Saudável,
    Cansou, Poucos cliques); escolha da métrica que ordena.
-4. **Relatórios:** PDF e link, com **os dois logos (agência e cliente)**; envio automático
-   semanal/mensal.
-5. **Página do cliente** (link fixo e secreto, marca da agência, senha opcional, link trocável):
-   **criativos no ar** (miniatura, nome, desde quando; sem resultados; só ver) e **relatórios**
-   enviados pela agência (abrir ou baixar PDF).
-6. **Enviar relatório** (agência): cliente e período → prévia → comentário da agência → Enviar;
-   aviso por e-mail ou WhatsApp com o link.
+4. **Relatórios (agência):** histórico dos relatórios mensais enviados por cliente.
+5. **Relatório do cliente (OnePage)** — a única coisa que o cliente vê. Uma por mês, enviada pela
+   agência. Intro (dois logos, período, comentário da agência) → criativos em destaque do mês →
+   números interpretados e frase de resumo → galeria dos criativos rodados no mês. Link secreto,
+   senha opcional, seletor dos meses anteriores, "Baixar PDF".
+6. **Enviar relatório** (agência, uma vez por mês): cliente e mês → prévia da OnePage → comentário
+   da agência → Enviar; aviso por e-mail ou WhatsApp com o link.
 7. **Calendário de campanhas:** entregas por cliente (Planejado, Feito, Atrasado) e andamento
    dos contratos.
 
@@ -126,7 +126,7 @@ Pausar/ativar, mudar verba e duplicar anúncio, pelo OZ, **sempre com confirmaç
 
 ## Segurança e privacidade
 
-- Só agência e equipe têm login; o link do cliente mostra só criativos no ar e relatórios dele,
+- Só agência e equipe têm login; o link do cliente mostra só os relatórios enviados a ele,
   é secreto, pode ter senha e pode ser trocado. Bloqueio no servidor e no banco.
 - Página de privacidade (LGPD; exigida pela Meta e pelo Google para aprovar o app).
 - Botão "desconectar" apaga o acesso às contas do cliente.
@@ -142,7 +142,7 @@ Pausar/ativar, mudar verba e duplicar anúncio, pelo OZ, **sempre com confirmaç
 
 | Fase | Entrega |
 | --- | --- |
-| **1. Painel + relatórios** | Clientes, login da agência, página do cliente (link), envio de relatório, importação de planilha, painel, ranking, relatório PDF/link, histórico diário, cliente de exemplo, privacidade. |
+| **1. Painel + relatórios** | Clientes, login da agência, relatório OnePage mensal, envio de relatório, importação de planilha, painel, ranking, relatório PDF/link, histórico diário, cliente de exemplo, privacidade. |
 | 2. Alertas | Regras de alerta, resumo semanal, ritmo do orçamento, avisos por WhatsApp/e-mail. |
 | 3. Criativos com IA | Nota e sugestões por criativo; conector do Claude completo; briefing. |
 | 4. Calendário e publicação | Calendário de campanhas completo, agendamento de posts, aprovação do cliente. |

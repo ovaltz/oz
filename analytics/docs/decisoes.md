@@ -3,6 +3,18 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Relatório mensal em formato OnePage (o que o cliente recebe)
+
+- O cliente só acessa o **relatório**, em formato de **apresentação OnePage** (rola de cima para baixo):
+  1. **Intro:** os dois logos, o período ("Relatório de outubro") e o comentário da agência.
+  2. **Criativos em destaque:** os campeões do mês, grandes, com o motivo do destaque.
+  3. **Relatório:** números do mês já interpretados (meta, mês anterior, lucro) e a frase de resumo.
+  4. **Criativos rodados no mês:** galeria de todos os anúncios do período.
+- **Uma vez por mês**, a agência envia (manualmente, pela tela "Enviar relatório"). Cada mês tem
+  o seu link; a página tem um seletor discreto para os meses anteriores já enviados.
+- Botão "Baixar PDF" na OnePage.
+- Substitui a ideia anterior de uma página com "criativos no ar" separada.
+
 ## 2026-10-23 — Cliente não tem painel: página do cliente por link + envio de relatório
 
 - **O cliente não vê números nem tem login.** Recebe um link fixo e secreto, com a marca da
