@@ -96,6 +96,8 @@ pub struct OzDesign {
     /// Roda aberta: centro na tela.
     pub roda: Option<Pos2>,
     renomeando: Option<(u64, String)>,
+    /// Réguas e guias aparecendo (Ctrl+R).
+    pub reguas: bool,
     /// Últimas medidas da janela de tamanho, por tipo de forma.
     medidas: Vec<(String, [f64; 2])>,
     ultimas_pontas: u32,
@@ -123,6 +125,7 @@ impl OzDesign {
             ultimo_ponteiro: None,
             roda: None,
             renomeando: None,
+            reguas: true,
             medidas: vec![],
             ultimas_pontas: 5,
             fontes: None,
@@ -477,6 +480,10 @@ impl OzDesign {
                     self.executar(if m.shift { "object.arrange.sendToBack" } else { "object.arrange.sendBackward" }, json!({}));
                 }
                 Key::Num0 => self.vista = Some(Vista::ajustar(self.area_visor, self.doc.prancheta())),
+                Key::R => self.reguas = !self.reguas,
+                Key::Semicolon if m.alt => {
+                    self.executar("view.guides.lock", json!({}));
+                }
                 Key::Num1 => {
                     if let Some(v) = &mut self.vista {
                         v.zoom = 1.0;
@@ -653,6 +660,17 @@ impl OzDesign {
             {
                 v.zoom = 1.0;
             }
+            ui.separator();
+            if ui.add(egui::Button::new(if self.reguas { "Esconder réguas" } else { "Mostrar réguas" }).shortcut_text("Ctrl+R")).clicked() {
+                self.reguas = !self.reguas;
+            }
+            if ui.add(egui::Button::new("Travar / destravar guias").shortcut_text("Ctrl+Alt+;")).clicked() {
+                self.executar("view.guides.lock", json!({}));
+            }
+            if ui.button("Apagar todas as guias").clicked() {
+                self.executar("view.guides.clear", json!({}));
+            }
+            ui.separator();
             if ui.add(egui::Button::new("Aproximar").shortcut_text("Ctrl+=")).clicked() {
                 self.zoom_centro(1.25);
             }
@@ -1083,9 +1101,15 @@ impl OzDesign {
     // ---------- visor ----------
 
     fn visor(&mut self, ui: &mut egui::Ui) {
-        let (area, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
+        let total = ui.available_rect_before_wrap();
+        let area = if self.reguas { Rect::from_min_max(total.min + vec2(REGUA, REGUA), total.max) } else { total };
+        let resp = ui.interact(area, ui.id().with("visor"), Sense::click_and_drag());
+        ui.allocate_rect(total, Sense::hover());
         self.area_visor = area;
         let ctx = ui.ctx().clone();
+        if self.reguas {
+            self.reguas(ui, total, area);
+        }
         let vista = *self.vista.get_or_insert_with(|| Vista::ajustar(area, self.doc.prancheta()));
         let (m, ponteiro, espaco, meio, rolagem, zoom_pinça) = ctx.input(|i| {
             (i.modifiers, i.pointer.hover_pos(), i.key_down(Key::Space), i.pointer.middle_down(), i.smooth_scroll_delta, i.zoom_delta())
@@ -1166,11 +1190,86 @@ impl OzDesign {
         self.desenhista.desenhar(&p, area, vista);
         let info = self.info_vista();
         let guias = self.doc.sessao.overlays(info);
+        visor::desenhar_guias_do_documento(&p, area, vista, &self.doc.sessao);
         visor::desenhar_selecao(&p, area, vista, &self.doc.sessao);
         visor::desenhar_guias(&p, area, vista, &guias);
         // abas por cima do visor, como "Vídeo completo | Só motion" no OZ Vídeo
         let canto = Rect::from_min_size(area.min + vec2(14.0, 12.0), vec2(300.0, 32.0));
         ui.scope_builder(egui::UiBuilder::new().max_rect(canto), |ui| self.abas(ui));
+    }
+
+    /// Réguas em cima e à esquerda do visor, contadas a partir do canto da prancheta. Arrastar de
+    /// uma régua para o desenho cria uma guia (de cima: horizontal; da esquerda: vertical).
+    fn reguas(&mut self, ui: &mut egui::Ui, total: Rect, area: Rect) {
+        let Some(vista) = self.vista.or_else(|| Some(Vista::ajustar(area, self.doc.prancheta()))) else { return };
+        let topo = Rect::from_min_max(Pos2::new(area.left(), total.top()), Pos2::new(total.right(), area.top()));
+        let esquerda = Rect::from_min_max(Pos2::new(total.left(), area.top()), Pos2::new(area.left(), total.bottom()));
+        let p = ui.painter_at(total);
+        p.rect_filled(Rect::from_min_max(total.min, Pos2::new(total.right(), area.top())), 0.0, tema::FUNDO);
+        p.rect_filled(esquerda, 0.0, tema::FUNDO);
+        p.line_segment([topo.left_bottom(), topo.right_bottom()], Stroke::new(1.0, tema::DIVISOR));
+        p.line_segment([esquerda.right_top(), esquerda.right_bottom()], Stroke::new(1.0, tema::DIVISOR));
+        let [ox, oy, _, _] = self.doc.prancheta();
+        let passo = passo_regua(vista.zoom);
+        let traco = Stroke::new(1.0, tema::BORDA_FORTE);
+        // de cima
+        let (d0, d1) = (vista.doc(area, topo.left_top()).x - ox, vista.doc(area, topo.right_top()).x - ox);
+        let mut v = (d0 / passo).floor() * passo;
+        while v <= d1 {
+            let x = vista.tela(area, Point::new(v + ox, 0.0)).x;
+            p.line_segment([Pos2::new(x, topo.bottom() - 7.0), Pos2::new(x, topo.bottom())], traco);
+            for k in 1..5 {
+                let xm = vista.tela(area, Point::new(v + ox + passo * k as f64 / 5.0, 0.0)).x;
+                p.line_segment([Pos2::new(xm, topo.bottom() - 3.0), Pos2::new(xm, topo.bottom())], traco);
+            }
+            p.text(Pos2::new(x + 3.0, topo.top() + 2.0), egui::Align2::LEFT_TOP, numero_regua(v), mono(8.5), tema::ROTULO);
+            v += passo;
+        }
+        // da esquerda
+        let (d0, d1) = (vista.doc(area, esquerda.left_top()).y - oy, vista.doc(area, esquerda.left_bottom()).y - oy);
+        let mut v = (d0 / passo).floor() * passo;
+        while v <= d1 {
+            let y = vista.tela(area, Point::new(0.0, v + oy)).y;
+            p.line_segment([Pos2::new(esquerda.right() - 7.0, y), Pos2::new(esquerda.right(), y)], traco);
+            for k in 1..5 {
+                let ym = vista.tela(area, Point::new(0.0, v + oy + passo * k as f64 / 5.0)).y;
+                p.line_segment([Pos2::new(esquerda.right() - 3.0, ym), Pos2::new(esquerda.right(), ym)], traco);
+            }
+            let rotulo = numero_regua(v);
+            for (i, c) in rotulo.chars().enumerate() {
+                p.text(Pos2::new(esquerda.left() + 5.0, y + 2.0 + i as f32 * 9.0), egui::Align2::CENTER_TOP, c, mono(8.5), tema::ROTULO);
+            }
+            v += passo;
+        }
+        // onde está o mouse
+        if let Some(m) = ui.input(|i| i.pointer.hover_pos()).filter(|m| area.contains(*m)) {
+            p.line_segment([Pos2::new(m.x, topo.top()), Pos2::new(m.x, topo.bottom())], Stroke::new(1.0, tema::TEXTO_FRACO));
+            p.line_segment([Pos2::new(esquerda.left(), m.y), Pos2::new(esquerda.right(), m.y)], Stroke::new(1.0, tema::TEXTO_FRACO));
+        }
+        // arrastar uma guia para fora da régua
+        for (faixa, vertical, nome) in [(topo, false, "régua de cima"), (esquerda, true, "régua da esquerda")] {
+            let r = ui.interact(faixa, ui.id().with(nome), Sense::drag());
+            if r.hovered() {
+                ui.ctx().set_cursor_icon(if vertical { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical });
+            }
+            let Some(m) = ui.input(|i| i.pointer.interact_pos()) else { continue };
+            let em_doc = vista.doc(area, m);
+            let info = self.info_vista();
+            let tipo = if r.drag_stopped() {
+                Some(PointerKind::Up)
+            } else if r.dragged() {
+                Some(PointerKind::Drag)
+            } else {
+                None
+            };
+            if let Some(tipo) = tipo {
+                let ev = PointerEvent::new(tipo, em_doc.x, em_doc.y);
+                if let Err(e) = self.doc.sessao.ruler_guide(vertical, &ev, area.contains(m), info) {
+                    self.status = e.to_string();
+                }
+                self.doc.atualizar_estado();
+            }
+        }
     }
 
     fn desenhar_roda(&mut self, ctx: &egui::Context) {
@@ -1330,6 +1429,23 @@ fn tecla_do_motor(k: Key) -> Option<ToolKey> {
         Key::End => ToolKey::End,
         _ => return None,
     })
+}
+
+/// Largura das réguas (pontos de tela).
+pub const REGUA: f32 = 18.0;
+
+/// Distância entre os números da régua (em pontos do documento): 1, 2 ou 5 × 10ⁿ, com pelo
+/// menos 70 pontos de tela entre um e outro.
+pub fn passo_regua(zoom: f64) -> f64 {
+    let alvo = 70.0 / zoom.max(1e-9);
+    let base = 10f64.powf(alvo.log10().floor());
+    [1.0, 2.0, 5.0, 10.0].into_iter().map(|m| m * base).find(|p| *p >= alvo).unwrap_or(10.0 * base)
+}
+
+fn numero_regua(v: f64) -> String {
+    let s = format!("{v:.2}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s == "-0" { "0".into() } else { s.into() }
 }
 
 /// Dá nome a um botão desenhado só com ícone (leitor de tela e testes acham pelo nome).

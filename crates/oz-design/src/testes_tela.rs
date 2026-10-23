@@ -353,3 +353,31 @@ fn clicar_sem_arrastar_com_uma_forma_pede_o_tamanho() {
     let [x, y, l, a] = h.state().doc.selecao().caixa.unwrap();
     assert!((x + l / 2.0 - 500.0).abs() < 15.0 && (y + a / 2.0 - 500.0).abs() < 15.0, "estrela em volta do ponto");
 }
+
+#[test]
+fn arrastar_da_regua_cria_guia() {
+    let mut h = abrir();
+    let area = h.state().area_visor;
+    // da régua de cima até a altura 300 do documento
+    let de = Pos2::new(area.center().x, area.top() - REGUA / 2.0);
+    let para = Pos2::new(area.center().x, na_tela(&h, 0.0, 300.0).y);
+    arrastar(&mut h, de, para);
+    let guias = h.state_mut().executar("guide.list", json!({})).unwrap();
+    let guias = guias.as_array().unwrap();
+    assert_eq!(guias.len(), 1, "{guias:?}");
+    assert_eq!(guias[0]["vertical"], false);
+    assert!((guias[0]["pos"].as_f64().unwrap() - 300.0).abs() < 3.0, "{guias:?}");
+    // Ctrl+R esconde as réguas e o visor ganha o espaço
+    ctrl(&mut h, Key::R);
+    assert!(!h.state().reguas);
+    assert!(h.state().area_visor.top() < area.top());
+}
+
+#[test]
+fn passo_da_regua_fica_legivel_em_qualquer_zoom() {
+    for zoom in [0.05, 0.3, 1.0, 2.7, 16.0] {
+        let p = passo_regua(zoom);
+        assert!(p * zoom >= 70.0 && p * zoom < 70.0 * 5.0, "zoom {zoom}: passo {p}");
+    }
+    assert_eq!(passo_regua(1.0), 100.0);
+}

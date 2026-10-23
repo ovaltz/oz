@@ -368,6 +368,21 @@ pub fn desenhar_selecao(p: &egui::Painter, area: Rect, vista: Vista, sessao: &ve
     }
 }
 
+/// As guias do documento: as da prancheta só sobre ela, as do desenho de ponta a ponta do visor.
+/// Guia escolhida (para mover ou apagar) fica branca.
+pub fn desenhar_guias_do_documento(p: &egui::Painter, area: Rect, vista: Vista, sessao: &vectorcraft_engine::Session) {
+    let Ok(st) = sessao.doc() else { return };
+    let doc = &st.doc;
+    let a = vista.doc(area, area.min);
+    let b = vista.doc(area, area.max);
+    for (i, g) in doc.guides.iter().enumerate().filter(|(_, g)| doc.guide_shown(g)) {
+        let (de, ate) = doc.guide_span(g).unwrap_or(if g.vertical { (a.y, b.y) } else { (a.x, b.x) });
+        let ponto = |ao_longo: f64| vista.tela(area, if g.vertical { Point::new(g.pos, ao_longo) } else { Point::new(ao_longo, g.pos) });
+        let cor_ = if st.selection.guides.contains(&i) { Color32::WHITE } else { oz_nucleo::tema::GUIA };
+        p.line_segment([ponto(de), ponto(ate)], Stroke::new(1.0, cor_));
+    }
+}
+
 /// O ponteiro do mouse que a ferramenta pede.
 pub fn ponteiro(c: Cursor) -> egui::CursorIcon {
     use egui::CursorIcon as I;
