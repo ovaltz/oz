@@ -27,36 +27,6 @@ const CONVITE_DIAS = 7;
 const MAX_TENTATIVAS = 5;
 const BLOQUEIO_MIN = 15;
 
-export const ESQUEMA_ACESSO = `
-create table if not exists usuarios (
-  id uuid primary key default gen_random_uuid(),
-  agencia_id uuid not null references agencias(id) on delete cascade,
-  nome text not null,
-  email text not null unique,
-  senha text not null,
-  papel text not null check (papel in ('dono','edita','ve')),
-  criado_em timestamptz not null default now()
-);
-create table if not exists sessoes (
-  id text primary key,
-  usuario_id uuid not null references usuarios(id) on delete cascade,
-  expira_em timestamptz not null
-);
-create table if not exists convites (
-  id text primary key,
-  agencia_id uuid not null references agencias(id) on delete cascade,
-  tipo text not null check (tipo in ('convite','senha')),
-  papel text check (papel in ('dono','edita','ve')),
-  usuario_id uuid references usuarios(id) on delete cascade,
-  expira_em timestamptz not null,
-  usado_em timestamptz
-);
-create table if not exists tentativas (
-  email text not null,
-  quando timestamptz not null default now()
-);
-create index if not exists tentativas_email on tentativas(email, quando)
-`;
 
 const impressao = (codigo: string) => createHash("sha256").update(codigo).digest("hex");
 const codigo = () => randomBytes(24).toString("base64url");

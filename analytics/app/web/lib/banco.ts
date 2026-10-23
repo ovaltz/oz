@@ -7,7 +7,7 @@
 import { randomBytes } from "node:crypto";
 import type { Linha, Objetivo, Plataforma } from "@oz/analytics-core/modelo";
 import type { ConteudoRelatorio } from "@oz/analytics-core/relatorio";
-import { ESQUEMA_ACESSO } from "./acesso.ts";
+import { COMANDOS } from "./esquema.ts";
 
 export interface Banco {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
@@ -16,69 +16,7 @@ export interface Banco {
   fechar(): Promise<void>;
 }
 
-const ESQUEMA = `
-create table if not exists agencias (
-  id uuid primary key default gen_random_uuid(),
-  nome text not null,
-  criado_em timestamptz not null default now()
-);
-create table if not exists clientes (
-  id uuid primary key default gen_random_uuid(),
-  agencia_id uuid not null references agencias(id) on delete cascade,
-  nome text not null,
-  sigla text not null,
-  objetivo text not null check (objetivo in ('vender','contatos','alcance','organico')),
-  meta double precision,
-  margem double precision check (margem is null or (margem > 0 and margem <= 1)),
-  exemplo boolean not null default false,
-  criado_em timestamptz not null default now()
-);
-create index if not exists clientes_agencia on clientes(agencia_id);
-create table if not exists importacoes (
-  id uuid primary key default gen_random_uuid(),
-  cliente_id uuid not null references clientes(id) on delete cascade,
-  arquivo text not null,
-  plataforma text not null,
-  linhas integer not null,
-  de date,
-  ate date,
-  criado_em timestamptz not null default now()
-);
-create table if not exists linhas (
-  id bigserial primary key,
-  cliente_id uuid not null references clientes(id) on delete cascade,
-  importacao_id uuid references importacoes(id) on delete set null,
-  data date not null,
-  plataforma text not null,
-  campanha text not null default '',
-  conjunto text not null default '',
-  anuncio text not null default '',
-  investimento double precision not null default 0,
-  impressoes double precision not null default 0,
-  alcance double precision not null default 0,
-  cliques double precision not null default 0,
-  resultados double precision not null default 0,
-  valor_vendas double precision not null default 0,
-  engajamento double precision not null default 0,
-  seguidores double precision not null default 0
-);
-create index if not exists linhas_cliente_data on linhas(cliente_id, data);
-alter table agencias add column if not exists logo bytea;
-alter table agencias add column if not exists logo_tipo text;
-alter table clientes add column if not exists logo bytea;
-alter table clientes add column if not exists logo_tipo text;
-alter table clientes add column if not exists link text unique;
-alter table agencias add column if not exists exemplo_criado boolean not null default false;
-create table if not exists relatorios (
-  id uuid primary key default gen_random_uuid(),
-  cliente_id uuid not null references clientes(id) on delete cascade,
-  mes text not null,
-  comentario text not null default '',
-  conteudo jsonb not null,
-  enviado_em timestamptz not null default now()
-);
-create index if not exists relatorios_cliente on relatorios(cliente_id, enviado_em desc);
-`;
+
 
 async function abrirPglite(pasta?: string): Promise<Banco> {
   const { PGlite } = await import("@electric-sql/pglite");
@@ -133,8 +71,8 @@ async function abrirPostgres(url: string): Promise<Banco> {
 
 export async function criarBanco(opcoes: { url?: string; pasta?: string } = {}): Promise<Banco> {
   const b = opcoes.url ? await abrirPostgres(opcoes.url) : await abrirPglite(opcoes.pasta);
-  // Um comando por vez: o driver de produção não aceita vários num só envio com parâmetros.
-  for (const cmd of (ESQUEMA + ";" + ESQUEMA_ACESSO).split(";").map((c) => c.trim()).filter(Boolean)) await b.query(cmd);
+  // Um comando por vez (o driver de produção não aceita vários num só envio).
+  for (const cmd of COMANDOS) await b.query(cmd);
   return b;
 }
 

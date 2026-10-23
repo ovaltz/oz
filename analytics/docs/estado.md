@@ -37,7 +37,8 @@ Fase 1 (painel + relatórios) começada. O projeto mora na pasta `analytics/` do
   link com papel Dono / Pode editar / Só vê, mudar papel, link de nova senha, tirar da equipe);
   bloqueio após 5 senhas erradas; quem "só vê" não vê botões de editar e é barrado no servidor.
 - **Banco de dados** PostgreSQL: PGlite no PC (pasta `web/.dados/`), driver `postgres` na hospedagem.
-- Testes: 27 no núcleo + 27 no site, os do banco também contra PostgreSQL de verdade
+- **Migração do Supabase** (`web/supabase/migracoes/`): estrutura + RLS trancado + conferência de visitante.
+- Testes: 27 no núcleo + 32 no site, os do banco também contra PostgreSQL de verdade
   (`OZ_TESTE_URL=… npm test`). Fluxo completo testado no navegador (criar, importar, reimportar, painel).
   Roteiro manual: `docs/testes/roteiro-fase1-painel.md`.
 - Bugs: BUG-0001 (importação travava no PostgreSQL de produção) e BUG-0002 (banco do PC não
@@ -56,9 +57,9 @@ Fase 1 (painel + relatórios) começada. O projeto mora na pasta `analytics/` do
 
 ## Próximo passo
 
-1. **Pôr no ar:** contas do Supabase (projeto novo) e da Vercel criadas pelo dono. Código pronto
-   para a hospedagem. Falta o dono seguir `no-ar.md` (importar o projeto na Vercel com
-   `DATABASE_URL`). Para a IA testar daqui, o dono pode pôr `DATABASE_URL` nos segredos do ambiente.
+1. **Pôr no ar** (`no-ar.md`): contas do Supabase e da Vercel criadas. Falta o dono: criar o
+   projeto `oz-analytics` (organização OZ), colar a migração `0001_oz_analytics.sql` e a
+   conferência `0001_teste_visitante.sql` no SQL Editor, e importar na Vercel com `DATABASE_URL`.
 2. Ranking de criativos, calendário de campanhas.
 3. Fase 2: envio automático por e-mail/WhatsApp (e recuperação de senha por e-mail).
 

@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-concurrency=1 test/*.test.ts"
+    "test": "node --test --test-concurrency=1 test/*.test.ts",
+    "migracao": "node scripts/gerar-migracao.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.5.9",
