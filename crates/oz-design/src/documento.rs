@@ -145,6 +145,8 @@ pub struct Documento {
     pub sessao: Session,
     /// Onde o `.ozdesign` está salvo (nenhum: ainda não foi salvo).
     pub caminho: Option<PathBuf>,
+    /// O que a leitura de um arquivo de fora deixou de lado (fonte faltando, efeito sem par...).
+    pub avisos: Vec<String>,
     estado: Estado,
 }
 
@@ -166,7 +168,7 @@ impl Documento {
     }
 
     pub fn de_sessao(sessao: Session, caminho: Option<PathBuf>) -> Self {
-        let mut d = Documento { sessao, caminho, estado: Estado { revisao: u64::MAX, ..Default::default() } };
+        let mut d = Documento { sessao, caminho, avisos: vec![], estado: Estado { revisao: u64::MAX, ..Default::default() } };
         d.atualizar_estado();
         d
     }

@@ -70,7 +70,22 @@ pub fn de_bytes(dados: &[u8], caminho: Option<&Path>) -> Resultado<Documento> {
     Ok(doc)
 }
 
+/// Formatos de outros programas que abrem como documento editável na aba Vetor (camadas, vetores
+/// e textos separados), pelo leitor do VectorCraft.
+pub const DE_FORA: [&str; 6] = ["ai", "svg", "svgz", "pdf", "eps", "ait"];
+
+/// Abre um `.ozdesign`, ou um arquivo de outro programa (`.ai`, SVG, PDF, EPS) como documento
+/// novo: as camadas e os vetores ficam editáveis; salvar pergunta onde guardar o `.ozdesign`.
 pub fn abrir(caminho: &Path) -> Resultado<Documento> {
+    let extensao = caminho.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if DE_FORA.contains(&extensao.as_str()) {
+        let mut sessao = vectorcraft_engine::Session::new();
+        let r = sessao.execute("document.open", &json!({"path": caminho.to_string_lossy()})).map_err(|e| format!("{}: {e}", caminho.display()))?;
+        let mut doc = Documento::de_sessao(sessao, None);
+        doc.marcar_salvo();
+        doc.avisos = r["warnings"].as_array().map(|a| a.iter().filter_map(|w| w.as_str().map(str::to_string)).collect()).unwrap_or_default();
+        return Ok(doc);
+    }
     let dados = std::fs::read(caminho).map_err(|e| format!("{}: {e}", caminho.display()))?;
     de_bytes(&dados, Some(caminho))
 }
@@ -106,6 +121,44 @@ mod tests {
         let elipse = camada.filhos[0].id;
         aberto.executar("select.set", json!({"ids": [elipse]})).unwrap();
         assert_eq!(aberto.selecao().preenchimento.as_deref(), Some("#ff3b30"));
+    }
+
+    /// O mesmo desenho salvo como .ai, SVG, PDF e EPS volta com as formas separadas e editáveis.
+    #[test]
+    fn abre_ai_svg_pdf_e_eps_como_documento_editavel() {
+        let mut d = com_formas();
+        let pasta = std::env::temp_dir().join("oz-design-de-fora");
+        std::fs::create_dir_all(&pasta).unwrap();
+        for formato in ["ai", "svg", "pdf", "eps"] {
+            let caminho = pasta.join(format!("cartaz.{formato}"));
+            d.executar("document.export", json!({"format": formato, "path": caminho.to_string_lossy()})).unwrap();
+            let mut aberto = abrir(&caminho).unwrap_or_else(|e| panic!("{formato}: {e}"));
+            let mut formas = 0;
+            fn contar(n: &crate::documento::No, total: &mut usize) {
+                if matches!(n.tipo.as_str(), "Path" | "Rectangle" | "Ellipse" | "Compound Path") {
+                    *total += 1;
+                }
+                for f in &n.filhos {
+                    contar(f, total);
+                }
+            }
+            for c in aberto.camadas() {
+                contar(c, &mut formas);
+            }
+            assert!(formas >= 2, "{formato}: as duas formas voltam separadas (achou {formas})");
+            assert!(aberto.caminho.is_none(), "{formato}: salvar pergunta onde guardar o .ozdesign");
+            // a cor da elipse volta
+            let tem_vermelho = aberto.executar("select.all", json!({})).is_ok() && {
+                let mut achou = false;
+                let ids = aberto.selecao().ids.clone();
+                for id in ids {
+                    aberto.executar("select.set", json!({"ids": [id]})).unwrap();
+                    achou |= aberto.selecao().preenchimento.as_deref() == Some("#ff3b30");
+                }
+                achou
+            };
+            assert!(tem_vermelho, "{formato}: a cor vermelha volta");
+        }
     }
 
     #[test]

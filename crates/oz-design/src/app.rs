@@ -487,7 +487,10 @@ impl OzDesign {
                 self.prancheta = 0;
                 self.vista = None;
                 self.escolher_ferramenta("selection");
-                self.status = format!("Aberto: {}", caminho.display());
+                self.status = match self.doc.avisos.len() {
+                    0 => format!("Aberto: {}", caminho.display()),
+                    n => format!("Aberto: {} · {n} aviso(s): {}", caminho.display(), self.doc.avisos.join("; ")),
+                };
             }
             Err(e) => self.janela = Some(Janela::Erro(format!("Não deu para abrir {}: {e}", caminho.display()))),
         }
@@ -524,7 +527,13 @@ impl OzDesign {
     }
 
     fn escolher_para_abrir() -> Option<PathBuf> {
-        rfd::FileDialog::new().add_filter("OZ Design", &[arquivo::EXTENSAO]).pick_file()
+        let mut todos = vec![arquivo::EXTENSAO];
+        todos.extend(arquivo::DE_FORA);
+        rfd::FileDialog::new()
+            .add_filter("Todos que o OZ Design abre", &todos)
+            .add_filter("OZ Design", &[arquivo::EXTENSAO])
+            .add_filter("Illustrator, SVG, PDF, EPS", &arquivo::DE_FORA)
+            .pick_file()
     }
 
     /// Novo, abrir ou fechar: pergunta antes se há mudança não salva.
