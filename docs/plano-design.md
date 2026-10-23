@@ -38,6 +38,31 @@ Um arquivo **`.ozdesign`** guarda tudo. No topo, abas (nomes provisórios):
 - Imagens e vetores de fora (PNG, JPG, SVG, PDF, `.ai`, EPS) também entram como Smart
   Object vinculado ao arquivo, com aviso quando o arquivo muda ou some.
 
+## Desdobramento pela marca (no lugar de modelos prontos)
+
+Em vez de uma loja de templates, o OZ Design **desdobra a peça-chave**:
+
+1. A pessoa cadastra antes o **Guia da marca** (brandbook): cores, fontes, logos e suas
+   versões, margens e área de respiro, tamanhos mínimos, o que pode e o que não pode.
+2. Cria a **peça-chave** no Vetor (ex.: o anúncio principal de uma campanha).
+3. Em Páginas, pede os formatos que quer (post 1:1, story 9:16, banner, outdoor, capa de
+   vídeo, A4...). O app **desdobra sozinho**: reposiciona e redimensiona cada elemento seguindo
+   o Guia (o logo nunca fica menor que o mínimo, o texto respeita a margem, a cor certa no
+   fundo certo) e cria **variações** dentro do que o Guia permite.
+4. Cada formato desdobrado continua ligado à peça-chave (Smart Object): mudar o texto ou a
+   foto na peça-chave atualiza todos; ajustes feitos num formato ficam só nele.
+5. O app avisa quando um formato quebra uma regra do Guia (como o aviso de corte do formato
+   duplo do OZ Vídeo).
+
+É a mesma ideia do formato duplo do OZ Vídeo, levada para o design. A IA (Claude) pode ajudar
+a ler um brandbook em PDF e montar o Guia, e a sugerir variações; a regra do Guia sempre manda.
+
+## Ponte com o OZ Vídeo
+
+Um arquivo `.ozdesign` abre no OZ Vídeo como um `.ai` abre no After Effects: cada prancheta
+vira um motion e cada camada vira uma camada do motion, pronta para animar. Editou no OZ
+Design, o OZ Vídeo atualiza (vinculado).
+
 ## Arquivos de outros programas
 
 | Formato | Abrir | Salvar/exportar | Quem faz |
@@ -88,19 +113,20 @@ memória e o custo do cache. Se dois motores brigarem por versão de biblioteca,
 ferramentas, pranchetas), abrir/salvar `.ozdesign`, SVG/PDF/PNG/JPG/EPS/`.ai`.
 
 **Fase 2 — Páginas e Smart Objects:** publicação (livro, revista), colocar peças do Vetor e
-imagens, texto corrido, PDF para gráfica, `.idml`.
+imagens, texto corrido, PDF para gráfica, `.idml`. **Guia da marca e desdobramento** da
+peça-chave em formatos e variações.
 
 **Fase 3 — Apresentação:** tipo apresentação dentro de Páginas, animações e transições,
 apresentar, `.pptx`.
 
 **Fase 4 — Telas:** frames, auto layout, componentes, protótipo, `.fig`.
 
+**Fase 5 — Ponte com o OZ Vídeo:** `.ozdesign` aberto no OZ Vídeo com as camadas separadas.
+
 Cada fase tem testes automáticos por linha de comando e roteiro manual em `docs/testes/`.
 
 ## Em aberto (para o dono)
 
-- Nomes das abas (Vetor, Páginas, Telas são provisórios).
-- Primeira fase depois da junção: Vetor sozinho primeiro (proposta) ou Vetor + Páginas juntos?
-- Presets/packs no OZ Design (modelos de post, carrossel, capa, slide) como no OZ Vídeo?
-- Peça do OZ Design entra no OZ Vídeo como motion/imagem (ponte entre os apps)?
-- Arquivos reais (`.ai`, `.idml`, `.pptx`, `.fig`) do dono para testar a importação.
+- Nomes das abas: ficam os provisórios (Vetor, Páginas, Telas); ajustamos depois.
+- Como cadastrar o Guia da marca: preencher no app, importar o PDF do brandbook, ou os dois?
+- O desdobramento só em Páginas, ou também direto do Vetor (ex.: post e story sem diagramação)?

@@ -3,6 +3,15 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — OZ Design: respostas do dono ao plano
+
+### Produto (o dono decidiu)
+- **Nomes das abas:** ficam os provisórios (Vetor, Páginas, Telas); ajustar depois.
+- **Vetor primeiro** depois do teste de junção.
+- **Sem loja de modelos prontos.** No lugar: a pessoa cria uma **peça-chave** no Vetor e o app **desdobra automaticamente** em Páginas para os formatos que ela pedir, criando variações **dentro do brandbook (Guia da marca)** cadastrado antes. · Uma peça de mídia vira a campanha inteira seguindo o guia da marca.
+- **`.ozdesign` abre no OZ Vídeo** como um `.ai` abre no After Effects (camadas separadas, prontas para animar).
+- **O dono tem arquivos reais** em todos os formatos (`.ai`, EPS, `.idml`, `.pptx`, `.fig`, PDF, SVG) para testar a importação. Ficam fora do repositório; a lista vai em `docs/testes/arquivos-design.md`.
+
 ## 2026-10-23 — Começo do OZ Design (conversa no Claude Code)
 
 ### Produto (o dono decidiu)

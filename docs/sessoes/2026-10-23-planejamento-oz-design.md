@@ -13,3 +13,9 @@ Nenhum.
 
 ## Próximo passo
 Fase 0 (teste de junção). Dúvidas abertas no fim do plano.
+
+## Respostas do dono (mesmo dia)
+- Abas com nomes provisórios; Vetor primeiro.
+- No lugar de modelos prontos: desdobrar a peça-chave em vários formatos e variações seguindo o Guia da marca (entrou no plano, Fase 2).
+- `.ozdesign` abre no OZ Vídeo como `.ai` no After (Fase 5).
+- Dono tem arquivos reais de todos os formatos: lista em `docs/testes/arquivos-design.md`.
