@@ -1,0 +1,30 @@
+[package]
+name = "oz-design"
+description = "OZ Design: design do OZ Suite Studio (Vetor, Páginas, Telas)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "oz-design"
+path = "src/main.rs"
+
+[dependencies]
+oz-nucleo = { workspace = true }
+vectorcraft-engine = { workspace = true }
+vectorcraft-render = { workspace = true }
+vectorcraft-tools = { workspace = true }
+vectorcraft-geom = { workspace = true }
+vectorcraft-doc = { workspace = true }
+egui = { workspace = true }
+eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
+serde_json = { workspace = true }
+base64 = "0.22"
+# .ozdesign: um zip com o manifesto e o conteúdo de cada aba
+zip = { version = "2.6", default-features = false, features = ["deflate"] }
+rfd = "0.17"
+
+[dev-dependencies]
+egui_kittest = { version = "0.36", features = ["eframe"] }

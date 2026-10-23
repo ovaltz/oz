@@ -1,0 +1,219 @@
+//! O documento aberto: a sessão do VectorCraft (aba Vetor) e o que a tela lê dela.
+//!
+//! Toda mudança passa pelos comandos do motor (`Session::execute`), os mesmos que entram no
+//! desfazer. A árvore de camadas e a seleção vêm de `document.inspect`, guardadas por revisão
+//! para não perguntar de novo a cada quadro.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use vectorcraft_engine::Session;
+
+pub type Resultado<T> = Result<T, String>;
+
+/// Um objeto na árvore de camadas (camada, grupo ou forma).
+#[derive(Clone, Debug, PartialEq)]
+pub struct No {
+    pub id: u64,
+    pub nome: String,
+    /// Tipo como o motor chama ("Rectangle", "Group", "Layer"...).
+    pub tipo: String,
+    pub visivel: bool,
+    pub travado: bool,
+    pub filhos: Vec<No>,
+}
+
+impl No {
+    fn de(v: &Value) -> Option<No> {
+        Some(No {
+            id: v["id"].as_u64()?,
+            nome: v["name"].as_str().unwrap_or_default().to_string(),
+            tipo: v["kind"].as_str().unwrap_or_default().to_string(),
+            visivel: v["visible"].as_bool().unwrap_or(true),
+            travado: v["locked"].as_bool().unwrap_or(false),
+            filhos: v["children"].as_array().map(|f| f.iter().filter_map(No::de).collect()).unwrap_or_default(),
+        })
+    }
+
+    /// Nome para mostrar: o nome dado pela pessoa, ou o tipo em português.
+    pub fn rotulo(&self) -> String {
+        if self.nome.is_empty() || (self.nome.starts_with('<') && self.nome.ends_with('>')) {
+            tipo_pt(&self.tipo).to_string()
+        } else {
+            self.nome.clone()
+        }
+    }
+}
+
+/// O tipo de objeto em português.
+pub fn tipo_pt(tipo: &str) -> &str {
+    match tipo {
+        "Layer" => "Camada",
+        "Group" => "Grupo",
+        "Clip Group" => "Grupo com máscara",
+        "Path" => "Caminho",
+        "Compound Path" => "Caminho composto",
+        "Rectangle" => "Retângulo",
+        "Rounded Rectangle" => "Retângulo arredondado",
+        "Ellipse" => "Elipse",
+        "Polygon" => "Polígono",
+        "Star" => "Estrela",
+        "Line" => "Linha",
+        "Type" | "Point Type" | "Area Type" => "Texto",
+        "Image" => "Imagem",
+        "Symbol" => "Símbolo",
+        outro => outro,
+    }
+}
+
+/// O que o painel de propriedades mostra do que está selecionado.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Selecao {
+    pub ids: Vec<u64>,
+    /// Caixa de tudo que está selecionado: x, y, largura, altura (pontos).
+    pub caixa: Option<[f64; 4]>,
+    /// Do primeiro objeto selecionado (ou das cores padrão de arte nova, sem seleção).
+    pub preenchimento: Option<String>,
+    pub contorno: Option<String>,
+    pub espessura: f64,
+    pub opacidade: f64,
+    pub tipo: String,
+}
+
+/// Estado lido do motor numa revisão.
+#[derive(Clone, Debug, Default)]
+pub struct Estado {
+    pub revisao: u64,
+    pub camadas: Vec<No>,
+    pub selecao: Selecao,
+    pub titulo: String,
+    pub objetos: u64,
+}
+
+pub struct Documento {
+    pub sessao: Session,
+    /// Onde o `.ozdesign` está salvo (nenhum: ainda não foi salvo).
+    pub caminho: Option<PathBuf>,
+    estado: Estado,
+}
+
+impl Documento {
+    /// Documento novo com uma prancheta de `largura` × `altura` pixels.
+    pub fn novo(nome: &str, largura: f64, altura: f64) -> Resultado<Self> {
+        let mut sessao = Session::new();
+        sessao.execute("file.new", &json!({"name": nome, "width": largura, "height": altura, "units": "Pixels"})).map_err(|e| e.to_string())?;
+        let mut d = Self::de_sessao(sessao, None);
+        // A primeira camada com nome em português; não entra no desfazer.
+        let camada = d.camadas().first().map(|c| c.id);
+        if let Some(id) = camada {
+            d.executar("layer.setProps", json!({"ids": [id], "name": "Camada 1"}))?;
+            d.executar("edit.clearHistory", json!({}))?;
+            d.marcar_salvo();
+        }
+        Ok(d)
+    }
+
+    pub fn de_sessao(sessao: Session, caminho: Option<PathBuf>) -> Self {
+        let mut d = Documento { sessao, caminho, estado: Estado { revisao: u64::MAX, ..Default::default() } };
+        d.atualizar_estado();
+        d
+    }
+
+    /// Roda um comando do motor.
+    pub fn executar(&mut self, comando: &str, params: Value) -> Resultado<Value> {
+        let r = self.sessao.execute(comando, &params).map_err(|e| format!("{comando}: {e}"));
+        self.atualizar_estado();
+        r
+    }
+
+    /// O documento como está agora (cópia barata: as partes iguais são compartilhadas).
+    pub fn doc(&self) -> Option<Arc<vectorcraft_doc::Document>> {
+        self.sessao.doc().ok().map(|d| d.doc.clone())
+    }
+
+    /// Muda a cada mudança do documento ou da seleção.
+    pub fn revisao(&self) -> u64 {
+        self.sessao.doc().map(|d| d.revision).unwrap_or(0)
+    }
+
+    /// Tem mudança não salva.
+    pub fn sujo(&self) -> bool {
+        self.sessao.doc().map(|d| d.is_dirty()).unwrap_or(false)
+    }
+
+    pub fn marcar_salvo(&mut self) {
+        if let Ok(d) = self.sessao.doc_mut() {
+            d.mark_saved();
+        }
+    }
+
+    /// Prancheta principal (x, y, largura, altura).
+    pub fn prancheta(&self) -> [f64; 4] {
+        self.sessao
+            .doc()
+            .ok()
+            .and_then(|d| d.doc.artboards.first().map(|a| [a.rect.x0, a.rect.y0, a.rect.width(), a.rect.height()]))
+            .unwrap_or([0.0, 0.0, 1080.0, 1080.0])
+    }
+
+    /// Relê a árvore e a seleção, se a revisão mudou.
+    pub fn atualizar_estado(&mut self) {
+        let rev = self.revisao();
+        if rev == self.estado.revisao {
+            return;
+        }
+        let Ok(v) = self.sessao.execute("document.inspect", &json!({})) else {
+            self.estado = Estado { revisao: rev, ..Default::default() };
+            return;
+        };
+        let camadas: Vec<No> = v["layers"].as_array().map(|l| l.iter().filter_map(No::de).collect()).unwrap_or_default();
+        let ids: Vec<u64> = v["selection"].as_array().map(|s| s.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+        let caixa = v["selectionBounds"].as_object().map(|b| ["x", "y", "width", "height"].map(|k| b[k].as_f64().unwrap_or(0.0)));
+        let mut selecao = Selecao { caixa, opacidade: 100.0, ..Default::default() };
+        // Cores: do primeiro selecionado; sem seleção, as de arte nova.
+        let primeiro = ids.first().and_then(|id| achar(&v["layers"], *id));
+        let pintura = primeiro.unwrap_or(&v["paint"]);
+        selecao.preenchimento = pintura["fill"].as_str().map(str::to_string);
+        selecao.contorno = pintura["stroke"].as_str().map(str::to_string);
+        selecao.espessura = pintura["strokeWidth"].as_f64().unwrap_or(1.0);
+        if let Some(p) = primeiro {
+            selecao.opacidade = p["opacity"].as_f64().map_or(100.0, |o| o * 100.0);
+            selecao.tipo = p["kind"].as_str().unwrap_or_default().to_string();
+        }
+        selecao.ids = ids;
+        self.estado = Estado {
+            revisao: rev,
+            camadas,
+            selecao,
+            titulo: v["title"].as_str().unwrap_or("Sem título").to_string(),
+            objetos: v["objects"].as_u64().unwrap_or(0),
+        };
+    }
+
+    pub fn estado(&self) -> &Estado {
+        &self.estado
+    }
+
+    pub fn camadas(&self) -> &[No] {
+        &self.estado.camadas
+    }
+
+    pub fn selecao(&self) -> &Selecao {
+        &self.estado.selecao
+    }
+
+    /// Nome do arquivo (ou o título do documento novo).
+    pub fn nome(&self) -> String {
+        self.caminho
+            .as_ref()
+            .and_then(|c| c.file_stem())
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| self.estado.titulo.clone())
+    }
+}
+
+/// O nó `id` na árvore devolvida por `document.inspect`.
+fn achar(lista: &Value, id: u64) -> Option<&Value> {
+    lista.as_array()?.iter().find_map(|n| if n["id"].as_u64() == Some(id) { Some(n) } else { achar(&n["children"], id) })
+}

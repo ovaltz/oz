@@ -6219,6 +6219,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "oz-design"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "eframe",
+ "egui",
+ "egui_kittest",
+ "oz-nucleo",
+ "rfd",
+ "serde_json",
+ "vectorcraft-doc",
+ "vectorcraft-engine",
+ "vectorcraft-geom",
+ "vectorcraft-render",
+ "vectorcraft-tools",
+ "zip 2.6.1",
+]
+
+[[package]]
 name = "oz-design-ponte"
 version = "0.1.0"
 dependencies = [
@@ -6247,6 +6266,13 @@ dependencies = [
  "filmcraft-time 0.9.0",
  "oz-ponte",
  "serde_json",
+]
+
+[[package]]
+name = "oz-nucleo"
+version = "0.1.0"
+dependencies = [
+ "egui",
 ]
 
 [[package]]

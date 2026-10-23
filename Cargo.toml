@@ -40,6 +40,10 @@ effectcraft-host = { git = "https://github.com/storytold/effectcraft", rev = "ef
 effectcraft-time = { git = "https://github.com/storytold/effectcraft", rev = "ef74d82902ba486891b02afa87e42963cc9b84cc" }
 # OZ Design. VectorCraft 4a7cba0d (2026-10-23)
 vectorcraft-engine = { git = "https://github.com/storytold/vectorcraft", rev = "4a7cba0dd32e4ac249e4dc50af486b89531481aa" }
+vectorcraft-render = { git = "https://github.com/storytold/vectorcraft", rev = "4a7cba0dd32e4ac249e4dc50af486b89531481aa" }
+vectorcraft-tools = { git = "https://github.com/storytold/vectorcraft", rev = "4a7cba0dd32e4ac249e4dc50af486b89531481aa" }
+vectorcraft-geom = { git = "https://github.com/storytold/vectorcraft", rev = "4a7cba0dd32e4ac249e4dc50af486b89531481aa" }
+vectorcraft-doc = { git = "https://github.com/storytold/vectorcraft", rev = "4a7cba0dd32e4ac249e4dc50af486b89531481aa" }
 # DesignCraft e74208dd (2026-10-22)
 designcraft-engine = { git = "https://github.com/storytold/designcraft", rev = "e74208dd7e0c801d15dfdf926d64cfe5e3b346d3" }
 designcraft-render = { git = "https://github.com/storytold/designcraft", rev = "e74208dd7e0c801d15dfdf926d64cfe5e3b346d3" }
@@ -52,6 +56,7 @@ serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 oz-ponte = { path = "crates/oz-ponte" }
 oz-motor = { path = "crates/oz-motor" }
+oz-nucleo = { path = "crates/oz-nucleo" }
 egui = "0.36"
 eframe = { version = "0.36", default-features = false }
 

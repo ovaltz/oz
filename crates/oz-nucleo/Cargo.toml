@@ -1,0 +1,11 @@
+[package]
+name = "oz-nucleo"
+description = "Núcleo comum do OZ Suite Studio: identidade visual (cores, fontes, estilo da interface)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
