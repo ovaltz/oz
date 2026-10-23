@@ -26,6 +26,12 @@ test("datas viram AAAA-MM-DD", () => {
   assert.equal(dataIso("10/23/2026"), "2026-10-23");
 });
 
+test("data impossível é recusada (não vira outro dia)", () => {
+  assert.equal(dataIso("31/02/2026"), "");
+  assert.equal(dataIso("2026-02-31"), "");
+  assert.equal(dataIso("29/02/2028"), "2028-02-29");
+});
+
 test("importa a planilha da Meta em português, com ; e aspas", () => {
   const r = exemplo();
   assert.equal(r.linhas.length, 56);
@@ -137,4 +143,16 @@ test("resumo: fora da meta nunca abre com 'Período bom'; variação < 1% vira '
   assert.doesNotMatch(s, /Período bom/);
   assert.doesNotMatch(s, / 0% /);
   assert.match(s, /Fora da meta/);
+});
+
+import { dividirPeriodo } from "../src/modelo.ts";
+
+test("período termina no último dia com dados e compara com os 7 dias antes", () => {
+  const ls = ["2026-09-01", "2026-09-10", "2026-09-16", "2026-09-17", "2026-09-23"].map((data) => linha({ data }));
+  const p = dividirPeriodo(ls, 7);
+  assert.equal(p.ate, "2026-09-23");
+  assert.equal(p.de, "2026-09-17");
+  assert.deepEqual(p.atual.map((l) => l.data), ["2026-09-17", "2026-09-23"]);
+  assert.deepEqual(p.anterior.map((l) => l.data), ["2026-09-10", "2026-09-16"]);
+  assert.equal(dividirPeriodo([]).ate, "");
 });

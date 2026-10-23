@@ -1,11 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "OZ Analytics",
   description: "Análise de tráfego e redes sociais para agências.",
+  appleWebApp: { capable: true, title: "OZ Analytics", statusBarStyle: "black-translucent" },
 };
+
+export const viewport: Viewport = { themeColor: "#0a0a0a" };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
@@ -31,7 +34,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <Link href="/" aria-current="page">Clientes</Link>
           </nav>
           <div className="espaco" />
-          <span className="pilula">Exemplo · dados inventados</span>
         </header>
         {children}
       </body>

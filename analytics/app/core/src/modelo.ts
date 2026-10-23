@@ -50,3 +50,27 @@ export function somar(linhas: Linha[]): Totais {
   }
   return t;
 }
+
+function somarDias(iso: string, n: number): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+export interface Periodo { atual: Linha[]; anterior: Linha[]; de: string; ate: string }
+
+// Últimos `dias` dias que têm dados (termina no último dia da planilha, não em "hoje")
+// e o mesmo tanto de dias logo antes, para comparar.
+export function dividirPeriodo(linhas: Linha[], dias = 7): Periodo {
+  const datas = linhas.map((l) => l.data).filter(Boolean).sort();
+  if (datas.length === 0) return { atual: [], anterior: [], de: "", ate: "" };
+  const ate = datas[datas.length - 1];
+  const de = somarDias(ate, -(dias - 1));
+  const deAnterior = somarDias(de, -dias);
+  return {
+    atual: linhas.filter((l) => l.data >= de && l.data <= ate),
+    anterior: linhas.filter((l) => l.data >= deAnterior && l.data < de),
+    de,
+    ate,
+  };
+}

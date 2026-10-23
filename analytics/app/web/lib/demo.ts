@@ -61,3 +61,27 @@ export function dados(c: ClienteDemo, hoje: string): { atual: Linha[]; anterior:
 export function hojeIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
+
+// Coloca os clientes de exemplo no banco (só na primeira vez que a agência abre o app,
+// quando ela não tem cliente nenhum) e mantém os dados deles terminando em `hoje`.
+import type { Banco } from "./banco.ts";
+import { criarCliente, gravarImportacao, listarClientes } from "./banco.ts";
+
+export async function semearExemplo(b: Banco, agenciaId: string, hoje: string): Promise<void> {
+  let lista = await listarClientes(b, agenciaId);
+  if (lista.length === 0) {
+    for (const c of CLIENTES) {
+      await criarCliente(b, agenciaId, { nome: c.nome, objetivo: c.objetivo, meta: c.meta, margem: c.margem, exemplo: true });
+    }
+    lista = await listarClientes(b, agenciaId);
+  }
+  for (const c of lista.filter((x) => x.exemplo)) {
+    const modelo = CLIENTES.find((m) => m.nome === c.nome);
+    if (!modelo) continue;
+    const ultimo = await b.query<{ ate: string | null }>("select max(data)::text as ate from linhas where cliente_id = $1", [c.id]);
+    if (ultimo[0]?.ate === hoje) continue;
+    await b.query("delete from linhas where cliente_id = $1", [c.id]);
+    await b.query("delete from importacoes where cliente_id = $1", [c.id]);
+    await gravarImportacao(b, agenciaId, c.id, "dados inventados", "meta", dados(modelo, hoje).todas);
+  }
+}

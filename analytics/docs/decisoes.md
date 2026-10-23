@@ -3,6 +3,20 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Banco de dados: SQL direto, PGlite no desenvolvimento
+
+- Técnico (IA): PostgreSQL acessado com SQL direto (sem ORM), com dois "motores":
+  PGlite (um PostgreSQL que roda dentro do Node, sem instalar nada) no desenvolvimento e nos
+  testes, e o driver `postgres` no banco hospedado (`DATABASE_URL`).
+- Os testes do banco rodam nos dois (`OZ_TESTE_URL` aponta para um PostgreSQL de verdade);
+  foi assim que o BUG-0001 apareceu.
+- Toda consulta passa pela agência (uma agência nunca vê dados de outra), com teste.
+- Reimportar um período substitui os dias repetidos daquela plataforma (não soma em dobro).
+- O período do painel termina no **último dia com dados**, não em "hoje" (a planilha pode ser do mês passado).
+- Só CSV por enquanto (XLSX depois).
+
+**Por quê:** menos peças para manter, testes rápidos sem servidor, e o mesmo SQL em todo lugar.
+
 ## 2026-10-23 — App web instalável, com QR Code; hospedagem aprovada
 
 - **Formato:** app web instalável (ícone na tela inicial, tela cheia, notificações), no PC e

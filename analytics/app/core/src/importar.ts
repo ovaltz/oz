@@ -66,16 +66,19 @@ export function numero(s: string): number {
 }
 
 // "23/10/2026", "2026-10-23", "10/23/2026" (só se o dia > 12) → AAAA-MM-DD.
+// Data impossível (31/02) vira "" e a linha é ignorada, em vez de cair em outro dia.
 export function dataIso(s: string): string {
+  let a: number, m: number, d: number;
   const m1 = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m1) return `${m1[1]}-${m1[2]}-${m1[3]}`;
   const m2 = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-  if (m2) {
-    let [d, m] = [Number(m2[1]), Number(m2[2])];
+  if (m1) [a, m, d] = [Number(m1[1]), Number(m1[2]), Number(m1[3])];
+  else if (m2) {
+    [d, m, a] = [Number(m2[1]), Number(m2[2]), Number(m2[3])];
     if (m > 12 && d <= 12) [d, m] = [m, d];
-    return `${m2[3]}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-  }
-  return "";
+  } else return "";
+  const t = new Date(Date.UTC(a, m - 1, d));
+  if (t.getUTCFullYear() !== a || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return "";
+  return `${a}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
 export interface ResultadoImportacao {

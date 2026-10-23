@@ -4,8 +4,9 @@ import {
   alertas, contraMeta, indicadores, lucroDosAnuncios, ranking, resumo, roasMinimoParaLucrar,
   temDadosSuficientes, variacao, fmt, reais, type Metrica,
 } from "@oz/analytics-core/analise";
-import { somar, type Linha } from "@oz/analytics-core/modelo";
-import { cliente, dados, hojeIso } from "@/lib/demo.ts";
+import { dividirPeriodo, somar, type Linha } from "@oz/analytics-core/modelo";
+import { contexto } from "@/lib/contexto.ts";
+import { linhasDoCliente, obterCliente } from "@/lib/banco.ts";
 import { EXPLICA, NOME_OBJETIVO, principal, reaisCurto, valorMetrica } from "@/lib/formato.ts";
 
 export const dynamic = "force-dynamic";
@@ -43,9 +44,36 @@ function Grafico({ linhas, metrica, meta }: { linhas: Linha[]; metrica: Metrica;
 
 export default async function Painel({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const c = cliente(id);
+  const { b, agenciaId } = await contexto();
+  const c = await obterCliente(b, agenciaId, id);
   if (!c) notFound();
-  const { atual, anterior, todas } = dados(c, hojeIso());
+  const linhasTodas = await linhasDoCliente(b, agenciaId, id);
+  const cabecalho = (periodo?: string) => (
+    <div className="linha" style={{ alignItems: "center" }}>
+      <Link href="/" className="pilula">← Clientes</Link>
+      <h1 style={{ flex: "1 1 auto" }}>{c.nome}{c.exemplo && <span className="suave" style={{ fontSize: 16, fontWeight: 400 }}> · exemplo, dados inventados</span>}</h1>
+      {periodo && <span className="pilula">{periodo}</span>}
+      <Link href={`/clientes/${id}/importar`} className="pilula">Importar planilha</Link>
+      <Link href={`/clientes/${id}/editar`} className="pilula">Editar</Link>
+    </div>
+  );
+  if (linhasTodas.length === 0) {
+    return (
+      <main className="pagina">
+        {cabecalho()}
+        <section className="cartao vazio">
+          <span className="rotulo">Sem dados ainda</span>
+          <p className="resumo" style={{ fontSize: 18 }}>Importe a planilha exportada do gerenciador de anúncios para ver o painel de {c.nome}.</p>
+          <Link href={`/clientes/${id}/importar`} className="botao">Importar planilha</Link>
+        </section>
+      </main>
+    );
+  }
+  const periodo = dividirPeriodo(linhasTodas);
+  const { atual, anterior } = periodo;
+  // Gráfico e ranking: os 14 dias que terminam no último dia com dados.
+  const todas = [...anterior, ...atual];
+  const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
   const p = principal(c.objetivo);
   const t = somar(atual);
   const i = indicadores(t);
@@ -79,14 +107,10 @@ export default async function Painel({ params }: { params: Promise<{ id: string 
 
   return (
     <main className="pagina">
-      <div className="linha" style={{ alignItems: "center" }}>
-        <Link href="/" className="pilula">← Clientes</Link>
-        <h1 style={{ flex: "1 1 auto" }}>{c.nome}</h1>
-        <span className="pilula">Últimos 7 dias</span>
-      </div>
+      {cabecalho(`${br(periodo.de)} a ${br(periodo.ate)}`)}
 
       <section className="cartao">
-        <span className="rotulo">Resumo da semana</span>
+        <span className="rotulo">Resumo dos últimos 7 dias com dados</span>
         <p className="resumo">{resumo(c, atual, anterior)}</p>
       </section>
 
