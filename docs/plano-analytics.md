@@ -95,3 +95,28 @@ Sinais de saúde que aparecem em todos (só quando há problema):
 - **Retenção dos 3 primeiros segundos** (vídeo): o gancho segura ou não.
 
 Cada número tem um "?" com explicação de uma frase, para quem não é de tráfego.
+
+## Aprovado em 2026-10-23 (entra no plano)
+
+- **Meta por cliente/campanha:** verde/vermelho contra a meta (sugerida pelo segmento se o dono não souber).
+- **Lucro:** margem do cliente → "ROAS mínimo para lucrar" → "dando lucro / dando prejuízo".
+- **Frase de resumo** no topo do painel e na abertura do relatório.
+- **Objetivo por campanha** (o do cliente é o padrão).
+- **Mínimo de dados** antes de qualquer alerta.
+- Aviso "vendas segundo as plataformas"; conexão com a loja do cliente fica para depois.
+- **Dados:** público (idade, gênero, cidade, horário), funil, anotações na linha do tempo (Fase 1); ritmo do orçamento (Fase 2); biblioteca de anúncios de concorrentes (Fase 5).
+- **Destaques:** criativo campeão, recordes, melhor dia/horário, alerta de oportunidade; tudo também no relatório.
+- **Fora do app:** previsão de resultados e criação/gestão de campanhas.
+- **Claude:** sugere, o dono aprova; nunca mexe sozinho em anúncio ou dinheiro.
+- **Técnica aprovada:** Next.js + TypeScript, PostgreSQL, fila de tarefas, pasta `apps/analytics/`.
+
+## Claude sem custo extra (em análise)
+
+A assinatura do Claude (Pro/Max) não pode ser usada por dentro de outro app: os termos da
+Anthropic não permitem. Caminhos:
+
+1. **Conector (MCP):** o OZ Analytics oferece um conector; o dono adiciona no Claude
+   (Configurações → Conectores) e conversa com os dados **pelo próprio app do Claude**, usando a
+   assinatura que já paga. Serve para chat de estratégia, briefings e variações de texto.
+2. **Botão "Levar para o Claude":** copia um resumo pronto dos dados para colar no Claude. Custo zero, funciona no primeiro dia.
+3. **Chave de API** (paga por uso, centavos) só para o que roda sozinho: frase de resumo e plano da semana. Opcional: sem chave, o app usa frases por regras simples.

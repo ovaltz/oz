@@ -3,6 +3,10 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — OZ Analytics: melhorias, Claude e técnica aprovados
+- Dono aprovou: meta, lucro, frase de resumo, objetivo por campanha, mínimo de dados, novos dados e destaques, Claude "sugere, você aprova", proposta técnica (Next.js + PostgreSQL). Detalhes em `docs/plano-analytics.md`.
+- Dono quer evitar custo com o Claude: proposta de conector MCP (usa a assinatura dele no app do Claude) + botão "Levar para o Claude" + API opcional.
+
 ## 2026-10-23 — Relatório com os dois logos
 - O relatório do OZ Analytics leva o logo da agência e o do cliente.
 - Números do painel: o dono pediu ajuda (não é de tráfego); proposta "número principal por objetivo do cliente" em `docs/plano-analytics.md`, aguardando aprovação.
