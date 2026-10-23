@@ -120,3 +120,8 @@ Anthropic não permitem. Caminhos:
    assinatura que já paga. Serve para chat de estratégia, briefings e variações de texto.
 2. **Botão "Levar para o Claude":** copia um resumo pronto dos dados para colar no Claude. Custo zero, funciona no primeiro dia.
 3. **Chave de API** (paga por uso, centavos) só para o que roda sozinho: frase de resumo e plano da semana. Opcional: sem chave, o app usa frases por regras simples.
+
+## Também aprovado (2026-10-23)
+
+- **Fase 1:** acesso do cliente (login próprio, só os dados dele; níveis na equipe), segurança + página de privacidade (LGPD; exigida pela Meta/Google) e botão "desconectar" que apaga o acesso, cópia diária do histórico, cliente de exemplo, custo de hospedagem acompanhado.
+- **Depois:** avisos por WhatsApp/e-mail (Fase 2), fuso e moeda por cliente, ação do plano da semana → tarefa no app de gestão da agência, briefing → OZ Vídeo.
