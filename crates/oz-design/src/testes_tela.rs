@@ -6,9 +6,13 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
 use super::*;
+use crate::preferencias::Preferencias;
 
 fn abrir() -> Harness<'static, OzDesign> {
     let mut h = Harness::builder().with_size(vec2(1440.0, 900.0)).build_eframe(|cc| OzDesign::new(cc));
+    // os testes não mexem nas preferências do PC
+    h.state_mut().preferencias = Preferencias::default();
+    h.state_mut().arquivo_preferencias = None;
     h.run_steps(4);
     h
 }
@@ -413,4 +417,15 @@ fn pranchetas_novas_ficam_ao_lado_e_viram_a_ativa() {
     // apagar volta para uma
     h.state_mut().executar("artboard.delete", json!({"index": 1}));
     assert_eq!(h.state().doc.pranchetas().len(), 1);
+}
+
+#[test]
+fn fundo_branco_por_padrao_e_trocavel_no_menu() {
+    let mut h = abrir();
+    assert_eq!(h.state().preferencias.fundo, egui::Color32::WHITE);
+    // o que o menu Exibir › Cor do fundo faz
+    h.state_mut().mudar_fundo(egui::Color32::from_rgb(0x53, 0x53, 0x53));
+    h.run_steps(2);
+    assert_eq!(h.state().preferencias.fundo, egui::Color32::from_rgb(0x53, 0x53, 0x53));
+    assert!(!h.state().preferencias.fundo_claro(), "guias e nomes trocam de cor no fundo escuro");
 }

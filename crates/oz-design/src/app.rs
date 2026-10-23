@@ -17,6 +17,7 @@ use vectorcraft_geom::Point;
 use vectorcraft_tools::{Mods, PointerEvent, PointerKind, ScreenFrame, ToolKey};
 
 use crate::arquivo;
+use crate::preferencias::{self, FUNDOS, Preferencias};
 use crate::documento::{Documento, EstiloTexto, Gradiente, No, tipo_pt};
 use crate::visor::{self, Desenhista, Vista};
 
@@ -97,6 +98,9 @@ pub struct OzDesign {
     /// Roda aberta: centro na tela.
     pub roda: Option<Pos2>,
     renomeando: Option<(u64, String)>,
+    /// Preferências de todos os documentos (cor do fundo) e onde ficam gravadas.
+    pub preferencias: Preferencias,
+    arquivo_preferencias: Option<PathBuf>,
     /// A prancheta ativa (índice): réguas contam dela, Ctrl+0 ajusta nela.
     pub prancheta: usize,
     renomeando_prancheta: Option<(usize, String)>,
@@ -129,6 +133,8 @@ impl OzDesign {
             ultimo_ponteiro: None,
             roda: None,
             renomeando: None,
+            preferencias: Preferencias::ler(preferencias::caminho().as_deref()),
+            arquivo_preferencias: preferencias::caminho(),
             prancheta: 0,
             renomeando_prancheta: None,
             reguas: true,
@@ -171,6 +177,12 @@ impl OzDesign {
             size: (area.width() as f64, area.height() as f64),
         });
         ViewInfo { zoom: vista.zoom, screen, artboard: self.prancheta, ..Default::default() }
+    }
+
+    /// Troca a cor do fundo em volta das pranchetas e grava para a próxima vez.
+    pub fn mudar_fundo(&mut self, cor: Color32) {
+        self.preferencias.fundo = cor.to_opaque();
+        self.preferencias.gravar(self.arquivo_preferencias.as_deref());
     }
 
     /// [x, y, largura, altura] da prancheta ativa.
@@ -704,6 +716,21 @@ impl OzDesign {
                 v.zoom = 1.0;
             }
             ui.separator();
+            ui.menu_button("Cor do fundo", |ui| {
+                for (nome, cor) in FUNDOS {
+                    if ui.selectable_label(self.preferencias.fundo == cor, nome).clicked() {
+                        self.mudar_fundo(cor);
+                    }
+                }
+                ui.separator();
+                ui.horizontal(|ui| {
+                    let mut c = self.preferencias.fundo;
+                    if ui.color_edit_button_srgba(&mut c).changed() {
+                        self.mudar_fundo(c);
+                    }
+                    ui.label("Outra cor");
+                });
+            });
             if ui.add(egui::Button::new(if self.reguas { "Esconder réguas" } else { "Mostrar réguas" }).shortcut_text("Ctrl+R")).clicked() {
                 self.reguas = !self.reguas;
             }
@@ -1290,18 +1317,37 @@ impl OzDesign {
         self.desenhista.receber(&ctx);
         self.desenhista.pedir(self.doc.doc(), self.doc.revisao(), area, vista, ppp);
         let p = ui.painter_at(area);
-        p.rect_filled(area, 0.0, tema::FUNDO_VISOR);
+        p.rect_filled(area, 0.0, self.preferencias.fundo);
+        // sombra e contorno das pranchetas, para elas aparecerem em qualquer fundo
+        let bordas: Vec<Rect> = self
+            .doc
+            .pranchetas()
+            .iter()
+            .map(|(_, [x, y, l, a])| Rect::from_min_max(vista.tela(area, Point::new(*x, *y)), vista.tela(area, Point::new(x + l, y + a))))
+            .collect();
+        for r in &bordas {
+            p.add(egui::epaint::Shadow { offset: [0, 2], blur: 10, spread: 0, color: Color32::from_black_alpha(45) }.as_shape(*r, 0.0));
+        }
         self.desenhista.desenhar(&p, area, vista);
+        let contorno = if self.preferencias.fundo_claro() { Color32::from_gray(150) } else { Color32::from_gray(70) };
+        for r in &bordas {
+            p.rect_stroke(*r, 0.0, Stroke::new(1.0, contorno), egui::StrokeKind::Outside);
+        }
         let info = self.info_vista();
         let guias = self.doc.sessao.overlays(info);
         // com a ferramenta Prancheta o motor já escreve o nome das pranchetas
         let nomes = if self.ferramenta == "artboard" { vec![] } else { self.doc.pranchetas() };
         for (i, (nome, [x, y, _, _])) in nomes.iter().enumerate() {
             let canto = vista.tela(area, Point::new(*x, *y));
-            let cor = if i == self.prancheta { tema::TEXTO_FRACO } else { tema::ROTULO };
+            let cor = match (self.preferencias.fundo_claro(), i == self.prancheta) {
+                (true, true) => Color32::from_gray(40),
+                (true, false) => Color32::from_gray(110),
+                (false, true) => tema::TEXTO_FRACO,
+                (false, false) => tema::ROTULO,
+            };
             p.text(canto - vec2(0.0, 4.0), egui::Align2::LEFT_BOTTOM, format!("{:02} · {nome}", i + 1), mono(9.5), cor);
         }
-        visor::desenhar_guias_do_documento(&p, area, vista, &self.doc.sessao);
+        visor::desenhar_guias_do_documento(&p, area, vista, &self.doc.sessao, self.preferencias.fundo_claro());
         visor::desenhar_selecao(&p, area, vista, &self.doc.sessao);
         visor::desenhar_guias(&p, area, vista, &guias);
         // abas por cima do visor, como "Vídeo completo | Só motion" no OZ Vídeo
@@ -1721,7 +1767,7 @@ impl eframe::App for OzDesign {
             .default_size(280.0)
             .frame(egui::Frame::new().fill(tema::FUNDO).inner_margin(vec2(14.0, 4.0)).stroke(Stroke::new(1.0, tema::DIVISOR)))
             .show(ui, |ui| egui::ScrollArea::vertical().show(ui, |ui| self.propriedades(ui)));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(tema::FUNDO_VISOR)).show(ui, |ui| self.visor(ui));
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(self.preferencias.fundo)).show(ui, |ui| self.visor(ui));
 
         self.desenhar_roda(&ctx);
         self.janelas(&ctx);

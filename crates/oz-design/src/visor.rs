@@ -369,8 +369,9 @@ pub fn desenhar_selecao(p: &egui::Painter, area: Rect, vista: Vista, sessao: &ve
 }
 
 /// As guias do documento: as da prancheta só sobre ela, as do desenho de ponta a ponta do visor.
-/// Guia escolhida (para mover ou apagar) fica branca.
-pub fn desenhar_guias_do_documento(p: &egui::Painter, area: Rect, vista: Vista, sessao: &vectorcraft_engine::Session) {
+/// Guia escolhida (para mover ou apagar) fica destacada. Em fundo claro as guias são ciano (como no
+/// Illustrator); em fundo escuro, o amarelo de guia do Studio.
+pub fn desenhar_guias_do_documento(p: &egui::Painter, area: Rect, vista: Vista, sessao: &vectorcraft_engine::Session, fundo_claro: bool) {
     let Ok(st) = sessao.doc() else { return };
     let doc = &st.doc;
     let a = vista.doc(area, area.min);
@@ -378,7 +379,13 @@ pub fn desenhar_guias_do_documento(p: &egui::Painter, area: Rect, vista: Vista, 
     for (i, g) in doc.guides.iter().enumerate().filter(|(_, g)| doc.guide_shown(g)) {
         let (de, ate) = doc.guide_span(g).unwrap_or(if g.vertical { (a.y, b.y) } else { (a.x, b.x) });
         let ponto = |ao_longo: f64| vista.tela(area, if g.vertical { Point::new(g.pos, ao_longo) } else { Point::new(ao_longo, g.pos) });
-        let cor_ = if st.selection.guides.contains(&i) { Color32::WHITE } else { oz_nucleo::tema::GUIA };
+        let escolhida = st.selection.guides.contains(&i);
+        let cor_ = match (fundo_claro, escolhida) {
+            (true, false) => Color32::from_rgb(0x00, 0xB4, 0xE6),
+            (true, true) => Color32::from_rgb(0x4F, 0x80, 0xFF),
+            (false, false) => oz_nucleo::tema::GUIA,
+            (false, true) => Color32::WHITE,
+        };
         p.line_segment([ponto(de), ponto(ate)], Stroke::new(1.0, cor_));
     }
 }

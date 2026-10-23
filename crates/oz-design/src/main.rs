@@ -5,6 +5,7 @@ mod app;
 mod arquivo;
 mod documento;
 mod exemplo;
+mod preferencias;
 mod visor;
 
 fn main() -> eframe::Result {

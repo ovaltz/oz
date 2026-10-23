@@ -3,6 +3,15 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — OZ Design: fundo da mesa branco e editável
+
+### Produto (o dono decidiu)
+- **O fundo em volta das pranchetas é branco por padrão**, como o dono usa no Illustrator, **e editável** (Exibir › Cor do fundo: Branco, Cinza claro, Cinza médio, Cinza escuro, Preto (OZ) ou outra cor). · A interface continua monocromática escura; só a mesa de trabalho segue o costume do Illustrator.
+
+### Técnico (a IA decidiu)
+- A escolha fica em `%APPDATA%/oz-design/preferencias.json` (vale para todos os documentos).
+- Em fundo claro as guias são ciano (como no Illustrator); em fundo escuro, o amarelo de guia do Studio. Pranchetas com contorno fino e sombra leve para aparecerem em qualquer fundo.
+
 ## 2026-10-23 — OZ Design, Fase 1 (aba Vetor)
 
 ### Técnico (a IA decidiu; impacto registrado)

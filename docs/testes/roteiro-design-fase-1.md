@@ -71,5 +71,7 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
   vai até ela; dois cliques renomeiam; × apaga. **Shift+O** (ferramenta Prancheta) muda o tamanho e
   a posição da prancheta arrastando.
 
+- [ ] 29. O fundo em volta da prancheta é **branco**. Exibir › **Cor do fundo**: troque para Cinza escuro; feche e abra o app: continua a cor escolhida.
+
 O que **ainda não** tem: abas Páginas e Telas, painel de amostras (cores salvas), efeitos
 (sombra, desfoque), símbolos, exportar só uma prancheta escolhida.

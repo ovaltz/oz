@@ -39,3 +39,4 @@ Fase 0 (teste de junção). Dúvidas abertas no fim do plano.
 - Painel de texto (fonte com busca, estilo, tamanho, espaçamento, alinhamento), gradiente (Cor | Gradiente), alinhar/distribuir, Combinar formas (Pathfinder), janela de tamanho ao clicar com uma forma, réguas e guias, várias pranchetas (lista e ferramenta Prancheta).
 - Achados nos prints e corrigidos antes de enviar: linha do Preenchimento encavalada (virou Cor | Gradiente embaixo); guias não apareciam (o VectorCraft desenha na interface dele; passamos a desenhar no visor); ferramenta Prancheta mostrava as alças na prancheta errada e o nome duplicado.
 - 28 testes no app, 3 no núcleo.
+- Fundo da mesa branco e editável (pedido do dono com print do Illustrator).
