@@ -19,6 +19,7 @@ pub enum Ferramenta {
     Linha,
     Caneta,
     Prancheta,
+    ContaGotas,
     Navalha,
     Recorte,
     Mao,
@@ -95,6 +96,11 @@ pub fn ferramenta(p: &Painter, r: Rect, f: Ferramenta, cor: Color32) {
             for (a, b) in [((4.0, 1.5), (4.0, 4.0)), ((1.5, 4.0), (4.0, 4.0)), ((12.0, 12.0), (12.0, 14.5)), ((12.0, 12.0), (14.5, 12.0))] {
                 p.line_segment([q(a.0, a.1), q(b.0, b.1)], traco(1.2));
             }
+        }
+        // pipeta: bulbo em cima, tubo na diagonal até a ponta
+        Ferramenta::ContaGotas => {
+            p.circle_stroke(q(11.5, 4.5), 2.0 * escala, traco(1.2));
+            p.add(Shape::closed_line(vec![q(9.0, 5.5), q(10.5, 7.0), q(4.5, 13.0), q(3.0, 13.0), q(3.0, 11.5)], traco(1.2)));
         }
         // M3 13L13 3
         Ferramenta::Linha => {

@@ -118,6 +118,14 @@ pub struct EstiloTexto {
     pub espacamento: f64,
 }
 
+/// Uma amostra de cor do documento.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Amostra {
+    pub nome: String,
+    /// Cor sólida (`#rrggbb`); nenhuma = gradiente ou padrão.
+    pub cor: Option<String>,
+}
+
 /// Estado lido do motor numa revisão.
 #[derive(Clone, Debug, Default)]
 pub struct Estado {
@@ -126,6 +134,7 @@ pub struct Estado {
     pub selecao: Selecao,
     pub titulo: String,
     pub objetos: u64,
+    pub amostras: Vec<Amostra>,
 }
 
 pub struct Documento {
@@ -247,7 +256,21 @@ impl Documento {
             }
         }
         selecao.ids = ids;
+        let amostras = self
+            .sessao
+            .execute("swatch.list", &json!({}))
+            .ok()
+            .and_then(|l| {
+                l["swatches"].as_array().map(|a| {
+                    a.iter()
+                        .filter(|s| !s["name"].as_str().unwrap_or("[").starts_with('[') && matches!(s["kind"].as_str(), Some("color" | "gradient")))
+                        .map(|s| Amostra { nome: s["name"].as_str().unwrap_or_default().to_string(), cor: s["hex"].as_str().map(str::to_string) })
+                        .collect()
+                })
+            })
+            .unwrap_or_default();
         self.estado = Estado {
+            amostras,
             revisao: rev,
             camadas,
             selecao,

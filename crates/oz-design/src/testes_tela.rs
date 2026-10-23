@@ -545,3 +545,39 @@ fn visor_nao_muda_de_tamanho_quando_o_painel_muda_de_conteudo() {
     h.run_steps(3);
     assert_eq!(h.state().area_visor, antes, "o visor ficou do mesmo tamanho");
 }
+
+#[test]
+fn amostras_pintam_e_guardam_cores() {
+    let mut h = abrir();
+    desenhar_retangulo(&mut h);
+    let n = h.state().doc.estado().amostras.len();
+    assert!(n > 20, "o documento novo já tem as amostras padrão: {n}");
+    let vermelho = h.state().doc.estado().amostras.iter().find(|a| a.nome == "Red").cloned().expect("amostra Red");
+    h.get_by_label("Red").click();
+    h.run_steps(2);
+    assert_eq!(h.state().doc.selecao().preenchimento, vermelho.cor);
+    // cor nova vira amostra
+    h.state_mut().executar("paint.setFill", json!({"color": "#123456"}));
+    h.run_steps(2);
+    h.get_by_label("Nova amostra").click();
+    h.run_steps(2);
+    let amostras = &h.state().doc.estado().amostras;
+    assert_eq!(amostras.len(), n + 1);
+    assert!(amostras.iter().any(|a| a.cor.as_deref() == Some("#123456")));
+}
+
+#[test]
+fn conta_gotas_copia_a_cor_de_outra_forma() {
+    let mut h = abrir();
+    let app = h.state_mut();
+    let a = app.executar("shape.rectangle", json!({"x": 100, "y": 100, "width": 200, "height": 200})).unwrap()["id"].clone();
+    app.executar("paint.setFill", json!({"color": "#ff3b30", "ids": [a]}));
+    let b = app.executar("shape.rectangle", json!({"x": 500, "y": 100, "width": 200, "height": 200})).unwrap()["id"].clone();
+    app.executar("select.set", json!({"ids": [b]}));
+    h.run_steps(2);
+    tecla(&mut h, Key::I);
+    assert_eq!(h.state().ferramenta, "eyedropper");
+    let p = na_tela(&h, 200.0, 200.0);
+    clicar(&mut h, p);
+    assert_eq!(h.state().doc.selecao().preenchimento.as_deref(), Some("#ff3b30"));
+}

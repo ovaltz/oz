@@ -32,7 +32,7 @@ pub struct Ferramenta {
 
 pub const MAO: &str = "mao";
 
-pub const FERRAMENTAS: [Ferramenta; 10] = [
+pub const FERRAMENTAS: [Ferramenta; 11] = [
     Ferramenta { id: "selection", nome: "Seleção", tecla: Some(Key::V), atalho: "V", icone: Icone::Selecao },
     Ferramenta { id: "directSelection", nome: "Seleção direta", tecla: Some(Key::A), atalho: "A", icone: Icone::SelecaoDireta },
     Ferramenta { id: "pen", nome: "Caneta", tecla: Some(Key::P), atalho: "P", icone: Icone::Caneta },
@@ -41,6 +41,7 @@ pub const FERRAMENTAS: [Ferramenta; 10] = [
     Ferramenta { id: "ellipse", nome: "Elipse", tecla: Some(Key::L), atalho: "L", icone: Icone::Elipse },
     Ferramenta { id: "star", nome: "Estrela", tecla: None, atalho: "", icone: Icone::Estrela },
     Ferramenta { id: "lineSegment", nome: "Linha", tecla: Some(Key::Backslash), atalho: "\\", icone: Icone::Linha },
+    Ferramenta { id: "eyedropper", nome: "Conta-gotas", tecla: Some(Key::I), atalho: "I", icone: Icone::ContaGotas },
     Ferramenta { id: "artboard", nome: "Prancheta", tecla: None, atalho: "Shift+O", icone: Icone::Prancheta },
     Ferramenta { id: MAO, nome: "Mão", tecla: Some(Key::H), atalho: "H", icone: Icone::Mao },
 ];
@@ -1059,6 +1060,8 @@ impl OzDesign {
                 self.secao_gradiente(ui, g);
             }
         }
+        ui.add_space(8.0);
+        self.secao_amostras(ui, sel.preenchimento.clone());
         ui.add_space(12.0);
         rotulo(ui, "Contorno");
         ui.horizontal(|ui| {
@@ -1115,6 +1118,42 @@ impl OzDesign {
                 }
             });
         }
+    }
+
+    /// As amostras do documento: clique pinta o preenchimento, Shift+clique o contorno, botão
+    /// direito apaga; "+" guarda a cor do preenchimento.
+    fn secao_amostras(&mut self, ui: &mut egui::Ui, atual: Option<String>) {
+        let amostras = self.doc.estado().amostras.clone();
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
+            for a in &amostras {
+                let (r, resp) = ui.allocate_exact_size(vec2(17.0, 17.0), Sense::click());
+                match a.cor.as_deref().and_then(hex) {
+                    Some([cr, cg, cb]) => {
+                        ui.painter().rect_filled(r, 3.0, Color32::from_rgb(cr, cg, cb));
+                    }
+                    None => {
+                        let g = Gradiente { radial: false, angulo: 0.0, paradas: vec![(0.0, "#ffffff".into()), (1.0, "#000000".into())] };
+                        faixa_gradiente(ui.painter(), r, &g);
+                    }
+                }
+                let marcada = a.cor.is_some() && a.cor == atual;
+                ui.painter().rect_stroke(r, 3.0, Stroke::new(if marcada { 1.5 } else { 1.0 }, if marcada { tema::DESTAQUE } else { tema::BORDA }), egui::StrokeKind::Inside);
+                let resp = nomear(resp, &a.nome).on_hover_text(format!("{}{}", a.nome, a.cor.as_deref().map(|c| format!(" · {}", c.to_uppercase())).unwrap_or_default()));
+                if resp.clicked() {
+                    let comando = if ui.input(|i| i.modifiers.shift) { "paint.setStroke" } else { "paint.setFill" };
+                    self.executar(comando, json!({"swatch": a.nome}));
+                }
+                if resp.secondary_clicked() {
+                    self.executar("swatch.delete", json!({"name": a.nome}));
+                }
+            }
+            if let Some(c) = &atual
+                && nomear(ui.small_button("+"), "Nova amostra").on_hover_text("Guardar a cor do preenchimento como amostra").clicked()
+            {
+                self.executar("swatch.new", json!({"color": c}));
+            }
+        });
     }
 
     /// Pontas, cantos, posição do contorno e tracejado. Uma linha por opção, quebrando quando o
