@@ -3,6 +3,14 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Nome provisório e pilha técnica (o dono aprovou)
+
+- Nome provisório: **oz agência** (o definitivo continua em aberto).
+- Mesma pilha do OZ Analytics: **Next.js + TypeScript**, site na **Vercel**, banco e login no
+  **Supabase** (aprova também a proposta do banco registrada abaixo).
+
+**Por quê:** os dois produtos dividem visual, login e, no futuro, o conector entre eles.
+
 ## 2026-10-23 — Protótipo no visual do OZ Analytics
 
 - Pedido do dono: protótipo "alinhado ao OZ Analytics".
@@ -15,9 +23,9 @@ Decisão de produto é do dono; a IA registra.
   decisão do Analytics de que tarefas ficam neste app.
 - Link: https://claude.ai/artifact/63hyqrrg7Ek8UdLn8kpHhy (privado).
 
-## 2026-10-23 — Banco de dados: Postgres no formato do Supabase (proposta técnica)
+## 2026-10-23 — Banco de dados: Postgres no formato do Supabase
 
-### Técnico (a IA decidiu; impacto registrado — **aguarda o OK do dono para o Supabase**)
+### Técnico (a IA decidiu; Supabase aprovado pelo dono em 2026-10-23)
 - **Postgres com regras de acesso por linha (RLS)**: o bloqueio de cada perfil fica no banco,
   como pedido. Escrito no formato do Supabase (login pronto, armazenamento de arquivos, plano
   gratuito para começar); sai do Supabase sem reescrever, porque é Postgres comum.

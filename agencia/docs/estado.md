@@ -31,21 +31,18 @@ O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
 
 ## Próximo passo
 
-Dono revisa o protótipo. Depois: criar o projeto no Supabase, as regras do armazenamento de
-arquivos e começar as telas de verdade (Next.js, como o OZ Analytics).
+Nome provisório e pilha (Next.js + Vercel + Supabase) aprovados. Próximo: começar o site de
+verdade em `agencia/app/` com dados de exemplo (como o OZ Analytics), ligar ao banco quando o
+projeto Supabase existir, e as regras do armazenamento de arquivos.
 
 ## Dúvidas para o dono
 
-1. **Supabase** como banco e hospedagem do servidor (proposta; ver `docs/decisoes.md`). Aprova?
-2. Colunas da Esteira: Entrada, Briefing, Produção, Aprovação, Ajustes, Entregue, Cancelado. Servem?
-3. A Criação (e o freelancer) pode mudar o status do próprio job (mover na Esteira)? Hoje pode.
-4. O cliente vê na linha do tempo quando a data de entrega muda (sem motivo nem culpa). Pode?
-5. Atendimento não vê cobranças (só Dono e Financeiro). Correto?
-6. Segundo contrato do mesmo cliente: `CTR-0001-02`. Pode ser assim?
-7. Nomes dos planos (hoje provisórios: teste, essencial, profissional).
-8. O diagnóstico inicial citava 6 problemas de segurança e o resumo só descreve 4.
+1. Colunas da Esteira: Entrada, Briefing, Produção, Aprovação, Ajustes, Entregue, Cancelado. Servem?
+2. A Criação (e o freelancer) pode mudar o status do próprio job (mover na Esteira)? Hoje pode.
+3. O cliente vê na linha do tempo quando a data de entrega muda (sem motivo nem culpa). Pode?
+4. Atendimento não vê cobranças (só Dono e Financeiro). Correto?
+5. Segundo contrato do mesmo cliente: `CTR-0001-02`. Pode ser assim?
+6. Nomes dos planos (hoje provisórios: teste, essencial, profissional).
+7. O diagnóstico inicial citava 6 problemas de segurança e o resumo só descreve 4.
    Os itens 5 e 6 do anexo do escopo foram deduzidos. Confirmar.
-9. Nome do produto e tipo de agência para o teste (por projeto ou recorrente).
-   No protótipo o nome provisório é "oz agência".
-10. Mesma pilha do OZ Analytics (Next.js + TypeScript, Vercel + Supabase), para os dois
-    produtos dividirem visual, login e, no futuro, o conector entre eles. Aprova?
+8. Nome definitivo do produto (provisório: "oz agência") e tipo de agência para o teste (por projeto ou recorrente).
