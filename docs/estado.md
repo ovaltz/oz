@@ -7,9 +7,9 @@
 Planejamento do **OZ Vídeo** concluído na primeira versão. Nenhum código escrito ainda.
 Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 
-## Novo: OZ Tráfego (2026-10-23)
+## Novo: OZ Analytics (2026-10-23)
 
-Plano da primeira versão em `docs/plano-trafego.md` (web, Meta/TikTok/Google/GA4, uso próprio + agência, Fase 1 = painel + relatórios). Nenhum código ainda. **Próximo passo:** o dono responder as dúvidas do fim do plano (nome, proposta técnica, métricas principais, marca do relatório) e criar as contas de desenvolvedor das plataformas; depois começar `apps/trafego/` pela importação de planilhas.
+Plano da primeira versão em `docs/plano-analytics.md` (web, Meta/TikTok/Google/GA4, uso próprio + agência, Fase 1 = painel + relatórios). Nenhum código ainda. **Próximo passo:** o dono responder as dúvidas do fim do plano (proposta técnica, métricas principais, marca do relatório) e criar as contas de desenvolvedor das plataformas; depois começar `apps/analytics/` pela importação de planilhas.
 
 ## Pronto
 

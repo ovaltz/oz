@@ -1,4 +1,4 @@
-# Plano do OZ Tráfego (nome provisório)
+# Plano do OZ Analytics
 
 > Criado em 2026-10-23. Primeira versão, para o dono revisar.
 
@@ -19,6 +19,8 @@ caiu 23% em 7d"), **completo** (orgânico + pago + site + conteúdo).
 - **Plataformas:** Meta (Instagram/Facebook + Ads), TikTok (+ Ads), YouTube / Google Ads, Google Analytics.
 - **Público:** uso próprio **e** agência com clientes (várias contas, relatórios por cliente).
 - **Fase 1:** painel + relatórios.
+- **Nome: OZ Analytics.**
+- **App separado** do app de gestão da agência (estilo Runrun/Trello): juntar seria muita coisa e ficaria confuso. O OZ Analytics tem que ser **simples de entender**.
 
 ## Módulos
 
@@ -56,7 +58,7 @@ caiu 23% em 7d"), **completo** (orgânico + pago + site + conteúdo).
 - **Interface:** Next.js (React) + TypeScript; gráficos leves; funciona bem no celular.
 - **Servidor e banco:** Node/TypeScript + PostgreSQL; fila de tarefas para sincronizar dados e publicar posts fora da tela (a tela nunca trava).
 - **Hospedagem:** Vercel (tela) + Supabase ou Neon (banco), custo inicial perto de zero.
-- **Pasta:** `apps/trafego/` neste repositório, separado dos apps desktop em Rust.
+- **Pasta:** `apps/analytics/` neste repositório, separado dos apps desktop em Rust.
 - **Testes:** cada importador e cada cálculo com teste automático usando planilhas de exemplo inventadas (sem dados reais de clientes no repositório).
 
 ## O que depende do dono (contas que só ele pode criar)
@@ -70,7 +72,6 @@ Essas aprovações levam dias ou semanas; por isso a Fase 1 começa pela importa
 
 ## Dúvidas para o dono
 
-1. Nome do app (provisório: OZ Tráfego).
-2. Aprova a proposta técnica acima?
-3. Quais métricas são as "principais" no painel para você (ex.: ROAS ou CPA)?
-4. Relatório com marca da agência, do cliente, ou escolhível?
+1. Aprova a proposta técnica acima?
+2. Quais métricas são as "principais" no painel para você (ex.: ROAS ou CPA)?
+3. Relatório com marca da agência, do cliente, ou escolhível?
