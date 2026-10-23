@@ -4,7 +4,7 @@
 ; Gerar: ISCC oz-design.iss (depois de cargo build --release -p oz-design).
 ; Na nuvem (Linux): ISCC pelo Wine com /DExe=<caminho do .exe> e /O<pasta>.
 #define MyAppName "OZ Design"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.2.0"
 #define MyAppPublisher "ovaltz"
 #define MyAppExeName "oz-design.exe"
 #ifndef Exe
