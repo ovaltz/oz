@@ -46,5 +46,4 @@ planilha pela tela. Depois: ranking de criativos, relatório PDF, calendário, l
   plataformas só aprovam com o site no ar, endereço próprio, login e página de privacidade.
   A IA avisa o dono quando chegar a hora, com o passo a passo. Opcional agora: criar a conta
   de desenvolvedor da Meta (grátis, sem compromisso).
-- Hospedagem: a proposta é Vercel (site) + Supabase ou Neon (banco), começando no plano grátis. Aprova?
 - Para alguém da equipe abrir o protótipo, ele precisa ser compartilhado pelo menu Share.

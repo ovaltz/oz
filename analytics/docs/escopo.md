@@ -13,6 +13,11 @@ funcionando e o que fazer agora**.
 Princípios: **simples de entender**, **prático** (a resposta em um clique), **rápido**,
 **completo** (orgânico + pago + site). Fala "este criativo cansou", não "CTR caiu 23% em 7d".
 
+## Formato
+
+App web **instalável** (PC e celular): ícone na tela inicial, tela cheia, notificações.
+Distribuído por link ou QR Code; sem lojas. Precisa de servidor (hospedado) em qualquer caso.
+
 ## Para quem
 
 - Uso próprio do dono **e** agência com clientes (várias contas, relatório por cliente).

@@ -3,6 +3,18 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — App web instalável, com QR Code; hospedagem aprovada
+
+- **Formato:** app web instalável (ícone na tela inicial, tela cheia, notificações), no PC e
+  no celular. Distribuição por link/QR Code, sem lojas e sem conta de desenvolvedor da Apple
+  ou do Google. Lojas só se um dia fizer falta (o mesmo código é empacotado).
+- **Hospedagem:** Vercel (site) + Supabase ou Neon (banco PostgreSQL), começando no plano grátis.
+
+**Por quê:** QR Code com instalador funciona no Android mas não no iPhone (a Apple só aceita
+App Store, US$ 99/ano); o app web instalável funciona nos dois sem conta. Um servidor é
+necessário em qualquer formato: sincronizar e publicar com o PC desligado, dados de todos
+num lugar só, link do relatório, conexão com as contas das plataformas.
+
 ## 2026-10-23 — Projeto separado, com documentos próprios
 
 - O OZ Analytics fica na pasta `analytics/` do repositório `ovaltz/oz`, com regras
