@@ -20,7 +20,8 @@ O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
   - link de acompanhamento do job para o cliente, com a marca da agência e sem nada interno;
   - arquivos com tipo, tamanho, nome e caminho validados; contratos, cobranças, tabela de serviços, valor/hora.
 - **Os 6 problemas de segurança corrigidos**, cada um com testes que tentam burlar a proteção.
-- **142 verificações automáticas passando** (`banco/testar.sh`).
+- **156 verificações automáticas passando** (`banco/testar.sh`), incluindo as respostas do dono de 23/10
+  (etiqueta na mudança de data, cobranças vistas pelo Atendimento com ajustes só pelo Dono, planos).
 - **Protótipo navegável das 6 telas**, no mesmo visual do OZ Analytics (aguarda o OK do dono):
   https://claude.ai/artifact/63hyqrrg7Ek8UdLn8kpHhy (privado). Telas: Hoje, Esteira, Job,
   Clientes, Financeiro e a página de aprovação que o cliente vê (com a marca da agência).
@@ -37,12 +38,8 @@ projeto Supabase existir, e as regras do armazenamento de arquivos.
 
 ## Dúvidas para o dono
 
-1. Colunas da Esteira: Entrada, Briefing, Produção, Aprovação, Ajustes, Entregue, Cancelado. Servem?
-2. A Criação (e o freelancer) pode mudar o status do próprio job (mover na Esteira)? Hoje pode.
-3. O cliente vê na linha do tempo quando a data de entrega muda (sem motivo nem culpa). Pode?
-4. Atendimento não vê cobranças (só Dono e Financeiro). Correto?
-5. Segundo contrato do mesmo cliente: `CTR-0001-02`. Pode ser assim?
-6. Nomes dos planos (hoje provisórios: teste, essencial, profissional).
-7. O diagnóstico inicial citava 6 problemas de segurança e o resumo só descreve 4.
+1. Ajustes de cobrança que só o Dono faz: cancelar, mudar valor ou vencimento de cobrança já
+   emitida, desfazer pagamento. Falta algum? Algum sobra?
+2. O diagnóstico inicial citava 6 problemas de segurança e o resumo só descreve 4.
    Os itens 5 e 6 do anexo do escopo foram deduzidos. Confirmar.
-8. Nome definitivo do produto (provisório: "oz agência") e tipo de agência para o teste (por projeto ou recorrente).
+3. Nome definitivo do produto (provisório: "oz agência") e tipo de agência para o teste (por projeto ou recorrente).

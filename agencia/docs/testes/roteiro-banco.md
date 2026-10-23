@@ -13,6 +13,7 @@ Esta fase não tem tela; quem testa é o script automático. O que ele prova, em
 | t07 | O link do cliente abre só o job dele e não mostra nada interno. |
 | t08 | Arquivo perigoso ou grande demais é recusado; Criação não vê o PDF do orçamento. |
 | t09 | Cada perfil vê só o que pode; uma agência nunca vê a outra. |
+| t10 | Cobranças: Financeiro emite e marca paga; cancelar ou mudar valor emitido só o Dono. |
 
 Para rodar (num computador com Postgres instalado): `agencia/banco/testar.sh`.
 Resultado esperado: a última linha diz "Tudo certo: N verificações passaram."

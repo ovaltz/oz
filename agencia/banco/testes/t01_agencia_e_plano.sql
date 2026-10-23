@@ -35,8 +35,8 @@ reset role;
 -- Criar agência pela função: quem cria vira Dono, plano começa em "teste".
 select teste.como('novo');
 select criar_agencia('Estúdio Novo', 'Fulano');
-select teste.ok((select plano from agencias where nome = 'Estúdio Novo') = 'teste',
-  'agência nova começa no plano teste');
+select teste.ok((select plano from agencias where nome = 'Estúdio Novo') = 'basico',
+  'agência nova começa no plano básico');
 select teste.ok((select perfil from membros where user_id = teste.u('novo')) = 'dono',
   'quem cria a agência vira Dono');
 rollback;

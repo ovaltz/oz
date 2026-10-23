@@ -39,3 +39,14 @@
 
 - Protótipo navegável das 6 telas no visual do OZ Analytics: https://claude.ai/artifact/63hyqrrg7Ek8UdLn8kpHhy
 - Aguarda revisão do dono.
+
+---
+
+## Continuação: respostas do dono
+
+- Esteira aprovada; Criação move o próprio job; `CTR-0001-02` aprovado.
+- Mudança de data: o cliente vê, com etiqueta simples (briefing, ajustes, aprovação, material,
+  produção, terceiros). Etiqueta obrigatória; motivo e culpa seguem internos.
+- Cobranças: Atendimento vê; ajustes sensíveis em cobrança emitida só pelo Dono.
+- Planos: básico, essencial, profissional.
+- Banco e testes atualizados (156 verificações); protótipo mostra a etiqueta.

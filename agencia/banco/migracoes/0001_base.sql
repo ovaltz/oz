@@ -26,6 +26,8 @@ create extension if not exists pgcrypto with schema extensions;
 create type perfil_membro as enum ('dono', 'atendimento', 'financeiro', 'criacao', 'freelancer');
 create type status_job as enum ('entrada', 'briefing', 'producao', 'aprovacao', 'ajustes', 'entregue', 'cancelado');
 create type culpa_atraso as enum ('cliente', 'agencia', 'externo');
+-- Etiqueta simples que o cliente vê quando uma data muda (o motivo e a culpa ficam internos).
+create type etiqueta_mudanca as enum ('briefing', 'ajustes', 'aprovacao', 'material', 'producao', 'terceiros');
 create type status_orcamento as enum ('rascunho', 'enviado', 'aprovado', 'recusado', 'substituido');
 create type status_contrato as enum ('rascunho', 'enviado', 'assinado', 'encerrado', 'cancelado');
 create type status_cobranca as enum ('prevista', 'emitida', 'paga', 'atrasada', 'cancelada');
@@ -48,7 +50,7 @@ create table agencias (
   endereco            text check (length(endereco) <= 300),
   email_contato       text check (length(email_contato) <= 200),
   -- Plano da assinatura: só o sistema de cobrança (service_role) muda.
-  plano               text not null default 'teste' check (plano in ('teste', 'essencial', 'profissional')),
+  plano               text not null default 'basico' check (plano in ('basico', 'essencial', 'profissional')),
   plano_valido_ate    timestamptz,
   prox_numero_cliente integer not null default 1,
   criado_em           timestamptz not null default now()
@@ -124,6 +126,7 @@ create table job_historico (
   depois           text,
   motivo           text,
   culpa            culpa_atraso,
+  etiqueta         etiqueta_mudanca,
   visivel_cliente  boolean not null default false
 );
 
@@ -406,11 +409,12 @@ $$;
 
 create function registrar_historico(
   p_job uuid, p_tipo text, p_campo text, p_antes text, p_depois text,
-  p_motivo text default null, p_culpa culpa_atraso default null, p_visivel boolean default false
+  p_motivo text default null, p_culpa culpa_atraso default null, p_visivel boolean default false,
+  p_etiqueta etiqueta_mudanca default null
 ) returns void
 language sql security definer set search_path = public as $$
-  insert into job_historico (agencia_id, job_id, autor, tipo, campo, antes, depois, motivo, culpa, visivel_cliente)
-  select agencia_id, id, auth.uid(), p_tipo, p_campo, p_antes, p_depois, p_motivo, p_culpa, p_visivel
+  insert into job_historico (agencia_id, job_id, autor, tipo, campo, antes, depois, motivo, culpa, etiqueta, visivel_cliente)
+  select agencia_id, id, auth.uid(), p_tipo, p_campo, p_antes, p_depois, p_motivo, p_culpa, p_etiqueta, p_visivel
   from jobs where id = p_job
 $$;
 
@@ -561,7 +565,8 @@ create trigger job_registrar after insert or update on jobs
 -- -----------------------------------------------------------------------------
 
 create function alterar_data_job(
-  p_job uuid, p_campo text, p_data date, p_motivo text default null, p_culpa culpa_atraso default null
+  p_job uuid, p_campo text, p_data date, p_motivo text default null, p_culpa culpa_atraso default null,
+  p_etiqueta etiqueta_mudanca default null
 ) returns void
 language plpgsql security definer set search_path = public as $$
 declare
@@ -589,11 +594,15 @@ begin
     if p_culpa is null then
       raise exception 'Mudança de data exige dizer de quem foi: cliente, agência ou externo.' using errcode = 'P0001';
     end if;
+    -- O cliente vê que a data mudou; a etiqueta diz em que parte (briefing, ajustes...).
+    if p_campo <> 'chegada' and p_etiqueta is null then
+      raise exception 'Mudança de data exige uma etiqueta para o cliente (briefing, ajustes, aprovação, material, produção ou terceiros).' using errcode = 'P0001';
+    end if;
   end if;
 
   execute format('update jobs set %I = $1 where id = $2', p_campo) using p_data, p_job;
   perform registrar_historico(p_job, 'data', p_campo, v_antes::text, p_data::text,
-                              nullif(trim(p_motivo), ''), p_culpa, p_campo <> 'chegada');
+                              nullif(trim(p_motivo), ''), p_culpa, p_campo <> 'chegada', p_etiqueta);
 end $$;
 
 create function mudar_status_job(p_job uuid, p_status status_job) returns void
@@ -799,9 +808,18 @@ create trigger contrato_guarda before update on contratos
   for each row execute function contrato_guarda();
 
 -- Tudo que uma cobrança aponta precisa ser da mesma agência.
+-- Ajustes sensíveis numa cobrança já emitida só pela conta mestre (Dono):
+-- cancelar, mudar valor ou vencimento, ou desfazer um pagamento.
 create function cobranca_guarda() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  if tg_op = 'UPDATE' and auth.uid() is not null
+     and not tem_perfil(old.agencia_id, 'dono')
+     and ((old.status <> 'prevista' and (new.valor, new.vencimento) is distinct from (old.valor, old.vencimento))
+          or (new.status = 'cancelada' and old.status <> 'cancelada')
+          or (old.status = 'paga' and new.status <> 'paga')) then
+    raise exception 'Este ajuste na cobrança precisa da conta mestre (Dono).' using errcode = '42501';
+  end if;
   if (new.job_id is not null and not exists (select 1 from jobs where id = new.job_id and agencia_id = new.agencia_id))
      or (new.orcamento_id is not null and not exists (select 1 from orcamentos where id = new.orcamento_id and agencia_id = new.agencia_id))
      or (new.contrato_id is not null and not exists (select 1 from contratos where id = new.contrato_id and agencia_id = new.agencia_id)) then
@@ -961,10 +979,11 @@ language sql stable security definer set search_path = public as $$
   from agencias where id = p_agencia
 $$;
 
--- Linha do tempo que o cliente vê: sem autor, motivo nem culpa.
+-- Linha do tempo que o cliente vê: sem autor, motivo nem culpa (só a etiqueta).
 create function linha_do_tempo_publica(p_job uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('quando', quando, 'tipo', tipo, 'campo', campo, 'valor', depois)
+  select coalesce(jsonb_agg(jsonb_build_object('quando', quando, 'tipo', tipo, 'campo', campo, 'valor', depois,
+                                               'etiqueta', etiqueta)
                             order by quando, id), '[]'::jsonb)
   from job_historico where job_id = p_job and visivel_cliente
 $$;
@@ -1216,7 +1235,7 @@ create policy incluir on contratos for insert to authenticated with check (ve_va
 create policy editar on contratos for update to authenticated
   using (ve_valores(agencia_id)) with check (ve_valores(agencia_id));
 
-create policy ver on cobrancas for select to authenticated using (ve_margem(agencia_id));
+create policy ver on cobrancas for select to authenticated using (ve_valores(agencia_id));
 create policy incluir on cobrancas for insert to authenticated with check (ve_margem(agencia_id));
 create policy editar on cobrancas for update to authenticated
   using (ve_margem(agencia_id)) with check (ve_margem(agencia_id));
@@ -1311,7 +1330,7 @@ grant select on drive_pastas to authenticated;
 
 -- Funções que o app chama diretamente.
 grant execute on function criar_agencia(text, text) to authenticated;
-grant execute on function alterar_data_job(uuid, text, date, text, culpa_atraso) to authenticated;
+grant execute on function alterar_data_job(uuid, text, date, text, culpa_atraso, etiqueta_mudanca) to authenticated;
 grant execute on function mudar_status_job(uuid, status_job) to authenticated;
 grant execute on function criar_rodada_aprovacao(uuid, objeto_aprovacao, text, jsonb, uuid) to authenticated;
 grant execute on function cancelar_rodada_aprovacao(uuid) to authenticated;

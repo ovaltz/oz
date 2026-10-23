@@ -23,8 +23,8 @@ Esconder um botão não é proteção.
 | Perfil | Pode | Não pode |
 | --- | --- | --- |
 | Dono | Tudo, inclusive plano da assinatura e margens. | — |
-| Atendimento | Clientes, jobs, orçamentos, prazos. | Ver margem e custo interno. |
-| Financeiro | Orçamentos, contratos, cobranças, relatórios. | Alterar plano da assinatura. |
+| Atendimento | Clientes, jobs, orçamentos, prazos; vê cobranças. | Ver margem e custo interno; criar ou mexer em cobranças. |
+| Financeiro | Orçamentos, contratos, cobranças, relatórios. | Alterar plano; cancelar ou mudar valor de cobrança emitida (só Dono). |
 | Criação / Produção | Só os jobs em que está escalado. | Ver qualquer valor. |
 | Freelancer | Como Criação, com acesso que expira numa data. | Ver valores; acessar depois do fim. |
 
@@ -41,7 +41,8 @@ Esconder um botão não é proteção.
 
 **Mudança de data** exige:
 - motivo (texto obrigatório);
-- culpa: **cliente**, **agência** ou **externo**.
+- culpa: **cliente**, **agência** ou **externo** (interno);
+- etiqueta que o cliente vê: briefing, ajustes, aprovação, material, produção ou terceiros.
 
 **Histórico:** toda mudança fica registrada (quem, quando, antes, depois, motivo).
 Ninguém edita nem apaga o histórico, nem o Dono.

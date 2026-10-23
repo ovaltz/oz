@@ -9,7 +9,7 @@ declare
   l uuid;
 begin
   perform teste.como('atendimento_a');
-  perform alterar_data_job(teste.job('a1'), 'entrega_prevista', '2026-12-01', 'Atraso interno da equipe', 'agencia');
+  perform alterar_data_job(teste.job('a1'), 'entrega_prevista', '2026-12-01', 'Atraso interno da equipe', 'agencia', 'ajustes');
   ta := criar_link_job(teste.job('a1'));
   perform teste.erro(format('select criar_link_job(%L)', teste.job('b1')), 'Sem permissão', 'não cria link de job de outra agência');
   select token into tap from criar_rodada_aprovacao(teste.job('a1'), 'orcamento', 'v1', '[{"nome": "Cliente"}]', teste.orc('a1'));
@@ -35,8 +35,8 @@ begin
   perform teste.ok(v::text not like '%Atraso interno%'
                    and v::text not like '%culpa%' and v::text not like '%motivo%',
     'cliente não vê motivo nem culpa das mudanças de data');
-  perform teste.ok(v -> 'linha_do_tempo' @> '[{"campo": "entrega_prevista", "valor": "2026-12-01"}]',
-    'cliente vê na linha do tempo que a entrega mudou');
+  perform teste.ok(v -> 'linha_do_tempo' @> '[{"campo": "entrega_prevista", "valor": "2026-12-01", "etiqueta": "ajustes"}]',
+    'cliente vê que a entrega mudou, com a etiqueta (ajustes)');
   perform teste.ok((ver_job_publico(tb) -> 'job' ->> 'campanha') = 'Campanha B1', 'cada link abre só o seu job');
 
   v := ver_aprovacao(tap);

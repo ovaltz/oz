@@ -3,6 +3,20 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Respostas do dono: esteira, datas, cobranças, contratos, planos
+
+- **Esteira:** Entrada, Briefing, Produção, Aprovação, Ajustes, Entregue, Cancelado. Aprovado.
+- **Criação e freelancer** podem mover o próprio job na Esteira.
+- **Mudança de data:** o cliente vê que mudou, com uma **etiqueta simples** escolhida pelo
+  Atendimento (briefing, ajustes, aprovação, material, produção, terceiros). Motivo e culpa
+  continuam só internos. A etiqueta é obrigatória ao mudar uma data que o cliente vê.
+- **Cobranças:** Atendimento passa a **ver** as cobranças (não cria nem edita). Dono e Financeiro
+  cuidam do dia a dia; ajustes sensíveis numa cobrança já emitida ficam só com a **conta mestre
+  (Dono)**: cancelar, mudar valor ou vencimento, desfazer um pagamento. (Quais ajustes são esses
+  foi interpretação da IA; o dono pode mudar a lista.)
+- **Contratos:** segundo contrato do mesmo cliente vira `CTR-0001-02`. Aprovado.
+- **Planos:** básico, essencial e profissional. Agência nova começa no básico.
+
 ## 2026-10-23 — Nome provisório e pilha técnica (o dono aprovou)
 
 - Nome provisório: **oz agência** (o definitivo continua em aberto).

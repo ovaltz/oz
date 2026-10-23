@@ -27,11 +27,12 @@ Precisa de Postgres 15 ou mais novo instalado. O banco é temporário e some no 
 | --- | --- |
 | Cada perfil vê só o que pode | Regras por linha (RLS) usando `perfil_em`, `ve_valores`, `ve_margem`, `ve_job` |
 | Colunas sensíveis (plano, número, datas, status, total) | O usuário logado não tem permissão de escrever nelas; gatilhos reforçam |
-| Datas com motivo e culpa | Só pela função `alterar_data_job` |
+| Datas com motivo, culpa e etiqueta para o cliente | Só pela função `alterar_data_job` |
 | Status do job | Só pela função `mudar_status_job` |
 | Histórico imutável | Gatilho recusa alterar, apagar e esvaziar, até para o administrador |
 | Orçamento congelado | Gatilhos: fora do rascunho, nada no orçamento, itens ou custos muda |
 | Margem escondida | Custo interno em tabela separada, só Dono e Financeiro |
+| Cobranças | Atendimento só vê; ajustes sensíveis em cobrança emitida só o Dono (gatilho `cobranca_guarda`) |
 | Aprovação | Funções públicas por token; banco guarda só o hash; decisão gravada não muda |
 | Links do cliente | Visitante sem conta não lê nenhuma tabela; só as funções públicas, presas ao job do token |
 | Arquivos | Tipo, tamanho, nome e caminho conferidos; pasta de orçamentos só para quem vê valores |

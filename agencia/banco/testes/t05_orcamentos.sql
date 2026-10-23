@@ -25,7 +25,9 @@ select teste.ok((select count(*) from orcamentos) = 0 and (select count(*) from 
   'Criação não vê orçamentos nem valores');
 select teste.ok((select count(*) from cobrancas) = 0, 'Criação não vê cobranças');
 select teste.como('atendimento_a');
-select teste.ok((select count(*) from cobrancas) = 0, 'Atendimento não vê cobranças');
+select teste.ok((select count(*) from cobrancas) = 1, 'Atendimento vê as cobranças');
+select teste.erro($$insert into cobrancas (agencia_id, descricao, valor, vencimento) values (teste.ag('a'), 'x', 1, current_date)$$,
+  'row-level security', 'Atendimento não cria cobrança');
 select teste.como('financeiro_a');
 select teste.ok((select count(*) from cobrancas) = 1, 'Financeiro vê cobranças');
 

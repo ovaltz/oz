@@ -9,12 +9,15 @@ select teste.erro($$select alterar_data_job(teste.job('a1'), 'entrega_prevista',
   'exige motivo', 'mudar data já definida sem motivo é bloqueado');
 select teste.erro($$select alterar_data_job(teste.job('a1'), 'entrega_prevista', '2026-12-01', 'Cliente atrasou o material')$$,
   'de quem foi', 'mudar data sem dizer de quem foi é bloqueado');
-select alterar_data_job(teste.job('a1'), 'entrega_prevista', '2026-12-01', 'Cliente atrasou o material', 'cliente');
+select teste.erro($$select alterar_data_job(teste.job('a1'), 'entrega_prevista', '2026-12-01', 'Cliente atrasou o material', 'cliente')$$,
+  'etiqueta', 'mudar data sem etiqueta para o cliente é bloqueado');
+select alterar_data_job(teste.job('a1'), 'entrega_prevista', '2026-12-01', 'Cliente atrasou o material', 'cliente', 'material');
 select teste.ok((select entrega_prevista from jobs where id = teste.job('a1')) = '2026-12-01', 'data mudou com motivo e culpa');
 select teste.ok(exists (select 1 from job_historico where job_id = teste.job('a1') and tipo = 'data'
     and campo = 'entrega_prevista' and antes = '2026-11-10' and depois = '2026-12-01'
-    and motivo = 'Cliente atrasou o material' and culpa = 'cliente' and autor = teste.u('atendimento_a')),
-  'histórico guarda antes, depois, motivo, culpa e autor');
+    and motivo = 'Cliente atrasou o material' and culpa = 'cliente' and etiqueta = 'material'
+    and autor = teste.u('atendimento_a')),
+  'histórico guarda antes, depois, motivo, culpa, etiqueta e autor');
 
 select alterar_data_job(teste.job('a2'), 'inicio_real', '2026-10-23');
 select teste.ok((select inicio_real from jobs where id = teste.job('a2')) = '2026-10-23',
