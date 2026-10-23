@@ -3,6 +3,9 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Claude no OZ Analytics: conector + botão
+- Aprovado: conector MCP (usa a assinatura do dono no app do Claude) e botão "Levar para o Claude". API paga fica para depois; sem ela, textos automáticos por regras.
+
 ## 2026-10-23 — OZ Analytics: melhorias, Claude e técnica aprovados
 - Dono aprovou: meta, lucro, frase de resumo, objetivo por campanha, mínimo de dados, novos dados e destaques, Claude "sugere, você aprova", proposta técnica (Next.js + PostgreSQL). Detalhes em `docs/plano-analytics.md`.
 - Dono quer evitar custo com o Claude: proposta de conector MCP (usa a assinatura dele no app do Claude) + botão "Levar para o Claude" + API opcional.

@@ -9,7 +9,7 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 
 ## Novo: OZ Analytics (2026-10-23)
 
-Plano da primeira versão em `docs/plano-analytics.md` (web, Meta/TikTok/Google/GA4, uso próprio + agência, Fase 1 = painel + relatórios). Nenhum código ainda. **Próximo passo:** começar `apps/analytics/` pela importação de planilhas (plano e técnica aprovados). Dono decide o caminho do Claude (conector / copiar / API).
+Plano da primeira versão em `docs/plano-analytics.md` (web, Meta/TikTok/Google/GA4, uso próprio + agência, Fase 1 = painel + relatórios). Nenhum código ainda. **Próximo passo:** começar `apps/analytics/` pela importação de planilhas (plano e técnica aprovados). Claude: conector + botão (aprovado).
 
 ## Pronto
 

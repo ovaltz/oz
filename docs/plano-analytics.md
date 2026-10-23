@@ -110,7 +110,7 @@ Cada número tem um "?" com explicação de uma frase, para quem não é de trá
 - **Claude:** sugere, o dono aprova; nunca mexe sozinho em anúncio ou dinheiro.
 - **Técnica aprovada:** Next.js + TypeScript, PostgreSQL, fila de tarefas, pasta `apps/analytics/`.
 
-## Claude sem custo extra (em análise)
+## Claude sem custo extra (aprovado: conector + botão; API fica para depois)
 
 A assinatura do Claude (Pro/Max) não pode ser usada por dentro de outro app: os termos da
 Anthropic não permitem. Caminhos:
