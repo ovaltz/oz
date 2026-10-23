@@ -3,7 +3,21 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
-## 2026-10-23 — Supabase: projeto separado, migração colada pelo dono, RLS trancado
+## 2026-10-23 — Banco do OZ Analytics no Neon (não no Supabase)
+
+- **Dono:** o plano grátis do Supabase só permite 2 projetos, já ocupados pelo OZ Suite e pelo
+  App de Gestão (`oz-agencia`). O OZ Analytics vai para o **Neon** (projeto "oz analytic",
+  ID `bold-tooth-95135412`, ramo `production`), continuando um banco por produto.
+- O App de Gestão **fica no Supabase**: ele depende do login, das regras por usuário e do
+  armazenamento de arquivos do Supabase. O OZ Analytics só precisa de PostgreSQL comum.
+- Juntar o OZ Analytics no projeto do App de Gestão foi descartado: backup e espaço grátis seriam
+  compartilhados (restaurar um app desfaria o outro).
+- Acesso da IA ao Neon por chave de API **restrita ao projeto** (Project-scoped), guardada pelo
+  dono nos segredos do ambiente como `NEON_API_KEY` (nunca no chat nem no repositório).
+- Técnico (IA): mesma migração e mesma conferência de segurança (agora funcionam no Neon e no
+  Supabase); o Neon não tem a Data API do Supabase, então não há porta de visitante.
+
+## 2026-10-23 — Supabase: projeto separado, migração colada pelo dono, RLS trancado (substituído: ver Neon acima)
 
 - **Dono:** mesma conta e organização "OZ" do app de agências, **projeto separado** `oz-analytics`
   (nunca o `oz-agencia`), região São Paulo, Data API ligada, "expor tabelas novas" desligado,

@@ -48,7 +48,7 @@ Fase 1 (painel + relatórios) começada. O projeto mora na pasta `analytics/` do
 
 - Nada no código. Do protótipo, ainda não viraram tela: ranking de criativos, relatório PDF,
   calendário de campanhas, funil, público, anotações. Importar XLSX.
-- Ainda não está no ar (contas criadas; falta importar o projeto na Vercel).
+- Ainda não está no ar: banco no Neon a configurar (ver Próximo passo), Vercel depois.
 
 ## Limites conhecidos
 
@@ -57,9 +57,16 @@ Fase 1 (painel + relatórios) começada. O projeto mora na pasta `analytics/` do
 
 ## Próximo passo
 
-1. **Pôr no ar** (`no-ar.md`): contas do Supabase e da Vercel criadas. Falta o dono: criar o
-   projeto `oz-analytics` (organização OZ), colar a migração `0001_oz_analytics.sql` e a
-   conferência `0001_teste_visitante.sql` no SQL Editor, e importar na Vercel com `DATABASE_URL`.
+1. **Pôr no ar — banco no Neon** (decisão em `decisoes.md`). Feito: `neon init` (arquivo
+   `web/neon.ts`; projeto `bold-tooth-95135412`, ramo `production`). `neon login` pelo navegador
+   não funciona na máquina da nuvem (volta para 127.0.0.1 e expira em 60 s). **Retomar assim:**
+   com `NEON_API_KEY` nos segredos do ambiente (o dono criou uma chave Project-scoped), na pasta
+   `analytics/app/web`: `neon deploy` (puxa as variáveis para `.env.local`, fora do repositório),
+   ligar o banco pelo `DATABASE_URL` (driver `postgres` já usado; conferir na skill neon-postgres
+   se o endereço com pooler é o indicado para a Vercel), aplicar a migração
+   `banco/migracoes/0001_oz_analytics.sql`, rodar a conferência `0001_teste_visitante.sql`,
+   `npm run build`, subir o app e testar de ponta a ponta (criar conta, cliente, importar,
+   relatório, link do cliente). Depois: Vercel com `DATABASE_URL` (`no-ar.md`, atualizar para Neon).
 2. Ranking de criativos, calendário de campanhas.
 3. Fase 2: envio automático por e-mail/WhatsApp (e recuperação de senha por e-mail).
 
