@@ -44,6 +44,8 @@ Em vez de uma loja de templates, o OZ Design **desdobra a peça-chave**:
 
 1. A pessoa cadastra antes o **Guia da marca** (brandbook): cores, fontes, logos e suas
    versões, margens e área de respiro, tamanhos mínimos, o que pode e o que não pode.
+   **Dois jeitos:** preencher no próprio app, ou importar o PDF do brandbook (o Claude lê e
+   monta o Guia, e a pessoa confere e ajusta no app).
 2. Cria a **peça-chave** no Vetor (ex.: o anúncio principal de uma campanha).
 3. Em Páginas, pede os formatos que quer (post 1:1, story 9:16, banner, outdoor, capa de
    vídeo, A4...). O app **desdobra sozinho**: reposiciona e redimensiona cada elemento seguindo
@@ -51,11 +53,13 @@ Em vez de uma loja de templates, o OZ Design **desdobra a peça-chave**:
    fundo certo) e cria **variações** dentro do que o Guia permite.
 4. Cada formato desdobrado continua ligado à peça-chave (Smart Object): mudar o texto ou a
    foto na peça-chave atualiza todos; ajustes feitos num formato ficam só nele.
-5. O app avisa quando um formato quebra uma regra do Guia (como o aviso de corte do formato
+5. O desdobramento funciona **em Páginas e também direto no Vetor** (ex.: um post vira story
+   e banner sem passar pela diagramação).
+6. O app avisa quando um formato quebra uma regra do Guia (como o aviso de corte do formato
    duplo do OZ Vídeo).
 
-É a mesma ideia do formato duplo do OZ Vídeo, levada para o design. A IA (Claude) pode ajudar
-a ler um brandbook em PDF e montar o Guia, e a sugerir variações; a regra do Guia sempre manda.
+É a mesma ideia do formato duplo do OZ Vídeo, levada para o design. A IA (Claude) também
+sugere variações; a regra do Guia sempre manda.
 
 ## Ponte com o OZ Vídeo
 
@@ -113,8 +117,8 @@ memória e o custo do cache. Se dois motores brigarem por versão de biblioteca,
 ferramentas, pranchetas), abrir/salvar `.ozdesign`, SVG/PDF/PNG/JPG/EPS/`.ai`.
 
 **Fase 2 — Páginas e Smart Objects:** publicação (livro, revista), colocar peças do Vetor e
-imagens, texto corrido, PDF para gráfica, `.idml`. **Guia da marca e desdobramento** da
-peça-chave em formatos e variações.
+imagens, texto corrido, PDF para gráfica, `.idml`. **Guia da marca** (no app e pelo PDF)
+e **desdobramento** da peça-chave em formatos e variações, em Páginas e no Vetor.
 
 **Fase 3 — Apresentação:** tipo apresentação dentro de Páginas, animações e transições,
 apresentar, `.pptx`.
@@ -128,5 +132,3 @@ Cada fase tem testes automáticos por linha de comando e roteiro manual em `docs
 ## Em aberto (para o dono)
 
 - Nomes das abas: ficam os provisórios (Vetor, Páginas, Telas); ajustamos depois.
-- Como cadastrar o Guia da marca: preencher no app, importar o PDF do brandbook, ou os dois?
-- O desdobramento só em Páginas, ou também direto do Vetor (ex.: post e story sem diagramação)?

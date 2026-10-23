@@ -19,3 +19,4 @@ Fase 0 (teste de junção). Dúvidas abertas no fim do plano.
 - No lugar de modelos prontos: desdobrar a peça-chave em vários formatos e variações seguindo o Guia da marca (entrou no plano, Fase 2).
 - `.ozdesign` abre no OZ Vídeo como `.ai` no After (Fase 5).
 - Dono tem arquivos reais de todos os formatos: lista em `docs/testes/arquivos-design.md`.
+- Guia da marca: no app e pelo PDF. Desdobramento em Páginas e no Vetor.

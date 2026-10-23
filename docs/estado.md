@@ -8,7 +8,8 @@
 - **Motores achados:** VectorCraft, DesignCraft, DeckCraft e FigCraft (ArtCraft, MIT/Apache, mesma base do OZ Vídeo). DeckCraft salva `.pptx` com animações, então a parte de PowerPoint fica.
 - **Nenhum código ainda.** Próximo passo: Fase 0, teste de junção (os quatro motores compilando juntos; peça do Vetor como Smart Object numa página, num slide e numa tela; exportar PDF, `.pptx`, PNG).
 - **Respostas do dono (23/10):** abas com nomes provisórios; Vetor primeiro; no lugar de modelos prontos, **desdobramento da peça-chave pelo Guia da marca** (Fase 2); `.ozdesign` abre no OZ Vídeo como `.ai` no After (Fase 5); dono tem arquivos reais de todos os formatos (lista em `docs/testes/arquivos-design.md`, arquivos fora do repositório).
-- **Dúvidas para o dono:** como cadastrar o Guia da marca (no app, pelo PDF do brandbook, ou os dois); desdobrar só em Páginas ou também direto do Vetor.
+- Guia da marca: no app e pelo PDF do brandbook; desdobramento em Páginas e no Vetor (dono, 23/10).
+- **Dúvidas para o dono:** pasta local dos arquivos de teste do design.
 
 # OZ Vídeo
 
