@@ -3,6 +3,12 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — OZ Design: foco total no Vetor antes das outras abas
+
+### Produto (o dono decidiu)
+- **Pausar as outras abas** (Páginas, Apresentação, Telas, Guia da marca, desdobramento, ponte com o OZ Vídeo) até o Vetor ficar pronto.
+- **Focar em arrumar e finalizar a aba Vetor e o app em si:** painéis e tudo o que falta, porque o app ainda está cru. Só depois partir para as outras abas.
+
 ## 2026-10-23 — OZ Design: pedidos do dono depois do primeiro teste
 
 ### Produto (o dono pediu)

@@ -117,6 +117,8 @@ memória e o custo do cache. Se dois motores brigarem por versão de biblioteca,
 **Fase 1 — Vetor (~90% em 23/10; roteiro em `docs/testes/roteiro-design-fase-1.md`):** interface OZ da aba Vetor (ferramentas, camadas, propriedades, roda de
 ferramentas, pranchetas), abrir/salvar `.ozdesign`, SVG/PDF/PNG/JPG/EPS/`.ai`.
 
+> **Decisão do dono (23/10):** as Fases 2 a 5 ficam pausadas até a aba Vetor e o app (painéis e tudo o que falta) estarem prontos e polidos.
+
 **Fase 2 — Páginas e Smart Objects:** publicação (livro, revista), colocar peças do Vetor e
 imagens, texto corrido, PDF para gráfica, `.idml`. **Guia da marca** (no app e pelo PDF)
 e **desdobramento** da peça-chave em formatos e variações, em Páginas e no Vetor.
