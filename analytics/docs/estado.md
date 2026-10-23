@@ -45,9 +45,11 @@ Fase 1 (painel + relatórios) começada. O projeto mora na pasta `analytics/` do
 
 ## Próximo passo
 
-1. **Login** (agência, equipe e cliente vendo só o dele) — necessário antes de pôr no ar.
-2. **Pôr no ar** na Vercel + Supabase/Neon (o dono cria as contas; a IA passa o passo a passo).
-3. Ranking de criativos, relatório PDF com os dois logos, calendário de campanhas.
+1. **Login da agência e da equipe** (o cliente não tem login) — necessário antes de pôr no ar.
+2. **Relatório** (PDF com os dois logos), tela **Enviar relatório** e **página do cliente**
+   (link com criativos no ar e relatórios recebidos).
+3. **Pôr no ar** na Vercel + Supabase/Neon (o dono cria as contas; a IA passa o passo a passo).
+4. Ranking de criativos, calendário de campanhas.
 
 ## Dúvidas para o dono
 

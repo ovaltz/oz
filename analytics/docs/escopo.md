@@ -21,7 +21,8 @@ Distribuído por link ou QR Code; sem lojas. Precisa de servidor (hospedado) em 
 ## Para quem
 
 - Uso próprio do dono **e** agência com clientes (várias contas, relatório por cliente).
-- **Perfis:** dono, equipe (níveis: quem vê, quem edita), cliente (login próprio, vê só os dados dele).
+- **Perfis com login:** dono e equipe da agência (níveis: quem vê, quem edita).
+- **Cliente não tem login nem painel** (não vê números): recebe um link da página do cliente.
 
 ## Plataformas
 
@@ -46,7 +47,12 @@ Meta (Instagram/Facebook + Ads), TikTok (+ Ads), YouTube / Google Ads, Google An
    Cansou, Poucos cliques); escolha da métrica que ordena.
 4. **Relatórios:** PDF e link, com **os dois logos (agência e cliente)**; envio automático
    semanal/mensal.
-5. **Calendário de campanhas:** entregas por cliente (Planejado, Feito, Atrasado) e andamento
+5. **Página do cliente** (link fixo e secreto, marca da agência, senha opcional, link trocável):
+   **criativos no ar** (miniatura, nome, desde quando; sem resultados; só ver) e **relatórios**
+   enviados pela agência (abrir ou baixar PDF).
+6. **Enviar relatório** (agência): cliente e período → prévia → comentário da agência → Enviar;
+   aviso por e-mail ou WhatsApp com o link.
+7. **Calendário de campanhas:** entregas por cliente (Planejado, Feito, Atrasado) e andamento
    dos contratos.
 
 Protótipo visual das 5 telas: https://claude.ai/artifact/PizhV5YjvENszqgF5NytEU (privado).
@@ -120,7 +126,8 @@ Pausar/ativar, mudar verba e duplicar anúncio, pelo OZ, **sempre com confirmaç
 
 ## Segurança e privacidade
 
-- Login do cliente vê só os dados dele; bloqueio no servidor e no banco.
+- Só agência e equipe têm login; o link do cliente mostra só criativos no ar e relatórios dele,
+  é secreto, pode ter senha e pode ser trocado. Bloqueio no servidor e no banco.
 - Página de privacidade (LGPD; exigida pela Meta e pelo Google para aprovar o app).
 - Botão "desconectar" apaga o acesso às contas do cliente.
 - Cliente de exemplo para aprender e para mostrar a clientes novos.
@@ -135,7 +142,7 @@ Pausar/ativar, mudar verba e duplicar anúncio, pelo OZ, **sempre com confirmaç
 
 | Fase | Entrega |
 | --- | --- |
-| **1. Painel + relatórios** | Clientes, acesso do cliente, importação de planilha, painel, ranking, relatório PDF/link, histórico diário, cliente de exemplo, privacidade. |
+| **1. Painel + relatórios** | Clientes, login da agência, página do cliente (link), envio de relatório, importação de planilha, painel, ranking, relatório PDF/link, histórico diário, cliente de exemplo, privacidade. |
 | 2. Alertas | Regras de alerta, resumo semanal, ritmo do orçamento, avisos por WhatsApp/e-mail. |
 | 3. Criativos com IA | Nota e sugestões por criativo; conector do Claude completo; briefing. |
 | 4. Calendário e publicação | Calendário de campanhas completo, agendamento de posts, aprovação do cliente. |

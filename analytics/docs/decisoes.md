@@ -3,6 +3,22 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Cliente não tem painel: página do cliente por link + envio de relatório
+
+- **O cliente não vê números nem tem login.** Recebe um link fixo e secreto, com a marca da
+  agência (senha opcional; a agência pode trocar o link), com duas partes:
+  1. **Criativos no ar:** miniaturas, nome e desde quando rodam. Sem resultados. Só para ver
+     (aprovação de criativo é do app de gestão).
+  2. **Relatórios:** os relatórios que a agência enviou, do mais novo ao mais antigo, para abrir ou baixar em PDF.
+- **Agência: tela "Enviar relatório"** (cliente e período → prévia com os dois logos, resumo e
+  destaques → comentário da agência → Enviar). O cliente recebe aviso por e-mail ou WhatsApp com o link.
+- **Login só para a agência e a equipe.**
+- Mesmo modelo do app de gestão ("cliente sem conta, link com a marca da agência").
+
+**Por quê (dono):** o cliente não entende os números, pode se confundir ou ficar angustiado e
+pedir ajustes achando que está mal, quando muitas vezes está dentro da meta. Quem interpreta e
+entrega o resultado é a agência, pelo relatório.
+
 ## 2026-10-23 — Banco de dados: SQL direto, PGlite no desenvolvimento
 
 - Técnico (IA): PostgreSQL acessado com SQL direto (sem ORM), com dois "motores":
