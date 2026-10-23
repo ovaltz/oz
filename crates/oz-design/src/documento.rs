@@ -79,6 +79,10 @@ pub struct Selecao {
     pub espessura: f64,
     pub opacidade: f64,
     pub tipo: String,
+    /// Modo de mesclagem ("Normal", "Multiply"...).
+    pub mesclagem: String,
+    /// Pontas, cantos, posição e tracejado do contorno (o `strokeOptions` do motor).
+    pub contorno_opcoes: Value,
     /// Preenchimento em gradiente do primeiro selecionado.
     pub gradiente: Option<Gradiente>,
     /// Estilo do texto, quando o primeiro selecionado é texto.
@@ -183,6 +187,7 @@ impl Documento {
     }
 
     /// Prancheta principal (x, y, largura, altura).
+    #[cfg(test)]
     pub fn prancheta(&self) -> [f64; 4] {
         self.sessao
             .doc()
@@ -223,6 +228,8 @@ impl Documento {
         selecao.espessura = pintura["strokeWidth"].as_f64().unwrap_or(1.0);
         if let Some(p) = primeiro {
             selecao.opacidade = p["opacity"].as_f64().map_or(100.0, |o| o * 100.0);
+            selecao.mesclagem = p["blend"].as_str().unwrap_or("Normal").to_string();
+            selecao.contorno_opcoes = p["strokeOptions"].clone();
             selecao.tipo = p["kind"].as_str().unwrap_or_default().to_string();
         }
         if let Some(id) = ids.first() {

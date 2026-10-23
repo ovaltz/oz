@@ -429,3 +429,119 @@ fn fundo_branco_por_padrao_e_trocavel_no_menu() {
     assert_eq!(h.state().preferencias.fundo, egui::Color32::from_rgb(0x53, 0x53, 0x53));
     assert!(!h.state().preferencias.fundo_claro(), "guias e nomes trocam de cor no fundo escuro");
 }
+
+fn pasta_teste(nome: &str) -> std::path::PathBuf {
+    let p = std::env::temp_dir().join("oz-design-tela").join(nome);
+    let _ = std::fs::remove_dir_all(&p);
+    std::fs::create_dir_all(&p).unwrap();
+    p
+}
+
+#[test]
+fn colocar_imagem_no_centro_pedido() {
+    let mut h = abrir();
+    // uma imagem PNG de 100×50 feita pelo próprio motor
+    let pasta = pasta_teste("colocar");
+    let png = pasta.join("foto.png");
+    let mut outro = crate::documento::Documento::novo("img", 100.0, 50.0).unwrap();
+    let r = outro.executar("shape.rectangle", json!({"x": 0, "y": 0, "width": 100, "height": 50})).unwrap()["id"].clone();
+    outro.executar("paint.setFill", json!({"color": "#ff0000", "ids": [r]})).unwrap();
+    outro.executar("document.export", json!({"format": "png", "path": png.to_string_lossy()})).unwrap();
+    assert!(h.state_mut().colocar(&png, Point::new(500.0, 400.0)));
+    let obj = objetos(&h);
+    assert_eq!(obj.len(), 1, "{obj:?}");
+    assert_eq!(obj[0].0, "Image");
+    let [x, y, l, a] = h.state().doc.selecao().caixa.unwrap();
+    assert!((x + l / 2.0 - 500.0).abs() < 1.0 && (y + a / 2.0 - 400.0).abs() < 1.0, "centro em (500, 400): {x} {y} {l} {a}");
+    // o .ozdesign leva a imagem junto (embutida)
+    let caminho = pasta.join("com-imagem.ozdesign");
+    assert!(h.state_mut().salvar_em(&caminho));
+    std::fs::remove_file(&png).unwrap();
+    h.state_mut().abrir_de(&caminho);
+    assert_eq!(objetos(&h)[0].0, "Image", "a imagem continua lá mesmo sem o arquivo original");
+}
+
+#[test]
+fn exportar_so_a_prancheta_ativa() {
+    let mut h = abrir();
+    h.state_mut().nova_prancheta();
+    h.state_mut().novo_documento(300.0, 200.0);
+    h.state_mut().nova_prancheta();
+    let app = h.state_mut();
+    app.executar("artboard.setProps", json!({"index": 1, "width": 120, "height": 80}));
+    app.ir_para_prancheta(1);
+    let pasta = pasta_teste("exportar");
+    let png = pasta.join("so-a-segunda.png");
+    assert!(app.exportar_para(&png, "png", Alcance::Ativa, 2.0, true));
+    let bytes = std::fs::read(&png).expect("arquivo exportado");
+    let w = u32::from_be_bytes(bytes[16..20].try_into().unwrap());
+    let a = u32::from_be_bytes(bytes[20..24].try_into().unwrap());
+    assert_eq!((w, a), (240, 160), "só a prancheta 2, em 2×");
+    // todas as pranchetas: um arquivo por prancheta
+    let todas = pasta.join("todas.png");
+    assert!(app.exportar_para(&todas, "png", Alcance::Todas, 1.0, false));
+    let arquivos: Vec<_> = std::fs::read_dir(&pasta).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("todas")).collect();
+    assert_eq!(arquivos.len(), 2, "{arquivos:?}");
+}
+
+#[test]
+fn mascara_mesclagem_e_contorno() {
+    let mut h = abrir();
+    let (a, b) = dois_retangulos(&mut h);
+    // contorno: pontas redondas, cantos chanfrados, tracejado
+    let app = h.state_mut();
+    app.executar("select.set", json!({"ids": [a]}));
+    app.executar("stroke.set", json!({"cap": "round", "join": "bevel", "dash": [12.0, 6.0]}));
+    let o = app.doc.selecao().contorno_opcoes.clone();
+    assert_eq!((o["cap"].as_str(), o["join"].as_str()), (Some("round"), Some("bevel")));
+    assert_eq!(o["dash"], json!([12.0, 6.0]));
+    // mesclagem
+    app.executar("transparency.set", json!({"blend": "Multiply"}));
+    assert_eq!(app.doc.selecao().mesclagem, "Multiply");
+    // máscara: a de cima recorta a de baixo
+    app.executar("select.set", json!({"ids": [a, b]}));
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Num7);
+    h.run_steps(2);
+    let obj = objetos(&h);
+    assert_eq!(obj.len(), 1, "virou um grupo com máscara: {obj:?}");
+    assert_eq!(obj[0].0, "Clip Group");
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::ALT, Key::Num7);
+    h.run_steps(2);
+    assert_eq!(objetos(&h)[0].0, "Group", "soltar a máscara deixa um grupo comum");
+}
+
+/// BUG-0006: soltar o botão sem o app saber onde o mouse está (fora da janela) terminava o
+/// desenho no centro do visor.
+#[test]
+fn soltar_fora_da_janela_termina_onde_o_mouse_estava() {
+    let mut h = abrir();
+    tecla(&mut h, Key::M);
+    let (de, para) = (na_tela(&h, 100.0, 100.0), na_tela(&h, 300.0, 250.0));
+    h.hover_at(de);
+    h.run_steps(1);
+    h.drag_at(de);
+    h.run_steps(1);
+    for i in 1..=6 {
+        h.hover_at(de + (para - de) * (i as f32 / 6.0));
+        h.run_steps(1);
+    }
+    // o mouse sai da janela e o botão é solto lá fora
+    h.remove_cursor();
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton { pos: para, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run_steps(2);
+    let [x, y, l, a] = h.state().doc.selecao().caixa.expect("retângulo desenhado");
+    assert!((x - 100.0).abs() < 3.0 && (y - 100.0).abs() < 3.0 && (l - 200.0).abs() < 3.0 && (a - 150.0).abs() < 3.0, "termina no último ponto arrastado: {x} {y} {l} {a}");
+}
+
+/// BUG-0006: o painel de propriedades alargava com o conteúdo (opções de contorno) e o visor
+/// mudava de tamanho no meio de um arraste.
+#[test]
+fn visor_nao_muda_de_tamanho_quando_o_painel_muda_de_conteudo() {
+    let mut h = abrir();
+    let antes = h.state().area_visor;
+    let (a, _) = dois_retangulos(&mut h);
+    h.state_mut().executar("select.set", json!({"ids": [a]}));
+    h.run_steps(3);
+    assert_eq!(h.state().area_visor, antes, "o visor ficou do mesmo tamanho");
+}

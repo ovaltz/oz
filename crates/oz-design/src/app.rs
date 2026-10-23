@@ -71,12 +71,21 @@ pub enum Depois {
     Fechar,
 }
 
+/// O que sai na exportação.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Alcance {
+    Ativa,
+    Todas,
+    Selecao,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Janela {
     Novo { largura: f64, altura: f64 },
     /// Clique sem arrastar com uma forma: o tamanho exato. `a`/`b` são largura/altura (retângulo,
     /// elipse), raio de fora/de dentro (estrela) ou comprimento/ângulo (linha).
     Forma { tipo: String, x: f64, y: f64, centro: bool, a: f64, b: f64, pontas: u32 },
+    Exportar { formato: String, alcance: Alcance, escala: f64, fundo_branco: bool },
     SalvarMudancas(Depois),
     Erro(String),
 }
@@ -95,6 +104,8 @@ pub struct OzDesign {
     /// O botão do mouse estava apertado no visor (para mandar o "soltou" à ferramenta).
     apertado_no_visor: bool,
     ultimo_ponteiro: Option<Pos2>,
+    /// Último ponto (no documento) de um arraste no visor.
+    ultimo_arraste: Option<Point>,
     /// Roda aberta: centro na tela.
     pub roda: Option<Pos2>,
     renomeando: Option<(u64, String)>,
@@ -131,6 +142,7 @@ impl OzDesign {
             grupo_aberto: false,
             apertado_no_visor: false,
             ultimo_ponteiro: None,
+            ultimo_arraste: None,
             roda: None,
             renomeando: None,
             preferencias: Preferencias::ler(preferencias::caminho().as_deref()),
@@ -439,12 +451,56 @@ impl OzDesign {
         }
     }
 
+    /// Abre a janela de exportar.
     fn exportar(&mut self, formato: &str) {
-        let nome = format!("{}.{formato}", self.doc.nome());
-        if let Some(c) = rfd::FileDialog::new().add_filter(formato.to_uppercase(), &[formato]).set_file_name(nome).save_file() {
-            if self.executar("document.export", json!({"format": formato, "path": c.to_string_lossy()})).is_some() {
-                self.status = format!("Exportado: {}", c.display());
+        self.janela = Some(Janela::Exportar { formato: formato.to_string(), alcance: Alcance::Ativa, escala: 1.0, fundo_branco: false });
+    }
+
+    /// Exporta para `caminho` (a janela de exportar chama depois de perguntar onde salvar).
+    pub fn exportar_para(&mut self, caminho: &Path, formato: &str, alcance: Alcance, escala: f64, fundo_branco: bool) -> bool {
+        let mut p = json!({"format": formato, "path": caminho.to_string_lossy()});
+        let raster = matches!(formato, "png" | "jpg" | "webp" | "tiff");
+        match alcance {
+            Alcance::Ativa => p["artboard"] = json!(self.prancheta),
+            Alcance::Todas if raster => p["useArtboards"] = json!(true),
+            Alcance::Todas => p["range"] = json!("all"),
+            Alcance::Selecao => p["selectedOnly"] = json!(true),
+        }
+        if raster {
+            p["scale"] = json!(escala);
+            if fundo_branco {
+                p["background"] = json!("white");
             }
+        }
+        match self.executar("document.export", p) {
+            Some(_) => {
+                self.status = format!("Exportado: {}", caminho.display());
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Coloca uma imagem ou arte de fora (PNG, JPG, SVG, PDF, .ai, EPS, PSD…) com o centro em
+    /// `centro`, embutida no documento (o .ozdesign leva junto).
+    pub fn colocar(&mut self, caminho: &Path, centro: Point) -> bool {
+        let Some(r) = self.executar("file.place", json!({"path": caminho.to_string_lossy()})) else { return false };
+        let id = r["id"].clone().as_u64().or_else(|| r["ids"][0].as_u64());
+        if let Some(id) = id {
+            self.executar("select.set", json!({"ids": [id]}));
+            if let Some([x, y, l, a]) = self.doc.selecao().caixa {
+                self.executar("object.move", json!({"dx": centro.x - (x + l / 2.0), "dy": centro.y - (y + a / 2.0)}));
+            }
+        }
+        self.status = format!("Colocado: {}", caminho.display());
+        true
+    }
+
+    fn escolher_para_colocar(&mut self) {
+        let filtros = ["png", "jpg", "jpeg", "svg", "pdf", "ai", "eps", "psd", "tif", "tiff", "webp", "gif", "bmp"];
+        if let Some(c) = rfd::FileDialog::new().add_filter("Imagens e artes", &filtros).pick_file() {
+            let centro = self.vista.map(|v| v.centro).unwrap_or(Point::ZERO);
+            self.colocar(&c, centro);
         }
     }
 
@@ -535,6 +591,14 @@ impl OzDesign {
                 }
                 Key::Num0 => self.vista = Some(Vista::ajustar(self.area_visor, self.prancheta_ativa())),
                 Key::R => self.reguas = !self.reguas,
+                Key::P if m.shift => self.escolher_para_colocar(),
+                Key::E => self.exportar("png"),
+                Key::Num7 if m.alt => {
+                    self.executar("object.clippingMask.release", json!({}));
+                }
+                Key::Num7 => {
+                    self.executar("object.clippingMask.make", json!({}));
+                }
                 Key::Semicolon if m.alt => {
                     self.executar("view.guides.lock", json!({}));
                 }
@@ -604,14 +668,9 @@ impl OzDesign {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(8.0);
                 let botao = egui::Button::new(RichText::new("Exportar").color(tema::FUNDO).font(tema::forte(12.5))).fill(tema::DESTAQUE).corner_radius(255);
-                let r = ui.add(botao);
-                egui::Popup::menu(&r).show(|ui| {
-                    for (f, nome) in [("png", "PNG"), ("jpg", "JPG"), ("svg", "SVG"), ("pdf", "PDF")] {
-                        if ui.button(nome).clicked() {
-                            self.exportar(f);
-                        }
-                    }
-                });
+                if ui.add(botao).clicked() {
+                    self.exportar("png");
+                }
             });
         });
     }
@@ -652,13 +711,12 @@ impl OzDesign {
                 self.salvar_como();
             }
             ui.separator();
-            ui.menu_button("Exportar", |ui| {
-                for (f, nome) in [("png", "PNG"), ("jpg", "JPG"), ("svg", "SVG"), ("pdf", "PDF"), ("eps", "EPS"), ("ai", "Illustrator (.ai)")] {
-                    if ui.button(nome).clicked() {
-                        self.exportar(f);
-                    }
-                }
-            });
+            if ui.add(egui::Button::new("Colocar imagem…").shortcut_text("Ctrl+Shift+P")).clicked() {
+                self.escolher_para_colocar();
+            }
+            if ui.add(egui::Button::new("Exportar…").shortcut_text("Ctrl+E")).clicked() {
+                self.exportar("png");
+            }
         });
         ui.menu_button("Editar", |ui| {
             let itens: [(&str, &str, &str, Value); 8] = [
@@ -689,6 +747,8 @@ impl OzDesign {
                 ("Trazer um para cima", "Ctrl+]", "object.arrange.bringForward"),
                 ("Enviar um para baixo", "Ctrl+[", "object.arrange.sendBackward"),
                 ("Enviar para trás", "Ctrl+Shift+[", "object.arrange.sendToBack"),
+                ("Criar máscara de recorte", "Ctrl+7", "object.clippingMask.make"),
+                ("Soltar máscara de recorte", "Ctrl+Alt+7", "object.clippingMask.release"),
                 ("Travar", "Ctrl+2", "object.lock"),
                 ("Destravar tudo", "Ctrl+Alt+2", "object.unlockAll"),
                 ("Esconder", "Ctrl+3", "object.hide"),
@@ -1009,6 +1069,9 @@ impl OzDesign {
                 self.executar("stroke.set", json!({"weight": e}));
             }
         });
+        if !sel.ids.is_empty() && sel.contorno.is_some() {
+            self.opcoes_contorno(ui, &sel.contorno_opcoes);
+        }
         if !sel.ids.is_empty() {
             ui.add_space(12.0);
             rotulo(ui, "Opacidade");
@@ -1016,6 +1079,18 @@ impl OzDesign {
             if ui.add(egui::Slider::new(&mut o, 0.0..=100.0).suffix("%").max_decimals(0)).changed() && (o - sel.opacidade).abs() > 1e-9 {
                 self.comecar_grupo("Opacidade");
                 self.executar("transparency.set", json!({"opacity": o}));
+            }
+            let atual = MESCLAGENS.iter().find(|(m, _)| *m == sel.mesclagem).map(|(_, n)| *n).unwrap_or("Normal");
+            let mut escolhido = None;
+            egui::ComboBox::from_id_salt("mesclagem").width(160.0).selected_text(atual).show_ui(ui, |ui| {
+                for (motor, nome) in MESCLAGENS {
+                    if ui.selectable_label(motor == sel.mesclagem, nome).clicked() {
+                        escolhido = Some(motor);
+                    }
+                }
+            });
+            if let Some(m) = escolhido {
+                self.executar("transparency.set", json!({"blend": m}));
             }
             ui.add_space(12.0);
             self.secao_alinhar(ui, sel.ids.len());
@@ -1026,12 +1101,59 @@ impl OzDesign {
             ui.add_space(12.0);
             rotulo(ui, "Organizar");
             ui.horizontal_wrapped(|ui| {
-                for (nome, comando) in [("Frente", "object.arrange.bringToFront"), ("Trás", "object.arrange.sendToBack"), ("Agrupar", "object.group"), ("Desagrupar", "object.ungroup")] {
+                let mut botoes = vec![("Frente", "object.arrange.bringToFront"), ("Trás", "object.arrange.sendToBack"), ("Agrupar", "object.group"), ("Desagrupar", "object.ungroup")];
+                if sel.ids.len() >= 2 {
+                    botoes.push(("Máscara de recorte", "object.clippingMask.make"));
+                }
+                if sel.tipo == "Clip Group" {
+                    botoes.push(("Soltar máscara", "object.clippingMask.release"));
+                }
+                for (nome, comando) in botoes {
                     if ui.button(nome).clicked() {
                         self.executar(comando, json!({}));
                     }
                 }
             });
+        }
+    }
+
+    /// Pontas, cantos, posição do contorno e tracejado. Uma linha por opção, quebrando quando o
+    /// painel é estreito: nada aqui pode alargar o painel (BUG-0006).
+    fn opcoes_contorno(&mut self, ui: &mut egui::Ui, o: &Value) {
+        let mut mudanca: Option<Value> = None;
+        for (rotulo_, chave, opcoes) in [
+            ("Pontas", "cap", [("butt", "Retas"), ("round", "Redondas"), ("square", "Quadradas")]),
+            ("Cantos", "join", [("miter", "Vivos"), ("round", "Redondos"), ("bevel", "Chanfrados")]),
+            ("Posição", "align", [("center", "Centro"), ("inside", "Dentro"), ("outside", "Fora")]),
+        ] {
+            ui.horizontal_wrapped(|ui| {
+                ui.add_sized(vec2(58.0, 18.0), egui::Label::new(RichText::new(rotulo_).color(tema::TEXTO_FRACO)));
+                for (valor, nome) in opcoes {
+                    if ui.selectable_label(o[chave].as_str() == Some(valor), nome).clicked() {
+                        mudanca = Some(json!({chave: valor}));
+                    }
+                }
+            });
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.add_sized(vec2(58.0, 18.0), egui::Label::new(RichText::new("Tracejado").color(tema::TEXTO_FRACO)));
+            let traco = o["dash"].as_array().map(|d| d.iter().filter_map(Value::as_f64).collect::<Vec<_>>());
+            let mut liga = traco.is_some();
+            if ui.checkbox(&mut liga, "").changed() {
+                mudanca = Some(json!({"dash": if liga { json!([12.0, 6.0]) } else { Value::Null }}));
+            }
+            if let Some(d) = traco {
+                let (mut t, mut e) = (d.first().copied().unwrap_or(12.0), d.get(1).copied().unwrap_or(6.0));
+                let a = ui.add(egui::DragValue::new(&mut t).range(0.0..=1000.0).max_decimals(1)).on_hover_text("Traço");
+                let b = ui.add(egui::DragValue::new(&mut e).range(0.0..=1000.0).max_decimals(1)).on_hover_text("Espaço");
+                if a.changed() || b.changed() {
+                    self.comecar_grupo("Tracejado");
+                    mudanca = Some(json!({"dash": [t, e]}));
+                }
+            }
+        });
+        if let Some(m) = mudanca {
+            self.executar("stroke.set", m);
         }
     }
 
@@ -1283,12 +1405,14 @@ impl OzDesign {
             if resp.dragged_by(egui::PointerButton::Primary)
                 && let Some(p) = ponteiro
             {
+                self.ultimo_arraste = Some(em_doc(p));
                 self.ponteiro(PointerKind::Drag, em_doc(p), mods);
             }
             if self.apertado_no_visor && resp.drag_stopped() {
                 self.apertado_no_visor = false;
-                let p = ponteiro.unwrap_or(area.center());
-                self.ponteiro(PointerKind::Up, em_doc(p), mods);
+                // Solto fora da janela (sem posição do mouse): termina no último ponto arrastado.
+                let fim = ponteiro.map(em_doc).or(self.ultimo_arraste.take()).unwrap_or_else(|| em_doc(area.center()));
+                self.ponteiro(PointerKind::Up, fim, mods);
             } else if resp.clicked_by(egui::PointerButton::Primary)
                 && let Some(p) = ctx.input(|i| i.pointer.interact_pos())
             {
@@ -1461,6 +1585,7 @@ impl OzDesign {
         let titulo = match &janela {
             Janela::Novo { .. } => "Novo documento",
             Janela::SalvarMudancas(_) => "Salvar as mudanças?",
+            Janela::Exportar { .. } => "Exportar",
             Janela::Forma { tipo, .. } => match tipo.as_str() {
                 "rectangle" => "Retângulo",
                 "ellipse" => "Elipse",
@@ -1557,6 +1682,54 @@ impl OzDesign {
                     self.janela = Some(Janela::Forma { tipo: tipo.clone(), x, y, centro, a, b, pontas });
                 }
             }
+            Janela::Exportar { mut formato, mut alcance, mut escala, mut fundo_branco } => {
+                rotulo(ui, "Formato");
+                ui.horizontal_wrapped(|ui| {
+                    for (f, nome) in [("png", "PNG"), ("jpg", "JPG"), ("svg", "SVG"), ("pdf", "PDF"), ("eps", "EPS"), ("ai", "Illustrator"), ("webp", "WebP"), ("tiff", "TIFF")] {
+                        if ui.selectable_label(formato == f, nome).clicked() {
+                            formato = f.to_string();
+                        }
+                    }
+                });
+                ui.add_space(6.0);
+                rotulo(ui, "O que exportar");
+                let n = self.doc.pranchetas().len();
+                let nome_ativa = self.doc.pranchetas().get(self.prancheta).map(|p| p.0.clone()).unwrap_or_default();
+                ui.radio_value(&mut alcance, Alcance::Ativa, format!("Prancheta ativa ({nome_ativa})"));
+                ui.add_enabled_ui(n > 1, |ui| ui.radio_value(&mut alcance, Alcance::Todas, format!("Todas as pranchetas ({n})")));
+                ui.add_enabled_ui(!self.doc.selecao().ids.is_empty(), |ui| ui.radio_value(&mut alcance, Alcance::Selecao, "Só o que está selecionado"));
+                let raster = matches!(formato.as_str(), "png" | "jpg" | "webp" | "tiff");
+                if raster {
+                    ui.add_space(6.0);
+                    rotulo(ui, "Tamanho");
+                    ui.horizontal(|ui| {
+                        for e in [0.5, 1.0, 2.0, 3.0, 4.0] {
+                            if ui.selectable_label(escala == e, format!("{e}×")).clicked() {
+                                escala = e;
+                            }
+                        }
+                    });
+                    if formato != "jpg" {
+                        ui.checkbox(&mut fundo_branco, "Fundo branco (sem transparência)");
+                    }
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui.button("Exportar…").clicked() {
+                        fechar = true;
+                        let nome = format!("{}.{formato}", self.doc.nome());
+                        if let Some(c) = rfd::FileDialog::new().add_filter(formato.to_uppercase(), &[formato.as_str()]).set_file_name(nome).save_file() {
+                            self.exportar_para(&c, &formato, alcance, escala, fundo_branco);
+                        }
+                    }
+                    if ui.button("Cancelar").clicked() {
+                        fechar = true;
+                    }
+                });
+                if !fechar {
+                    self.janela = Some(Janela::Exportar { formato, alcance, escala, fundo_branco });
+                }
+            }
             Janela::Erro(texto) => {
                 ui.label(texto);
                 if ui.button("OK").clicked() {
@@ -1610,6 +1783,26 @@ fn nomear(resp: egui::Response, nome: &str) -> egui::Response {
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, nome));
     resp
 }
+
+/// Modos de mesclagem: (nome no motor, nome em português).
+pub const MESCLAGENS: [(&str, &str); 16] = [
+    ("Normal", "Normal"),
+    ("Darken", "Escurecer"),
+    ("Multiply", "Multiplicação"),
+    ("Color Burn", "Superexposição de cor"),
+    ("Lighten", "Clarear"),
+    ("Screen", "Tela"),
+    ("Color Dodge", "Subexposição de cor"),
+    ("Overlay", "Sobrepor"),
+    ("Soft Light", "Luz indireta"),
+    ("Hard Light", "Luz direta"),
+    ("Difference", "Diferença"),
+    ("Exclusion", "Exclusão"),
+    ("Hue", "Matiz"),
+    ("Saturation", "Saturação"),
+    ("Color", "Cor"),
+    ("Luminosity", "Luminosidade"),
+];
 
 /// Botões de alinhar: (código do ícone, dica).
 const ALINHAR: [(&str, &str); 6] = [
@@ -1748,6 +1941,20 @@ impl eframe::App for OzDesign {
         }
 
         self.teclado(&ctx);
+        // arquivos soltos na janela: .ozdesign abre, o resto é colocado onde o mouse está
+        let soltos: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());
+        for c in soltos {
+            if c.extension().is_some_and(|e| e == arquivo::EXTENSAO) {
+                self.pedir(Depois::Abrir(Some(c)));
+            } else {
+                let centro = match (self.vista, self.ultimo_ponteiro) {
+                    (Some(v), Some(p)) => v.doc(self.area_visor, p),
+                    (Some(v), None) => v.centro,
+                    _ => Point::ZERO,
+                };
+                self.colocar(&c, centro);
+            }
+        }
 
         egui::Panel::top("topo").exact_size(48.0).frame(egui::Frame::new().fill(tema::FUNDO)).show(ui, |ui| self.topo(ui));
         egui::Panel::bottom("status").exact_size(24.0).frame(egui::Frame::new().fill(tema::FUNDO)).show(ui, |ui| self.barra_status(ui));
@@ -1763,10 +1970,20 @@ impl eframe::App for OzDesign {
                 self.camadas(ui);
             });
         egui::Panel::left("ferramentas").exact_size(52.0).frame(egui::Frame::new().fill(tema::FUNDO).stroke(Stroke::new(1.0, tema::DIVISOR))).show(ui, |ui| self.faixa_ferramentas(ui));
+        // Largura só muda quando a pessoa arrasta a borda: o conteúdo nunca alarga o painel (senão
+        // o visor encolhe e o desenho pula no meio de um arraste; BUG-0006).
         egui::Panel::right("propriedades")
-            .default_size(280.0)
+            .resizable(true)
+            .default_size(300.0)
+            .size_range(260.0..=520.0)
             .frame(egui::Frame::new().fill(tema::FUNDO).inner_margin(vec2(14.0, 4.0)).stroke(Stroke::new(1.0, tema::DIVISOR)))
-            .show(ui, |ui| egui::ScrollArea::vertical().show(ui, |ui| self.propriedades(ui)));
+            .show(ui, |ui| {
+                let largura = ui.available_width();
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    ui.set_max_width(largura);
+                    self.propriedades(ui)
+                })
+            });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(self.preferencias.fundo)).show(ui, |ui| self.visor(ui));
 
         self.desenhar_roda(&ctx);
