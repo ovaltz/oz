@@ -18,6 +18,7 @@ pub enum Ferramenta {
     Estrela,
     Linha,
     Caneta,
+    Prancheta,
     Navalha,
     Recorte,
     Mao,
@@ -87,6 +88,13 @@ pub fn ferramenta(p: &Painter, r: Rect, f: Ferramenta, cor: Color32) {
                 })
                 .collect();
             p.add(Shape::closed_line(pts, traco(1.2)));
+        }
+        // quadro com as pontas das bordas passando (marcas de corte)
+        Ferramenta::Prancheta => {
+            p.rect_stroke(Rect::from_min_max(q(4.0, 4.0), q(12.0, 12.0)), 0.0, traco(1.2), egui::StrokeKind::Middle);
+            for (a, b) in [((4.0, 1.5), (4.0, 4.0)), ((1.5, 4.0), (4.0, 4.0)), ((12.0, 12.0), (12.0, 14.5)), ((12.0, 12.0), (14.5, 12.0))] {
+                p.line_segment([q(a.0, a.1), q(b.0, b.1)], traco(1.2));
+            }
         }
         // M3 13L13 3
         Ferramenta::Linha => {

@@ -31,7 +31,7 @@ pub struct Ferramenta {
 
 pub const MAO: &str = "mao";
 
-pub const FERRAMENTAS: [Ferramenta; 9] = [
+pub const FERRAMENTAS: [Ferramenta; 10] = [
     Ferramenta { id: "selection", nome: "Seleção", tecla: Some(Key::V), atalho: "V", icone: Icone::Selecao },
     Ferramenta { id: "directSelection", nome: "Seleção direta", tecla: Some(Key::A), atalho: "A", icone: Icone::SelecaoDireta },
     Ferramenta { id: "pen", nome: "Caneta", tecla: Some(Key::P), atalho: "P", icone: Icone::Caneta },
@@ -40,6 +40,7 @@ pub const FERRAMENTAS: [Ferramenta; 9] = [
     Ferramenta { id: "ellipse", nome: "Elipse", tecla: Some(Key::L), atalho: "L", icone: Icone::Elipse },
     Ferramenta { id: "star", nome: "Estrela", tecla: None, atalho: "", icone: Icone::Estrela },
     Ferramenta { id: "lineSegment", nome: "Linha", tecla: Some(Key::Backslash), atalho: "\\", icone: Icone::Linha },
+    Ferramenta { id: "artboard", nome: "Prancheta", tecla: None, atalho: "Shift+O", icone: Icone::Prancheta },
     Ferramenta { id: MAO, nome: "Mão", tecla: Some(Key::H), atalho: "H", icone: Icone::Mao },
 ];
 
@@ -96,6 +97,9 @@ pub struct OzDesign {
     /// Roda aberta: centro na tela.
     pub roda: Option<Pos2>,
     renomeando: Option<(u64, String)>,
+    /// A prancheta ativa (índice): réguas contam dela, Ctrl+0 ajusta nela.
+    pub prancheta: usize,
+    renomeando_prancheta: Option<(usize, String)>,
     /// Réguas e guias aparecendo (Ctrl+R).
     pub reguas: bool,
     /// Últimas medidas da janela de tamanho, por tipo de forma.
@@ -125,6 +129,8 @@ impl OzDesign {
             ultimo_ponteiro: None,
             roda: None,
             renomeando: None,
+            prancheta: 0,
+            renomeando_prancheta: None,
             reguas: true,
             medidas: vec![],
             ultimas_pontas: 5,
@@ -164,7 +170,31 @@ impl OzDesign {
             down: vectorcraft_geom::Vec2::new(0.0, 1.0 / vista.zoom),
             size: (area.width() as f64, area.height() as f64),
         });
-        ViewInfo { zoom: vista.zoom, screen, ..Default::default() }
+        ViewInfo { zoom: vista.zoom, screen, artboard: self.prancheta, ..Default::default() }
+    }
+
+    /// [x, y, largura, altura] da prancheta ativa.
+    pub fn prancheta_ativa(&self) -> [f64; 4] {
+        let todas = self.doc.pranchetas();
+        todas.get(self.prancheta).or(todas.first()).map(|p| p.1).unwrap_or([0.0, 0.0, 1080.0, 1080.0])
+    }
+
+    /// Torna a prancheta `i` ativa e mostra ela inteira.
+    pub fn ir_para_prancheta(&mut self, i: usize) {
+        self.prancheta = i;
+        self.vista = Some(Vista::ajustar(self.area_visor, self.prancheta_ativa()));
+        if self.ferramenta == "artboard" {
+            self.doc.sessao.set_tool_option("active", &json!(i));
+        }
+    }
+
+    /// Prancheta nova do tamanho da ativa, à direita da última.
+    pub fn nova_prancheta(&mut self) {
+        let [_, _, l, a] = self.prancheta_ativa();
+        let n = self.doc.pranchetas().len();
+        if self.executar("artboard.new", json!({"width": l, "height": a, "name": format!("Prancheta {}", n + 1)})).is_some() {
+            self.ir_para_prancheta(n);
+        }
     }
 
     pub fn escolher_ferramenta(&mut self, id: &'static str) {
@@ -173,6 +203,9 @@ impl OzDesign {
             let v = self.info_vista();
             if let Err(e) = self.doc.sessao.select_tool(id, v) {
                 self.status = e.to_string();
+            }
+            if id == "artboard" {
+                self.doc.sessao.set_tool_option("active", &json!(self.prancheta));
             }
             self.doc.atualizar_estado();
         }
@@ -214,6 +247,12 @@ impl OzDesign {
         match self.doc.sessao.pointer(&PointerEvent::new(tipo, doc.x, doc.y).with_mods(mods), v) {
             Ok(p) => self.tratar_pedidos(p),
             Err(e) => self.status = e.to_string(),
+        }
+        // A ferramenta Prancheta escolhe a prancheta ativa com o clique.
+        if self.ferramenta == "artboard"
+            && let Some(i) = self.doc.sessao.tool_options()["active"].as_u64()
+        {
+            self.prancheta = (i as usize).min(self.doc.pranchetas().len().saturating_sub(1));
         }
     }
 
@@ -299,6 +338,7 @@ impl OzDesign {
         match Documento::novo("Sem título", largura, altura) {
             Ok(d) => {
                 self.doc = d;
+                self.prancheta = 0;
                 self.vista = None;
                 self.escolher_ferramenta("selection");
             }
@@ -310,6 +350,7 @@ impl OzDesign {
         match crate::exemplo::cartaz() {
             Ok(d) => {
                 self.doc = d;
+                self.prancheta = 0;
                 self.vista = None;
                 self.escolher_ferramenta("selection");
             }
@@ -321,6 +362,7 @@ impl OzDesign {
         match arquivo::abrir(caminho) {
             Ok(d) => {
                 self.doc = d;
+                self.prancheta = 0;
                 self.vista = None;
                 self.escolher_ferramenta("selection");
                 self.status = format!("Aberto: {}", caminho.display());
@@ -479,7 +521,7 @@ impl OzDesign {
                 Key::OpenBracket => {
                     self.executar(if m.shift { "object.arrange.sendToBack" } else { "object.arrange.sendBackward" }, json!({}));
                 }
-                Key::Num0 => self.vista = Some(Vista::ajustar(self.area_visor, self.doc.prancheta())),
+                Key::Num0 => self.vista = Some(Vista::ajustar(self.area_visor, self.prancheta_ativa())),
                 Key::R => self.reguas = !self.reguas,
                 Key::Semicolon if m.alt => {
                     self.executar("view.guides.lock", json!({}));
@@ -497,6 +539,7 @@ impl OzDesign {
         }
         match key {
             Key::Delete | Key::Backspace => self.apagar(),
+            Key::O if m.shift && !repetida => self.escolher_ferramenta("artboard"),
             Key::Q if !repetida => self.roda = self.ultimo_ponteiro.or(Some(self.area_visor.center())),
             _ => {
                 if let Some(t) = tecla_do_motor(key).filter(|t| matches!(t, ToolKey::Enter | ToolKey::Escape | ToolKey::Up | ToolKey::Down | ToolKey::Left | ToolKey::Right)) {
@@ -521,7 +564,7 @@ impl OzDesign {
         let faixa = ui.max_rect();
         // documento no centro da faixa, sempre no meio da janela
         let sujo = if self.doc.sujo() { " •" } else { "" };
-        let [_, _, l, a] = self.doc.prancheta();
+        let [_, _, l, a] = self.prancheta_ativa();
         let nome = ui.painter().layout_no_wrap(format!("{}{sujo}", self.doc.nome()), tema::forte(13.0), tema::TEXTO);
         let medida = ui.painter().layout_no_wrap(format!("{l:.0}×{a:.0}"), mono(10.5), tema::ROTULO);
         let pilula = Rect::from_center_size(faixa.center(), vec2(nome.size().x + medida.size().x + 40.0, 28.0));
@@ -653,7 +696,7 @@ impl OzDesign {
         });
         ui.menu_button("Exibir", |ui| {
             if ui.add(egui::Button::new("Ajustar à tela").shortcut_text("Ctrl+0")).clicked() {
-                self.vista = Some(Vista::ajustar(self.area_visor, self.doc.prancheta()));
+                self.vista = Some(Vista::ajustar(self.area_visor, self.prancheta_ativa()));
             }
             if ui.add(egui::Button::new("Tamanho real (100%)").shortcut_text("Ctrl+1")).clicked()
                 && let Some(v) = &mut self.vista
@@ -697,6 +740,66 @@ impl OzDesign {
                     self.escolher_ferramenta(f.id);
                 }
                 ui.add_space(2.0);
+            }
+        });
+    }
+
+    fn pranchetas(&mut self, ui: &mut egui::Ui) {
+        let todas = self.doc.pranchetas();
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            rotulo(ui, &format!("Pranchetas · {}", todas.len()));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.small_button("+").on_hover_text("Nova prancheta do mesmo tamanho").clicked() {
+                    self.nova_prancheta();
+                }
+            });
+        });
+        ui.add_space(4.0);
+        egui::ScrollArea::vertical().id_salt("lista_pranchetas").show(ui, |ui| {
+            for (i, (nome, [_, _, l, a])) in todas.iter().enumerate() {
+                let ativa = i == self.prancheta;
+                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
+                if ativa {
+                    ui.painter().rect_filled(r, 6.0, tema::SELECIONADO);
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(r, 6.0, tema::SUPERFICIE);
+                }
+                ui.painter().text(Pos2::new(r.left() + 8.0, r.center().y), egui::Align2::LEFT_CENTER, format!("{:02}", i + 1), mono(9.5), tema::ROTULO);
+                let apagar = Rect::from_center_size(Pos2::new(r.right() - 12.0, r.center().y), vec2(16.0, 16.0));
+                let pode_apagar = todas.len() > 1;
+                let apagar_resp = ui.interact(apagar, resp.id.with("apagar"), if pode_apagar { Sense::click() } else { Sense::hover() });
+                if pode_apagar && (resp.hovered() || apagar_resp.hovered()) {
+                    ui.painter().text(apagar.center(), egui::Align2::CENTER_CENTER, "×", egui::FontId::proportional(14.0), if apagar_resp.hovered() { tema::TEXTO } else { tema::ROTULO });
+                } else {
+                    ui.painter().text(Pos2::new(r.right() - 8.0, r.center().y), egui::Align2::RIGHT_CENTER, format!("{l:.0}×{a:.0}"), mono(9.0), tema::ROTULO);
+                }
+                match &mut self.renomeando_prancheta {
+                    Some((j, texto)) if *j == i => {
+                        let caixa = Rect::from_min_max(Pos2::new(r.left() + 28.0, r.top() + 2.0), Pos2::new(r.right() - 70.0, r.bottom() - 2.0));
+                        let campo = ui.put(caixa, egui::TextEdit::singleline(texto));
+                        campo.request_focus();
+                        if campo.lost_focus() {
+                            let novo = texto.trim().to_string();
+                            self.renomeando_prancheta = None;
+                            if !novo.is_empty() && !ui.input(|k| k.key_pressed(Key::Escape)) {
+                                self.executar("artboard.setProps", json!({"index": i, "name": novo}));
+                            }
+                        }
+                    }
+                    _ => {
+                        ui.painter().text(Pos2::new(r.left() + 30.0, r.center().y), egui::Align2::LEFT_CENTER, nome, egui::FontId::proportional(12.5), if ativa { tema::TEXTO } else { tema::TEXTO_2 });
+                    }
+                }
+                if pode_apagar && apagar_resp.clicked() {
+                    if self.executar("artboard.delete", json!({"index": i})).is_some() {
+                        self.prancheta = self.prancheta.min(todas.len() - 2);
+                    }
+                } else if resp.double_clicked() {
+                    self.renomeando_prancheta = Some((i, nome.clone()));
+                } else if resp.clicked() {
+                    self.ir_para_prancheta(i);
+                }
             }
         });
     }
@@ -1110,7 +1213,8 @@ impl OzDesign {
         if self.reguas {
             self.reguas(ui, total, area);
         }
-        let vista = *self.vista.get_or_insert_with(|| Vista::ajustar(area, self.doc.prancheta()));
+        let ativa = self.prancheta_ativa();
+        let vista = *self.vista.get_or_insert_with(|| Vista::ajustar(area, ativa));
         let (m, ponteiro, espaco, meio, rolagem, zoom_pinça) = ctx.input(|i| {
             (i.modifiers, i.pointer.hover_pos(), i.key_down(Key::Space), i.pointer.middle_down(), i.smooth_scroll_delta, i.zoom_delta())
         });
@@ -1190,6 +1294,13 @@ impl OzDesign {
         self.desenhista.desenhar(&p, area, vista);
         let info = self.info_vista();
         let guias = self.doc.sessao.overlays(info);
+        // com a ferramenta Prancheta o motor já escreve o nome das pranchetas
+        let nomes = if self.ferramenta == "artboard" { vec![] } else { self.doc.pranchetas() };
+        for (i, (nome, [x, y, _, _])) in nomes.iter().enumerate() {
+            let canto = vista.tela(area, Point::new(*x, *y));
+            let cor = if i == self.prancheta { tema::TEXTO_FRACO } else { tema::ROTULO };
+            p.text(canto - vec2(0.0, 4.0), egui::Align2::LEFT_BOTTOM, format!("{:02} · {nome}", i + 1), mono(9.5), cor);
+        }
         visor::desenhar_guias_do_documento(&p, area, vista, &self.doc.sessao);
         visor::desenhar_selecao(&p, area, vista, &self.doc.sessao);
         visor::desenhar_guias(&p, area, vista, &guias);
@@ -1201,7 +1312,7 @@ impl OzDesign {
     /// Réguas em cima e à esquerda do visor, contadas a partir do canto da prancheta. Arrastar de
     /// uma régua para o desenho cria uma guia (de cima: horizontal; da esquerda: vertical).
     fn reguas(&mut self, ui: &mut egui::Ui, total: Rect, area: Rect) {
-        let Some(vista) = self.vista.or_else(|| Some(Vista::ajustar(area, self.doc.prancheta()))) else { return };
+        let Some(vista) = self.vista.or_else(|| Some(Vista::ajustar(area, self.prancheta_ativa()))) else { return };
         let topo = Rect::from_min_max(Pos2::new(area.left(), total.top()), Pos2::new(total.right(), area.top()));
         let esquerda = Rect::from_min_max(Pos2::new(total.left(), area.top()), Pos2::new(area.left(), total.bottom()));
         let p = ui.painter_at(total);
@@ -1209,7 +1320,7 @@ impl OzDesign {
         p.rect_filled(esquerda, 0.0, tema::FUNDO);
         p.line_segment([topo.left_bottom(), topo.right_bottom()], Stroke::new(1.0, tema::DIVISOR));
         p.line_segment([esquerda.right_top(), esquerda.right_bottom()], Stroke::new(1.0, tema::DIVISOR));
-        let [ox, oy, _, _] = self.doc.prancheta();
+        let [ox, oy, _, _] = self.prancheta_ativa();
         let passo = passo_regua(vista.zoom);
         let traco = Stroke::new(1.0, tema::BORDA_FORTE);
         // de cima
@@ -1597,7 +1708,14 @@ impl eframe::App for OzDesign {
         egui::Panel::left("camadas")
             .default_size(250.0)
             .frame(egui::Frame::new().fill(tema::FUNDO).inner_margin(vec2(12.0, 4.0)).stroke(Stroke::new(1.0, tema::DIVISOR)))
-            .show(ui, |ui| self.camadas(ui));
+            .show(ui, |ui| {
+                egui::Panel::bottom("pranchetas")
+                    .resizable(true)
+                    .default_size(150.0)
+                    .frame(egui::Frame::new().fill(tema::FUNDO).stroke(Stroke::new(1.0, tema::DIVISOR)))
+                    .show(ui, |ui| self.pranchetas(ui));
+                self.camadas(ui);
+            });
         egui::Panel::left("ferramentas").exact_size(52.0).frame(egui::Frame::new().fill(tema::FUNDO).stroke(Stroke::new(1.0, tema::DIVISOR))).show(ui, |ui| self.faixa_ferramentas(ui));
         egui::Panel::right("propriedades")
             .default_size(280.0)

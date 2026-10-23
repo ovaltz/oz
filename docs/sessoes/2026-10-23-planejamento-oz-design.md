@@ -34,3 +34,8 @@ Fase 0 (teste de junção). Dúvidas abertas no fim do plano.
 - 20 testes no app (11 de tela simulando mouse e teclado), 3 no núcleo. Prints conferidos numa tela virtual: topo, camadas, propriedades, caixa de seleção e pontos da Seleção direta.
 - Corrigido antes de enviar (achado nos prints, sem virar bug registrado porque nunca saiu): o menu empurrava o nome do documento e o Exportar para fora; "sem cor" aparecia como "NONE".
 - Para o dono: `docs/testes/roteiro-design-fase-1.md`.
+
+## Fase 1 — continuação ("pode seguir criando")
+- Painel de texto (fonte com busca, estilo, tamanho, espaçamento, alinhamento), gradiente (Cor | Gradiente), alinhar/distribuir, Combinar formas (Pathfinder), janela de tamanho ao clicar com uma forma, réguas e guias, várias pranchetas (lista e ferramenta Prancheta).
+- Achados nos prints e corrigidos antes de enviar: linha do Preenchimento encavalada (virou Cor | Gradiente embaixo); guias não apareciam (o VectorCraft desenha na interface dele; passamos a desenhar no visor); ferramenta Prancheta mostrava as alças na prancheta errada e o nome duplicado.
+- 28 testes no app, 3 no núcleo.

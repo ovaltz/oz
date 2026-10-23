@@ -381,3 +381,36 @@ fn passo_da_regua_fica_legivel_em_qualquer_zoom() {
     }
     assert_eq!(passo_regua(1.0), 100.0);
 }
+
+#[test]
+fn pranchetas_novas_ficam_ao_lado_e_viram_a_ativa() {
+    let mut h = abrir();
+    assert_eq!(h.state().doc.pranchetas()[0].0, "Prancheta 1");
+    h.get_by_label("+").click();
+    h.run_steps(2);
+    let todas = h.state().doc.pranchetas();
+    assert_eq!(todas.len(), 2);
+    assert_eq!(todas[1].0, "Prancheta 2");
+    assert!(todas[1].1[0] > todas[0].1[0] + 1000.0, "à direita da primeira: {todas:?}");
+    assert_eq!(todas[1].1[2], 1080.0, "mesmo tamanho da ativa");
+    assert_eq!(h.state().prancheta, 1);
+    // a vista foi para a nova
+    let app = h.state();
+    let [x, y, l, a] = todas[1].1;
+    assert!(app.area_visor.contains(app.vista.unwrap().tela(app.area_visor, Point::new(x + l / 2.0, y + a / 2.0))));
+    // ferramenta Prancheta pelo atalho
+    h.key_press_modifiers(Modifiers::SHIFT, Key::O);
+    h.run_steps(2);
+    assert_eq!(h.state().ferramenta, "artboard");
+    assert_eq!(h.state().doc.sessao.tool_options()["active"], 1, "a ferramenta começa na prancheta ativa");
+    // clicar na primeira com a ferramenta Prancheta torna ela a ativa (vista com as duas)
+    let area = h.state().area_visor;
+    h.state_mut().vista = Some(crate::visor::Vista::ajustar(area, [0.0, 0.0, 2300.0, 1080.0]));
+    h.run_steps(1);
+    let p = na_tela(&h, 500.0, 500.0);
+    clicar(&mut h, p);
+    assert_eq!(h.state().prancheta, 0);
+    // apagar volta para uma
+    h.state_mut().executar("artboard.delete", json!({"index": 1}));
+    assert_eq!(h.state().doc.pranchetas().len(), 1);
+}

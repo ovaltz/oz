@@ -52,6 +52,24 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 - [ ] 20. **Exportar** (botão no topo): PNG, JPG, SVG e PDF. Abra cada um fora do app.
 - [ ] 21. Arquivo › Exportar › **Illustrator (.ai)** e abra no Illustrator de verdade.
 
-O que **ainda não** tem: janela de tamanho ao clicar sem arrastar com uma forma, régua e guias,
-alinhar e distribuir, gradiente, Pathfinder, painel de texto (fonte e tamanho), pranchetas várias,
-abas Páginas e Telas.
+## Novidades (continuação da Fase 1)
+
+- [ ] 22. Com a **Seleção**, clique num texto: aparece **TEXTO** no painel. Troque a fonte (digite
+  para buscar), o estilo, o tamanho, o espaçamento e o alinhamento.
+- [ ] 23. Com uma forma selecionada, em Preenchimento escolha **Gradiente**. Troque Linear/Radial,
+  o ângulo e as cores; **+** põe mais uma cor; botão direito numa cor tira ela. **Cor** volta.
+- [ ] 24. Selecione duas formas: em **Alinhar**, os 6 botões (esquerda, centro, direita, topo,
+  meio, base). Com uma forma só, alinha na prancheta. Com três ou mais, aparece **Distribuir**.
+- [ ] 25. Duas formas que se cruzam: **Combinar formas** › Unir, Subtrair frente, Interseção...
+  (também no menu **Combinar**).
+- [ ] 26. Retângulo (M) e **clique sem arrastar**: abre a janela de tamanho. Com **Alt**, a forma
+  fica centrada no clique. Estrela: raios e pontas. Linha: comprimento e ângulo.
+- [ ] 27. **Réguas**: arraste da régua de cima para o desenho (guia horizontal amarela) e da
+  esquerda (vertical). Com a Seleção, arraste a guia; Delete apaga a escolhida. **Ctrl+R** esconde
+  as réguas. Exibir › Travar guias / Apagar todas as guias.
+- [ ] 28. **Pranchetas** (embaixo das camadas): **+** cria outra do mesmo tamanho ao lado; clique
+  vai até ela; dois cliques renomeiam; × apaga. **Shift+O** (ferramenta Prancheta) muda o tamanho e
+  a posição da prancheta arrastando.
+
+O que **ainda não** tem: abas Páginas e Telas, painel de amostras (cores salvas), efeitos
+(sombra, desfoque), símbolos, exportar só uma prancheta escolhida.

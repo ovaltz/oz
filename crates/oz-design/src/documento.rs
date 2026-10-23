@@ -141,6 +141,7 @@ impl Documento {
         let camada = d.camadas().first().map(|c| c.id);
         if let Some(id) = camada {
             d.executar("layer.setProps", json!({"ids": [id], "name": "Camada 1"}))?;
+            d.executar("artboard.setProps", json!({"index": 0, "name": "Prancheta 1"}))?;
             d.executar("edit.clearHistory", json!({}))?;
             d.marcar_salvo();
         }
@@ -188,6 +189,14 @@ impl Documento {
             .ok()
             .and_then(|d| d.doc.artboards.first().map(|a| [a.rect.x0, a.rect.y0, a.rect.width(), a.rect.height()]))
             .unwrap_or([0.0, 0.0, 1080.0, 1080.0])
+    }
+
+    /// Todas as pranchetas: (nome, [x, y, largura, altura]).
+    pub fn pranchetas(&self) -> Vec<(String, [f64; 4])> {
+        self.sessao
+            .doc()
+            .map(|d| d.doc.artboards.iter().map(|a| (a.name.clone(), [a.rect.x0, a.rect.y0, a.rect.width(), a.rect.height()])).collect())
+            .unwrap_or_default()
     }
 
     /// Relê a árvore e a seleção, se a revisão mudou.
