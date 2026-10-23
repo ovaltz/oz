@@ -100,3 +100,41 @@ test("resumo fala de lucro, meta e o alerta mais importante", () => {
 test("resumo com poucos dados não tira conclusão", () => {
   assert.match(resumo({ nome: "X", objetivo: "contatos" }, [linha({ investimento: 3 })], []), /poucos dados/);
 });
+
+import { gerarExemplo } from "../src/exemplo.ts";
+import { visaoCliente } from "../src/analise.ts";
+
+test("exemplo inventado é sempre igual para a mesma semente", () => {
+  const a = [{ campanha: "C", anuncio: "A", impressoesDia: 5000, ctr: 0.02, roas: 3, cpm: 30 }];
+  const x = gerarExemplo(a, { inicio: "2026-10-01", dias: 3, semente: 1 });
+  assert.deepEqual(x, gerarExemplo(a, { inicio: "2026-10-01", dias: 3, semente: 1 }));
+  assert.equal(x.length, 3);
+  assert.equal(x[2].data, "2026-10-03");
+});
+
+test("visão geral: cliente fora da meta vem antes de cliente na meta", () => {
+  const atual = (custo: number) => gerarExemplo(
+    [{ campanha: "C", anuncio: "A", impressoesDia: 8000, ctr: 0.02, roas: 0, cpm: 30, custoContato: custo }],
+    { inicio: "2026-10-08", dias: 7, semente: 3 });
+  const ruim = visaoCliente({ nome: "R", objetivo: "contatos", meta: 15 }, atual(22), []);
+  const bom = visaoCliente({ nome: "B", objetivo: "contatos", meta: 15 }, atual(9), []);
+  assert.equal(ruim.situacao, "fora");
+  assert.equal(bom.situacao, "dentro");
+  assert.ok(ruim.atencao > bom.atencao);
+});
+
+test("visão geral com poucos dados não julga", () => {
+  const v = visaoCliente({ nome: "X", objetivo: "vender", meta: 3 }, [linha({ investimento: 5, impressoes: 50 })], []);
+  assert.equal(v.situacao, "poucos_dados");
+  assert.equal(v.valor, null);
+});
+
+test("resumo: fora da meta nunca abre com 'Período bom'; variação < 1% vira 'estável'", () => {
+  const sem = (custo: number, inicio: string) => gerarExemplo(
+    [{ campanha: "C", anuncio: "A", impressoesDia: 8000, ctr: 0.02, roas: 0, cpm: 30, custoContato: custo }],
+    { inicio, dias: 7, semente: 9 });
+  const s = resumo({ nome: "X", objetivo: "contatos", meta: 15 }, sem(22, "2026-10-08"), sem(22, "2026-10-01"));
+  assert.doesNotMatch(s, /Período bom/);
+  assert.doesNotMatch(s, / 0% /);
+  assert.match(s, /Fora da meta/);
+});

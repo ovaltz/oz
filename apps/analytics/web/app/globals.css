@@ -1,0 +1,64 @@
+:root {
+  --fundo: #0a0a0a;
+  --cartao: #141414;
+  --borda: #242424;
+  --texto: #f2f2f2;
+  --suave: #a0a0a0;
+  --bom: #5fd38d;
+  --alerta: #ffb066;
+  --alerta-fundo: #1c140c;
+  --alerta-borda: #3a2a1a;
+  --chance: #8ab4ff;
+  --chance-fundo: #0e1824;
+  --chance-borda: #1d3550;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fundo); color: var(--texto); font-family: Inter, system-ui, sans-serif; font-size: 15px; }
+a { color: inherit; }
+
+.topo { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; padding: 16px 24px; border-bottom: 1px solid #222; }
+.marca { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 21px; letter-spacing: -0.02em; text-decoration: none; }
+.marca-icone { width: 34px; height: 34px; border-radius: 9px; background: var(--texto); display: flex; align-items: center; justify-content: center; }
+.abas { display: flex; flex-wrap: wrap; gap: 4px; background: #151515; border-radius: 999px; padding: 4px; }
+.abas a { padding: 8px 16px; border-radius: 999px; color: #c8c8c8; text-decoration: none; }
+.abas a[aria-current="page"] { background: var(--texto); color: var(--fundo); font-weight: 600; }
+.espaco { flex: 1 1 0; }
+.pilula { background: #151515; border: 1px solid #2a2a2a; color: var(--texto); border-radius: 999px; padding: 9px 16px; font: inherit; text-decoration: none; }
+.botao { background: var(--texto); border: 0; color: var(--fundo); border-radius: 999px; padding: 10px 18px; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+
+.pagina { max-width: 1280px; margin: 0 auto; padding: 28px 24px 48px; display: flex; flex-direction: column; gap: 20px; }
+.rotulo { font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; color: var(--suave); text-transform: uppercase; }
+.cartao { background: var(--cartao); border: 1px solid var(--borda); border-radius: 18px; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.linha { display: flex; flex-wrap: wrap; gap: 16px; }
+.suave { color: var(--suave); }
+.bom { color: var(--bom); }
+.ruim { color: var(--alerta); }
+h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+
+.ajuda { display: inline-flex; width: 18px; height: 18px; border-radius: 50%; border: 1px solid currentColor; align-items: center; justify-content: center; font-size: 11px; cursor: help; opacity: 0.7; }
+
+.tabela { background: var(--cartao); border: 1px solid var(--borda); border-radius: 18px; overflow-x: auto; }
+.tabela-linha { min-width: 860px; display: grid; grid-template-columns: minmax(180px, 1.3fr) 120px 190px 140px minmax(240px, 2fr); gap: 0 16px; align-items: center; padding: 16px 22px; border-bottom: 1px solid #1e1e1e; text-decoration: none; }
+.tabela-linha:last-child { border-bottom: 0; }
+a.tabela-linha:hover { background: #1a1a1a; }
+.tabela-cabeca { font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em; color: var(--suave); padding: 14px 22px; }
+
+.destaque { background: var(--texto); color: var(--fundo); border-radius: 18px; padding: 24px 28px; display: flex; flex-direction: column; gap: 10px; grid-column: span 2; min-width: 0; }
+.destaque .numero { font-size: 76px; font-weight: 700; letter-spacing: -0.04em; line-height: 1; }
+.selo { background: var(--fundo); color: var(--texto); border-radius: 999px; padding: 4px 10px; font-size: 13px; }
+.alerta { border: 1px solid var(--alerta-borda); background: var(--alerta-fundo); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+.alerta strong { color: var(--alerta); }
+.alerta.chance { border-color: var(--chance-borda); background: var(--chance-fundo); }
+.alerta.chance strong { color: var(--chance); }
+.resumo { font-size: 22px; line-height: 1.45; font-weight: 500; margin: 0; }
+.ranking { display: flex; flex-direction: column; gap: 8px; }
+.ranking div { display: flex; justify-content: space-between; gap: 12px; }
+
+@media (max-width: 700px) {
+  .destaque { grid-column: span 1; }
+  .destaque .numero { font-size: 56px; }
+  .resumo { font-size: 18px; }
+}

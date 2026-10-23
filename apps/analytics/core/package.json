@@ -6,5 +6,8 @@
   "scripts": {
     "test": "node --test test/*.test.ts",
     "analisar": "node src/cli.ts"
+  },
+  "exports": {
+    "./*": "./src/*.ts"
   }
 }

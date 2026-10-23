@@ -151,10 +151,15 @@ export function resumo(cliente: Cliente, atual: Linha[], anterior: Linha[]): str
   const ia = indicadores(somar(anterior));
   const valor = i[p.metrica];
   const d = variacao(valor, ia[p.metrica]);
-  const bom = d === null ? null : p.maiorMelhor ? d >= 0 : d <= 0;
+  const estavel = d !== null && Math.abs(d) < 0.01;
+  const bom = d === null || estavel ? null : p.maiorMelhor ? d > 0 : d < 0;
+  const sit = contraMeta(valor, cliente.meta, p.maiorMelhor);
 
   const partes: string[] = [];
-  const abertura = bom === null ? "Período" : bom ? "Período bom" : "Período mais fraco";
+  const abertura =
+    sit === "fora" ? (bom ? "Melhorando, mas fora da meta" : "Atenção")
+    : estavel ? "Período estável"
+    : bom === null ? "Período" : bom ? "Período bom" : "Período mais fraco";
   if (cliente.objetivo === "vender") {
     partes.push(`${abertura}: ${reais(t.valorVendas)} em vendas com ${reais(t.investimento)} investidos (ROAS ${fmt(valor ?? 0)})`);
   } else if (cliente.objetivo === "contatos") {
@@ -164,14 +169,13 @@ export function resumo(cliente: Cliente, atual: Linha[], anterior: Linha[]): str
   } else {
     partes.push(`${abertura}: ${fmt(t.engajamento, 0)} interações e ${fmt(t.seguidores, 0)} seguidores novos`);
   }
-  if (d !== null) partes[0] += `, ${pct(Math.abs(d))} ${(d >= 0) === p.maiorMelhor ? "melhor" : "pior"} que o período anterior`;
+  if (d !== null && !estavel) partes[0] += `, ${pct(Math.abs(d))} ${(d >= 0) === p.maiorMelhor ? "melhor" : "pior"} que o período anterior`;
   partes[0] += ".";
 
   if (cliente.objetivo === "vender" && cliente.margem) {
     const lucro = lucroDosAnuncios(t, cliente.margem);
     partes.push(lucro >= 0 ? `Dando lucro: ${reais(lucro)}.` : `Dando prejuízo: ${reais(-lucro)}.`);
   }
-  const sit = contraMeta(valor, cliente.meta, p.maiorMelhor);
   if (sit === "fora") partes.push(`Fora da meta (${p.nome} ${fmt(cliente.meta!)}).`);
   if (sit === "dentro") partes.push(`Dentro da meta.`);
 
@@ -180,4 +184,34 @@ export function resumo(cliente: Cliente, atual: Linha[], anterior: Linha[]): str
   al.sort((x, y) => prioridade.indexOf(x.tipo) - prioridade.indexOf(y.tipo));
   if (al[0]) partes.push(al[0].texto);
   return partes.join(" ");
+}
+
+export interface VisaoCliente {
+  valor: number | null;
+  variacao: number | null; // contra o período anterior
+  situacao: Situacao;
+  investimento: number;
+  alertaPrincipal: Alerta | null;
+  atencao: number; // maior = precisa mais de atenção (para ordenar a lista)
+}
+
+// Uma linha da visão geral da agência.
+export function visaoCliente(cliente: Cliente, atual: Linha[], anterior: Linha[]): VisaoCliente {
+  const t = somar(atual);
+  const p = PRINCIPAL[cliente.objetivo];
+  const suficiente = temDadosSuficientes(t);
+  const valor = suficiente ? indicadores(t)[p.metrica] : null;
+  const ant = somar(anterior);
+  const d = temDadosSuficientes(ant) ? variacao(valor, indicadores(ant)[p.metrica]) : null;
+  const situacao = suficiente ? contraMeta(valor, cliente.meta, p.maiorMelhor) : "poucos_dados";
+  const al = alertas(atual, anterior, cliente.objetivo);
+  const prioridade: TipoAlerta[] = ["criativo_cansou", "poucos_cliques", "ficando_caro", "oportunidade"];
+  al.sort((x, y) => prioridade.indexOf(x.tipo) - prioridade.indexOf(y.tipo));
+  const piorou = d !== null && (p.maiorMelhor ? d < 0 : d > 0) ? Math.abs(d) : 0;
+  const atencao =
+    (situacao === "fora" ? 100 : 0) +
+    al.filter((a) => a.tipo !== "oportunidade").length * 10 +
+    (al.some((a) => a.tipo === "oportunidade") ? 3 : 0) +
+    piorou;
+  return { valor, variacao: d, situacao, investimento: t.investimento, alertaPrincipal: al[0] ?? null, atencao };
 }
