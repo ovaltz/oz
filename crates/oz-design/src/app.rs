@@ -623,16 +623,36 @@ impl OzDesign {
         // Texto sendo digitado no documento (ferramenta Texto).
         if self.doc.sessao.tool_wants_text() {
             for e in eventos {
-                match e {
+                match e.clone() {
                     egui::Event::Text(t) => {
                         let v = self.info_vista();
                         if let Ok(p) = self.doc.sessao.tool_text(&t, v) {
                             self.tratar_pedidos(p);
                         }
                     }
+                    // Ctrl+A: o texto todo (o motor seleciona o texto quando a ferramenta edita)
+                    egui::Event::Key { key: Key::A, pressed: true, modifiers, .. } if modifiers.command => {
+                        self.executar("select.all", json!({}));
+                    }
                     egui::Event::Key { key, pressed: true, .. } => {
                         if let Some(t) = tecla_do_motor(key) {
                             self.tecla_ferramenta(t, mods);
+                        }
+                    }
+                    // copiar/recortar o trecho escolhido para a área de transferência do Windows
+                    egui::Event::Copy | egui::Event::Cut => {
+                        if let Some(t) = self.texto_escolhido() {
+                            ctx.copy_text(t);
+                            if e == egui::Event::Cut {
+                                self.tecla_ferramenta(ToolKey::Delete, mods);
+                            }
+                        }
+                    }
+                    // colar texto que veio de qualquer programa
+                    egui::Event::Paste(t) => {
+                        let v = self.info_vista();
+                        if let Ok(p) = self.doc.sessao.tool_text(&t, v) {
+                            self.tratar_pedidos(p);
                         }
                     }
                     _ => {}
@@ -655,6 +675,17 @@ impl OzDesign {
                 _ => {}
             }
         }
+    }
+
+    /// O trecho de texto escolhido enquanto a ferramenta Texto edita.
+    pub fn texto_escolhido(&mut self) -> Option<String> {
+        let o = self.doc.sessao.tool_options();
+        let (id, a, b) = (o["editing"].as_u64()?, o["start"].as_u64()?, o["end"].as_u64()?);
+        if a >= b {
+            return None;
+        }
+        let r = self.doc.sessao.execute("text.getRange", &json!({"id": id, "start": a, "end": b})).ok()?;
+        r["text"].as_str().map(str::to_string).filter(|t| !t.is_empty())
     }
 
     fn centro_da_vista(&self) -> [f64; 2] {

@@ -716,3 +716,55 @@ fn image_rgba(caminho: &std::path::Path) -> (usize, Vec<u8>) {
     assert_eq!(info.color_type, png::ColorType::Rgba);
     (info.width as usize, buf)
 }
+
+#[test]
+fn editando_texto_ctrl_a_copia_e_cola() {
+    let mut h = abrir();
+    tecla(&mut h, Key::T);
+    let p = na_tela(&h, 200.0, 300.0);
+    clicar(&mut h, p);
+    h.event(egui::Event::Text("Olá mundo".into()));
+    h.run_steps(2);
+    assert!(h.state().doc.sessao.tool_wants_text(), "editando o texto");
+    ctrl(&mut h, Key::A);
+    assert_eq!(h.state_mut().texto_escolhido().as_deref(), Some("Olá mundo"), "Ctrl+A escolhe o texto todo");
+    // colar de outro programa substitui o escolhido
+    h.event(egui::Event::Paste("Oi".into()));
+    h.run_steps(2);
+    let id = h.state().doc.sessao.tool_options()["editing"].as_u64().unwrap();
+    let r = h.state_mut().executar("text.getRange", json!({"id": id})).unwrap();
+    assert_eq!(r["text"], "Oi");
+}
+
+#[test]
+fn dois_cliques_na_bolinha_viram_caixa_de_texto() {
+    let mut h = abrir();
+    let id = h.state_mut().executar("text.create", json!({"x": 200, "y": 300, "text": "Título", "size": 60})).unwrap()["id"].as_u64().unwrap();
+    h.state_mut().executar("select.set", json!({"ids": [id]}));
+    tecla(&mut h, Key::V);
+    let tipo = |h: &Harness<'_, OzDesign>| {
+        let st = h.state().doc.sessao.doc().unwrap();
+        match &st.doc.node(vectorcraft_doc::NodeId(id)).unwrap().kind {
+            vectorcraft_doc::NodeKind::Text(t) => matches!(t.kind, vectorcraft_doc::TextKind::Area { .. }),
+            _ => panic!("não é texto"),
+        }
+    };
+    assert!(!tipo(&h), "começa como texto de linha");
+    let bolinha = {
+        let app = h.state();
+        let st = app.doc.sessao.doc().unwrap();
+        let caixa = app.doc.sessao.transform_box(&st.selection.objects).unwrap();
+        let w = vectorcraft_tools::typewidget::TypeWidget::of(&st.doc, &st.selection, &caixa, app.vista.unwrap().zoom).expect("bolinha do texto");
+        app.vista.unwrap().tela(app.area_visor, w.at)
+    };
+    h.hover_at(bolinha);
+    h.run_steps(1);
+    for _ in 0..2 {
+        h.drag_at(bolinha);
+        h.run_steps(1);
+        h.drop_at(bolinha);
+        h.run_steps(1);
+    }
+    h.run_steps(2);
+    assert!(tipo(&h), "dois cliques na bolinha: virou caixa de texto");
+}

@@ -365,6 +365,24 @@ pub fn desenhar_selecao(p: &egui::Painter, area: Rect, vista: Vista, sessao: &ve
             p.rect_filled(q, 0.0, Color32::WHITE);
             p.rect_stroke(q, 0.0, Stroke::new(1.0, cor_), egui::StrokeKind::Inside);
         }
+        // A bolinha do texto ao lado da caixa: vazia = texto de linha, cheia = caixa de texto.
+        // Dois cliques nela trocam um pelo outro (o motor faz a troca).
+        if let Some(w) = vectorcraft_tools::typewidget::TypeWidget::of(&st.doc, sel, &caixa, vista.zoom) {
+            let (c, raio) = (t(w.at), vectorcraft_tools::typewidget::RADIUS_PX);
+            p.circle_filled(c, raio, if w.area { cor_ } else { Color32::WHITE });
+            p.circle_stroke(c, raio, Stroke::new(1.0, cor_));
+        }
+    }
+    // Cantos dinâmicos: uma bolinha dentro de cada canto; arrastar arredonda (o motor faz).
+    if matches!(ferramenta, "selection" | "directSelection")
+        && let Some(w) = vectorcraft_tools::corners::CornerWidgets::showing(&st.doc, sel, vista.zoom, ferramenta == "directSelection", true, sessao.prefs.hide_corner_widget_above)
+    {
+        for (id, q) in w.visible_on() {
+            let (c, cor_) = (t(q), cor(st.doc.layer_color(id)));
+            p.circle_filled(c, 3.0, Color32::WHITE);
+            p.circle_stroke(c, 3.0, Stroke::new(1.0, cor_));
+            p.circle_filled(c, 1.0, cor_);
+        }
     }
 }
 
