@@ -4,6 +4,7 @@
 mod app;
 mod arquivo;
 mod documento;
+mod efeitos;
 mod exemplo;
 mod preferencias;
 mod visor;

@@ -581,3 +581,33 @@ fn conta_gotas_copia_a_cor_de_outra_forma() {
     clicar(&mut h, p);
     assert_eq!(h.state().doc.selecao().preenchimento.as_deref(), Some("#ff3b30"));
 }
+
+#[test]
+fn efeitos_aplicar_mudar_esconder_e_tirar() {
+    let mut h = abrir();
+    desenhar_retangulo(&mut h);
+    let app = h.state_mut();
+    let catalogo = app.doc.catalogo_efeitos();
+    assert!(catalogo.len() > 50, "o motor tem o catálogo inteiro: {}", catalogo.len());
+    assert!(catalogo.iter().any(|(id, nome, grupo)| id == "stylize.dropShadow" && nome == "Sombra projetada" && grupo == "Estilizar"));
+    app.aplicar_efeito("stylize.dropShadow");
+    let e = app.doc.selecao().efeitos.clone();
+    assert_eq!(e.len(), 1);
+    assert_eq!(e[0].parametros["opacity"], 75.0);
+    // arrastar a opacidade é um passo só do desfazer
+    for o in [70.0, 60.0, 50.0] {
+        app.mudar_efeito(0, "opacity", json!(o), true);
+    }
+    app.fechar_grupo();
+    assert_eq!(app.doc.selecao().efeitos[0].parametros["opacity"], 50.0);
+    app.desfazer();
+    assert_eq!(app.doc.selecao().efeitos[0].parametros["opacity"], 75.0);
+    h.run_steps(2);
+    // o painel mostra o efeito; o olho esconde, o × tira
+    h.get_by_label("Mostrar Sombra projetada").click();
+    h.run_steps(2);
+    assert!(!h.state().doc.selecao().efeitos[0].visivel);
+    h.get_by_label("Tirar Sombra projetada").click();
+    h.run_steps(2);
+    assert!(h.state().doc.selecao().efeitos.is_empty());
+}

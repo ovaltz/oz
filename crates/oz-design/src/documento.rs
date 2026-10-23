@@ -85,6 +85,8 @@ pub struct Selecao {
     pub contorno_opcoes: Value,
     /// Preenchimento em gradiente do primeiro selecionado.
     pub gradiente: Option<Gradiente>,
+    /// Efeitos ao vivo do primeiro selecionado, na ordem em que são aplicados.
+    pub efeitos: Vec<crate::efeitos::Efeito>,
     /// Estilo do texto, quando o primeiro selecionado é texto.
     pub texto: Option<EstiloTexto>,
 }
@@ -243,6 +245,20 @@ impl Documento {
         }
         if let Some(id) = ids.first() {
             selecao.gradiente = self.gradiente_de(*id);
+            if let Ok(l) = self.sessao.execute("effect.list", &json!({"ids": [id]})) {
+                selecao.efeitos = l["applied"][0]["effects"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .map(|e| crate::efeitos::Efeito {
+                                id: e["id"].as_str().unwrap_or_default().to_string(),
+                                parametros: e["params"].clone(),
+                                visivel: e["visible"].as_bool().unwrap_or(true),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+            }
             if selecao.tipo == "Type"
                 && let Ok(r) = self.sessao.execute("text.getRange", &json!({"id": id, "effective": true}))
             {
@@ -291,6 +307,25 @@ impl Documento {
         };
         let paradas = g.gradient.stops.iter().map(|p| (p.offset, p.color.to_hex().to_lowercase())).collect();
         Some(Gradiente { radial, angulo: g.angle, paradas })
+    }
+
+    /// Todos os efeitos que o motor tem: (id, nome em português, grupo em português).
+    pub fn catalogo_efeitos(&mut self) -> Vec<(String, String, String)> {
+        self.sessao
+            .execute("effect.list", &json!({"ids": []}))
+            .ok()
+            .and_then(|l| {
+                l["catalog"].as_array().map(|c| {
+                    c.iter()
+                        .map(|e| {
+                            let id = e["id"].as_str().unwrap_or_default();
+                            let menu = e["menu"].as_array().and_then(|m| m.last()).and_then(Value::as_str).unwrap_or("");
+                            (id.to_string(), crate::efeitos::nome(id, e["label"].as_str().unwrap_or(id)), crate::efeitos::grupo(menu).to_string())
+                        })
+                        .collect()
+                })
+            })
+            .unwrap_or_default()
     }
 
     /// As famílias de fonte que o motor conhece (as que vêm com ele e as do Windows).

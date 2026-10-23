@@ -18,6 +18,7 @@ use vectorcraft_tools::{Mods, PointerEvent, PointerKind, ScreenFrame, ToolKey};
 
 use crate::arquivo;
 use crate::preferencias::{self, FUNDOS, Preferencias};
+use crate::efeitos;
 use crate::documento::{Documento, EstiloTexto, Gradiente, No, tipo_pt};
 use crate::visor::{self, Desenhista, Vista};
 
@@ -121,6 +122,9 @@ pub struct OzDesign {
     /// Últimas medidas da janela de tamanho, por tipo de forma.
     medidas: Vec<(String, [f64; 2])>,
     ultimas_pontas: u32,
+    /// Efeito com os parâmetros abertos no painel, e o catálogo (lido na primeira vez).
+    efeito_aberto: Option<usize>,
+    catalogo_efeitos: Option<Vec<(String, String, String)>>,
     /// Fontes do motor (lidas na primeira vez que o painel de texto aparece) e a busca.
     fontes: Option<Vec<String>>,
     busca_fonte: String,
@@ -153,6 +157,8 @@ impl OzDesign {
             reguas: true,
             medidas: vec![],
             ultimas_pontas: 5,
+            efeito_aberto: None,
+            catalogo_efeitos: None,
             fontes: None,
             busca_fonte: String::new(),
             pode_fechar: false,
@@ -1096,6 +1102,8 @@ impl OzDesign {
                 self.executar("transparency.set", json!({"blend": m}));
             }
             ui.add_space(12.0);
+            self.secao_efeitos(ui, &sel.efeitos);
+            ui.add_space(12.0);
             self.secao_alinhar(ui, sel.ids.len());
             if sel.ids.len() >= 2 {
                 ui.add_space(12.0);
@@ -1117,6 +1125,126 @@ impl OzDesign {
                     }
                 }
             });
+        }
+    }
+
+    /// Aplica um efeito (com os valores padrão dele) no que está selecionado.
+    pub fn aplicar_efeito(&mut self, id: &str) {
+        if self.executar("effect.apply", json!({"effect": id})).is_some() {
+            self.efeito_aberto = Some(self.doc.selecao().efeitos.len().saturating_sub(1));
+        }
+    }
+
+    /// Muda um parâmetro do efeito `indice` (arrastes seguidos são um passo do desfazer).
+    pub fn mudar_efeito(&mut self, indice: usize, chave: &str, valor: Value, arrastando: bool) {
+        if arrastando {
+            self.comecar_grupo("Efeito");
+        }
+        self.executar("effect.setParams", json!({"index": indice, "params": {chave: valor}}));
+    }
+
+    fn secao_efeitos(&mut self, ui: &mut egui::Ui, efeitos: &[efeitos::Efeito]) {
+        ui.horizontal(|ui| {
+            rotulo(ui, "Efeitos");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.menu_button("+ Efeito", |ui| {
+                    for (id, nome) in efeitos::FAVORITOS {
+                        if ui.button(nome).clicked() {
+                            self.aplicar_efeito(id);
+                            ui.close();
+                        }
+                    }
+                    ui.separator();
+                    let catalogo = self.catalogo_efeitos.get_or_insert_with(|| self.doc.catalogo_efeitos()).clone();
+                    let mut grupos: Vec<String> = vec![];
+                    for (_, _, g) in &catalogo {
+                        if !grupos.contains(g) {
+                            grupos.push(g.clone());
+                        }
+                    }
+                    for g in grupos {
+                        ui.menu_button(&g, |ui| {
+                            egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                                for (id, nome, _) in catalogo.iter().filter(|(_, _, gg)| *gg == g) {
+                                    if ui.button(nome).clicked() {
+                                        self.aplicar_efeito(id);
+                                        ui.close();
+                                    }
+                                }
+                            });
+                        });
+                    }
+                });
+            });
+        });
+        let catalogo = self.catalogo_efeitos.get_or_insert_with(|| self.doc.catalogo_efeitos()).clone();
+        for (i, e) in efeitos.iter().enumerate() {
+            let nome = catalogo.iter().find(|(id, _, _)| *id == e.id).map(|(_, n, _)| n.clone()).unwrap_or_else(|| e.id.clone());
+            let aberto = self.efeito_aberto == Some(i);
+            ui.horizontal(|ui| {
+                let (olho, r) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
+                icones::olho(ui.painter(), olho, if r.hovered() { tema::TEXTO } else { tema::ROTULO }, !e.visivel);
+                if nomear(r, &format!("Mostrar {nome}")).clicked() {
+                    self.executar("effect.setParams", json!({"index": i, "visible": !e.visivel}));
+                }
+                if ui.selectable_label(aberto, &nome).clicked() {
+                    self.efeito_aberto = if aberto { None } else { Some(i) };
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if nomear(ui.small_button("×"), &format!("Tirar {nome}")).on_hover_text("Tirar o efeito").clicked() {
+                        self.executar("effect.remove", json!({"index": i}));
+                        self.efeito_aberto = None;
+                    }
+                });
+            });
+            if aberto && let Some(campos) = e.parametros.as_object() {
+                ui.indent(("efeito", i), |ui| {
+                    egui::Grid::new(("parametros", i)).num_columns(2).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
+                        for (chave, valor) in campos {
+                            if valor.is_array() || valor.is_object() || valor.is_null() {
+                                continue;
+                            }
+                            ui.label(RichText::new(efeitos::parametro(chave)).color(tema::TEXTO_FRACO));
+                            if let Some(mut n) = valor.as_f64() {
+                                let inteiro = valor.is_i64() || valor.is_u64();
+                                let r = ui.add(egui::DragValue::new(&mut n).speed(if inteiro { 0.2 } else { 0.5 }).range(efeitos::faixa(chave)).max_decimals(if inteiro { 0 } else { 1 }));
+                                if r.changed() {
+                                    let v = if inteiro { json!(n.round() as i64) } else { json!(n) };
+                                    self.mudar_efeito(i, chave, v, true);
+                                }
+                            } else if let Some(b) = valor.as_bool() {
+                                let mut b2 = b;
+                                if ui.checkbox(&mut b2, "").changed() {
+                                    self.mudar_efeito(i, chave, json!(b2), false);
+                                }
+                            } else if let Some(t) = valor.as_str() {
+                                if let Some(rgb) = hex(t) {
+                                    let mut c = rgb;
+                                    if ui.color_edit_button_srgb(&mut c).changed() {
+                                        self.mudar_efeito(i, chave, json!(format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])), true);
+                                    }
+                                } else if let Some(ops) = efeitos::opcoes(chave) {
+                                    let atual = ops.iter().find(|(v, _)| *v == t).map(|(_, n)| *n).unwrap_or(t);
+                                    let mut escolha = None;
+                                    egui::ComboBox::from_id_salt(("opcao", i, chave.as_str())).selected_text(atual).show_ui(ui, |ui| {
+                                        for (v, n) in ops {
+                                            if ui.selectable_label(*v == t, *n).clicked() {
+                                                escolha = Some(*v);
+                                            }
+                                        }
+                                    });
+                                    if let Some(v) = escolha {
+                                        self.mudar_efeito(i, chave, json!(v), false);
+                                    }
+                                } else {
+                                    ui.label(RichText::new(t).color(tema::ROTULO));
+                                }
+                            }
+                            ui.end_row();
+                        }
+                    });
+                });
+            }
         }
     }
 
