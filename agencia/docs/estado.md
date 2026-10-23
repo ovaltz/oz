@@ -26,6 +26,10 @@ O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
 - **Protótipo navegável das 6 telas**, no mesmo visual do OZ Analytics (aprovado):
   https://claude.ai/artifact/63hyqrrg7Ek8UdLn8kpHhy (privado). Telas: Hoje, Esteira, Job,
   Clientes, Financeiro e a página de aprovação que o cliente vê (com a marca da agência).
+- **Supabase no ar:** projeto `oz-agencia` (São Paulo) com o banco `0001_base.sql` aplicado
+  pelo dono em 23/10. Conferido de fora, só com a chave pública (`banco/conferir-supabase.sh`,
+  28 verificações): visitante não lê nenhuma tabela, não cria nada, não chama funções internas,
+  e link inventado dá "Link inválido".
 - **Site** (`app/`, Next.js 16.4.2, mesma estrutura do OZ Analytics):
   - `app/core`: prazos, esteira, "o que fazer agora", prazos do mês por culpa, calculadora de
     preço, permissões (espelho do banco), agência de exemplo; resumo pela linha de comando.
@@ -36,17 +40,13 @@ O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
 
 ## Pela metade
 
-- **Supabase:** projeto `oz-agencia` criado pelo dono (São Paulo, tabelas não expostas
-  automaticamente, RLS automático ligado). Falta confirmar que o banco (`0001_base.sql`) foi
-  colado no SQL Editor (conferência: 18 tabelas). O ambiente da IA ainda não alcança
-  `*.supabase.co` (rede bloqueada); o dono precisa liberar o domínio nas configurações.
 - **Segurança:** a chave secreta foi colada no chat em 23/10; o dono deve apagá-la no Supabase
   (Project Settings → API Keys) e criar outra só na hora de publicar, direto na Vercel.
 
 ## Próximo passo
 
-Ligar o site ao Supabase: o dono cria a conta e o projeto (a IA passa o passo a passo), a IA
-aplica o banco, liga o login e passa a gravar mudança de data, status e aprovação. Depois:
+Ligar o site ao Supabase: login (e-mail com link, depois Google), criar a agência, e ler e
+gravar os dados de verdade (clientes, jobs, mudança de data, status, aprovação). Depois:
 regras do armazenamento de arquivos e conexão com o Google Drive.
 
 ## Dúvidas para o dono

@@ -21,6 +21,15 @@ VERBOSO=1 ./testar.sh    # mostra cada verificação
 
 Precisa de Postgres 15 ou mais novo instalado. O banco é temporário e some no fim.
 
+## Conferir o banco no Supabase (de fora)
+
+```
+./conferir-supabase.sh
+```
+
+Usa só a chave pública e confere que um visitante sem conta não lê nem grava nada.
+Rodar depois de toda migração aplicada no Supabase.
+
 ## Como as proteções funcionam (resumo)
 
 | Proteção | Onde |
