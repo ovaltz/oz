@@ -3,6 +3,10 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Relatório com os dois logos
+- O relatório do OZ Analytics leva o logo da agência e o do cliente.
+- Números do painel: o dono pediu ajuda (não é de tráfego); proposta "número principal por objetivo do cliente" em `docs/plano-analytics.md`, aguardando aprovação.
+
 ## 2026-10-23 — Nome e escopo: OZ Analytics, separado da gestão da agência
 - Nome definido: **OZ Analytics**.
 - Fica **separado** do app de gestão da agência (estilo Runrun/Trello). Motivo: juntar seria muita coisa e confuso; a ideia é um app simples de entender.

@@ -51,7 +51,7 @@ caiu 23% em 7d"), **completo** (orgânico + pago + site + conteúdo).
 2. Todos os dados viram um **formato único** (data, plataforma, conta, campanha, conjunto, anúncio/post, criativo, métricas). Painel, ranking e relatório só leem esse formato — assim cada parte é testável sozinha, por linha de comando.
 3. Painel com filtro por cliente, plataforma e período.
 4. Ranking com escolha de métrica e mínimo de gasto/impressões (para um anúncio com 10 impressões não "ganhar").
-5. Relatório: escolher cliente + período → PDF e link público com senha opcional.
+5. Relatório: escolher cliente + período → PDF e link público com senha opcional. Leva **os dois logos** (agência e cliente).
 
 ## Proposta técnica (decisão com impacto; o dono aprova)
 
@@ -73,5 +73,25 @@ Essas aprovações levam dias ou semanas; por isso a Fase 1 começa pela importa
 ## Dúvidas para o dono
 
 1. Aprova a proposta técnica acima?
-2. Quais métricas são as "principais" no painel para você (ex.: ROAS ou CPA)?
-3. Relatório com marca da agência, do cliente, ou escolhível?
+2. Aprova a proposta de números abaixo?
+
+## Números do painel (proposta da IA, o dono não é de tráfego)
+
+Cada cliente recebe um **objetivo** ao ser cadastrado. O objetivo decide o
+**número principal** (grande, no topo, com verde/vermelho contra o período anterior)
+e três números de apoio. O resto fica em "ver mais".
+
+| Objetivo do cliente | Número principal | Apoio |
+| --- | --- | --- |
+| **Vender** (loja, e-commerce) | **ROAS** — cada R$ 1 investido voltou quanto em vendas | Investimento, Vendas (R$), Custo por venda |
+| **Contatos** (WhatsApp, formulário) | **Custo por contato** (CPL) | Investimento, Nº de contatos, Taxa de conversão |
+| **Crescer / alcance** (marca, perfil) | **Custo por mil pessoas alcançadas** (CPM) | Alcance, Seguidores ganhos, Engajamento |
+| **Orgânico** (sem anúncio) | **Engajamento por post** | Alcance, Seguidores ganhos, Visualizações |
+
+Sinais de saúde que aparecem em todos (só quando há problema):
+- **CTR** baixo (menos de 1%): o criativo não chama clique.
+- **Frequência** alta (acima de 3 em 7 dias): o público já viu demais, o criativo cansou.
+- **CPC/CPM** subindo: está ficando caro alcançar as pessoas.
+- **Retenção dos 3 primeiros segundos** (vídeo): o gancho segura ou não.
+
+Cada número tem um "?" com explicação de uma frase, para quem não é de tráfego.
