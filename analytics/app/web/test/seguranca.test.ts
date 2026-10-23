@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { PGlite } from "@electric-sql/pglite";
 import { COMANDOS, TABELAS, migracaoSql, testeVisitanteSql } from "../lib/esquema.ts";
 
-const arquivo = (nome: string) => readFileSync(new URL(`../supabase/migracoes/${nome}`, import.meta.url), "utf8");
+const arquivo = (nome: string) => readFileSync(new URL(`../banco/migracoes/${nome}`, import.meta.url), "utf8");
 
 test("os arquivos de migração estão em dia com lib/esquema.ts (rode `npm run migracao`)", () => {
   assert.equal(arquivo("0001_oz_analytics.sql"), migracaoSql());
@@ -73,6 +73,24 @@ const psqlTudo = (sql: string) => {
   try { return { ok: true, saida: psql(sql) }; } catch (e) { const x = e as { stderr?: string }; return { ok: false, saida: String(x.stderr ?? e) }; }
 };
 
+// Imita o Neon: não existe o papel do visitante (anon) da Data API do Supabase.
+test("Neon (sem papel anon): a conferência passa e acusa permissão dada a outro papel ou a todos", async () => {
+  const db = new PGlite();
+  try {
+    for (const c of COMANDOS) await db.exec(c);
+    const conferir = async () => {
+      try { await db.exec(testeVisitanteSql()); return "ok"; } catch (e) { return String((e as Error).message); }
+    };
+    assert.equal(await conferir(), "ok");
+    await db.exec("create role curioso nologin; grant select on linhas to curioso");
+    assert.match(await conferir(), /FALHOU: curioso tem permissão na tabela linhas/);
+    await db.exec("revoke select on linhas from curioso; grant select on usuarios to public");
+    assert.match(await conferir(), /FALHOU: public tem permissão na tabela usuarios/);
+    await db.exec("revoke select on usuarios from public; alter table sessoes disable row level security");
+    assert.match(await conferir(), /FALHOU: a tabela sessoes está sem RLS/);
+  } finally { await db.close(); }
+});
+
 test("PostgreSQL de verdade: arquivo da migração + arquivo de conferência", { skip: !url && "sem OZ_TESTE_URL" }, () => {
   psql("drop schema public cascade; create schema public;");
   psql(SUPABASE_FALSO.join(";\n") + ";");
@@ -85,7 +103,7 @@ test("PostgreSQL de verdade: arquivo da migração + arquivo de conferência", {
   psql("grant select on clientes to anon;");
   const vazando = psqlTudo(arquivo("0001_teste_visitante.sql"));
   assert.equal(vazando.ok, false);
-  assert.match(vazando.saida, /FALHOU: o visitante \(anon\) tem permissão na tabela clientes/);
+  assert.match(vazando.saida, /FALHOU: anon tem permissão na tabela clientes/);
   // Depois de rodar a migração de novo, volta a ficar trancado.
   psql(arquivo("0001_oz_analytics.sql"));
   assert.ok(psqlTudo(arquivo("0001_teste_visitante.sql")).ok);

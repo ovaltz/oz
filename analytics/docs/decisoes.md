@@ -12,7 +12,7 @@ Decisão de produto é do dono; a IA registra.
   secreta e senha do banco só nas configurações da Vercel, coladas pelo dono. O banco é entregue
   como migração para colar no SQL Editor, com RLS e um teste de que visitante sem conta não lê nada.
 - **IA (técnico):** o app não usa nenhuma das chaves do Supabase; só `DATABASE_URL` (com a senha),
-  na Vercel. Migração em `analytics/app/web/supabase/migracoes/0001_oz_analytics.sql`, gerada de
+  na Vercel. Migração em `analytics/app/web/banco/migracoes/0001_oz_analytics.sql`, gerada de
   `lib/esquema.ts` (fonte única, a mesma que o app usa). RLS em todas as tabelas sem nenhuma policy,
   e `revoke` de tudo para `anon` e `authenticated`. O app conecta como dono das tabelas (não
   afetado pelo RLS). Conferência para colar: `0001_teste_visitante.sql`. Testes automáticos imitam

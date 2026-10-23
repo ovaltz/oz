@@ -1,12 +1,12 @@
 // Estrutura do banco do OZ Analytics, num lugar só. A mesma lista de comandos:
 // - roda quando o app abre (no PC e na hospedagem; tudo "se ainda não existir");
-// - vira o arquivo de migração que o dono cola no SQL Editor do Supabase
-//   (`npm run migracao` gera `supabase/migracoes/0001_oz_analytics.sql`).
+// - vira o arquivo de migração que o dono cola no SQL Editor do Neon
+//   (`npm run migracao` gera `banco/migracoes/0001_oz_analytics.sql`).
 //
-// Segurança no Supabase: o app fala com o banco direto pelo servidor (DATABASE_URL), como dono
-// das tabelas. A Data API do Supabase (chaves sb_publishable/anon) fica trancada: RLS ligado em
-// todas as tabelas, nenhuma regra (policy) que libere linhas e nenhuma permissão para os papéis
-// `anon` (visitante) e `authenticated`. Um visitante sem conta não lê nada.
+// Segurança: o app fala com o banco direto pelo servidor (DATABASE_URL), como dono das tabelas.
+// RLS ligado em todas as tabelas, nenhuma regra (policy) que libere linhas e nenhuma permissão
+// para outros papéis. Se um dia o banco for para o Supabase, os papéis da Data API (`anon` e
+// `authenticated`) também ficam sem permissão. Um visitante sem conta não lê nada.
 
 export const TABELAS = [
   "agencias", "clientes", "importacoes", "linhas", "relatorios",
@@ -111,7 +111,7 @@ export const COMANDOS: string[] = [
   // RLS em todas as tabelas, sem nenhuma regra que libere: pela Data API, ninguém lê nem grava.
   // (O app conecta como dono das tabelas e por isso não é afetado.)
   ...TABELAS.map((t) => `alter table ${t} enable row level security`),
-  // Tira qualquer permissão dos papéis da Data API do Supabase (existem só lá; no PC é pulado).
+  // Tira qualquer permissão dos papéis da Data API do Supabase (só existem lá; no Neon e no PC é pulado).
   `do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'anon') and exists (select 1 from pg_roles where rolname = 'authenticated') then
@@ -125,11 +125,11 @@ $$`,
 const CABECALHO = `-- OZ Analytics · migração 0001 (estrutura inicial + segurança)
 -- Gerado por \`npm run migracao\` a partir de analytics/app/web/lib/esquema.ts. Não editar à mão.
 --
--- Como usar: Supabase → projeto oz-analytics → SQL Editor → New query → colar tudo → Run.
+-- Como usar: Neon → projeto oz-analytics → SQL Editor → colar tudo → Run.
 -- Pode rodar de novo sem problema (tudo é "se ainda não existir").
 --
 -- Segurança: RLS ligado em todas as tabelas, sem nenhuma regra que libere linhas, e nenhuma
--- permissão para anon (visitante) e authenticated. O app usa só a conexão do servidor
+-- permissão para outros papéis (no Supabase, anon e authenticated). O app usa só a conexão do servidor
 -- (DATABASE_URL, guardada na Vercel). Depois de rodar, confira com 0001_teste_visitante.sql.
 `;
 
@@ -141,51 +141,50 @@ export function migracaoSql(): string {
 // visitante sem conta (anon) conseguir ler qualquer tabela. Não muda nada no banco.
 export function testeVisitanteSql(): string {
   const lista = TABELAS.map((t) => `'${t}'`).join(", ");
-  return `-- OZ Analytics · conferência: um visitante sem conta não lê nada
+  return `-- OZ Analytics · conferência: ninguém além do app lê o banco (visitante sem conta não lê nada)
 -- Gerado por \`npm run migracao\`. Cole no SQL Editor e clique em Run, depois da migração 0001.
--- Resultado esperado: "OK: visitante sem conta não lê nenhuma tabela (9 tabelas conferidas)".
--- Não altera nada no banco.
+-- Funciona no Neon e no Supabase. Não altera nada no banco.
+-- Resultado esperado: "OK: só o dono das tabelas tem acesso (9 tabelas conferidas)".
+-- Se aparecer FALHOU, pare e mande a mensagem para a IA.
 
 do $$
 declare
   t text;
   n int;
+  quem text;
   conferidas int := 0;
 begin
   foreach t in array array[${lista}] loop
     if not (select relrowsecurity from pg_class where oid = ('public.' || t)::regclass) then
       raise exception 'FALHOU: a tabela % está sem RLS', t;
     end if;
-    if has_table_privilege('anon', 'public.' || t, 'select')
-       or has_table_privilege('anon', 'public.' || t, 'insert')
-       or has_table_privilege('anon', 'public.' || t, 'update')
-       or has_table_privilege('anon', 'public.' || t, 'delete') then
-      raise exception 'FALHOU: o visitante (anon) tem permissão na tabela %', t;
-    end if;
-    if has_table_privilege('authenticated', 'public.' || t, 'select') then
-      raise exception 'FALHOU: authenticated tem permissão na tabela %', t;
-    end if;
     select count(*) into n from pg_policies where schemaname = 'public' and tablename = t;
     if n > 0 then
       raise exception 'FALHOU: a tabela % tem % regra(s) de acesso (policy); não deveria ter nenhuma', t, n;
     end if;
+    -- Ninguém além do dono da tabela (o app) pode ter permissão; "public" é qualquer um.
+    select coalesce(nullif(a.grantee, 0)::regrole::text, 'public') into quem
+    from pg_class c, aclexplode(c.relacl) a
+    where c.oid = ('public.' || t)::regclass and a.grantee <> c.relowner
+    limit 1;
+    if quem is not null then
+      raise exception 'FALHOU: % tem permissão na tabela %', quem, t;
+    end if;
     conferidas := conferidas + 1;
   end loop;
-  raise notice 'OK: visitante sem conta não lê nenhuma tabela (% tabelas conferidas)', conferidas;
-end
-$$;
+  raise notice 'OK: só o dono das tabelas tem acesso (% tabelas conferidas)', conferidas;
 
--- Segunda prova, como o próprio visitante: tenta ler e precisa ser barrado.
-begin;
-set local role anon;
-do $$
-begin
-  perform 1 from public.clientes limit 1;
-  raise exception 'FALHOU: o visitante conseguiu ler a tabela clientes';
-exception when insufficient_privilege then
-  raise notice 'OK: o visitante foi barrado ao tentar ler clientes';
+  -- No Supabase existe o papel do visitante (anon): tenta ler como ele e precisa ser barrado.
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    begin
+      execute 'set local role anon';
+      perform 1 from public.clientes limit 1;
+      raise exception 'FALHOU: o visitante (anon) conseguiu ler a tabela clientes';
+    exception when insufficient_privilege then
+      raise notice 'OK: o visitante (anon) foi barrado ao tentar ler clientes';
+    end;
+  end if;
 end
 $$;
-rollback;
 `;
 }

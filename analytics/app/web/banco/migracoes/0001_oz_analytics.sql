@@ -1,11 +1,11 @@
 -- OZ Analytics · migração 0001 (estrutura inicial + segurança)
 -- Gerado por `npm run migracao` a partir de analytics/app/web/lib/esquema.ts. Não editar à mão.
 --
--- Como usar: Supabase → projeto oz-analytics → SQL Editor → New query → colar tudo → Run.
+-- Como usar: Neon → projeto oz-analytics → SQL Editor → colar tudo → Run.
 -- Pode rodar de novo sem problema (tudo é "se ainda não existir").
 --
 -- Segurança: RLS ligado em todas as tabelas, sem nenhuma regra que libere linhas, e nenhuma
--- permissão para anon (visitante) e authenticated. O app usa só a conexão do servidor
+-- permissão para outros papéis (no Supabase, anon e authenticated). O app usa só a conexão do servidor
 -- (DATABASE_URL, guardada na Vercel). Depois de rodar, confira com 0001_teste_visitante.sql.
 
 create table if not exists agencias (

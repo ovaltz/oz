@@ -37,7 +37,7 @@ Fase 1 (painel + relatórios) começada. O projeto mora na pasta `analytics/` do
   link com papel Dono / Pode editar / Só vê, mudar papel, link de nova senha, tirar da equipe);
   bloqueio após 5 senhas erradas; quem "só vê" não vê botões de editar e é barrado no servidor.
 - **Banco de dados** PostgreSQL: PGlite no PC (pasta `web/.dados/`), driver `postgres` na hospedagem.
-- **Migração do Supabase** (`web/supabase/migracoes/`): estrutura + RLS trancado + conferência de visitante.
+- **Migração do banco** (`web/banco/migracoes/`): estrutura + RLS trancado + conferência de visitante.
 - Testes: 27 no núcleo + 32 no site, os do banco também contra PostgreSQL de verdade
   (`OZ_TESTE_URL=… npm test`). Fluxo completo testado no navegador (criar, importar, reimportar, painel).
   Roteiro manual: `docs/testes/roteiro-fase1-painel.md`.

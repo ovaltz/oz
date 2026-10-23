@@ -25,7 +25,7 @@ separado** (`oz-analytics`). Nunca usar o projeto `oz-agencia`: um projeto por p
 ### 1b. Criar as tabelas (migração)
 
 1. No projeto `oz-analytics`: **SQL Editor → New query**.
-2. Abrir no repositório `analytics/app/web/supabase/migracoes/0001_oz_analytics.sql`, copiar tudo,
+2. Abrir no repositório `analytics/app/web/banco/migracoes/0001_oz_analytics.sql`, copiar tudo,
    colar e clicar em **Run**. Resultado: "Success. No rows returned".
 3. **New query** de novo, colar `0001_teste_visitante.sql` e **Run**. Resultado esperado nas
    mensagens: "OK: visitante sem conta não lê nenhuma tabela (9 tabelas conferidas)" e
