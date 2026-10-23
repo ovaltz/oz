@@ -95,3 +95,4 @@ sequencial próprio deste projeto: `BUG-0001-descricao-curta.md`.
 | `agencia/docs/sessoes/` | Um resumo por sessão de trabalho. |
 | `agencia/docs/bugs/` | Um arquivo por bug, com histórico completo. |
 | `agencia/docs/testes/` | Roteiros de teste manual. |
+| `agencia/banco/` | Banco de dados (migrações) e testes automáticos (`testar.sh`). |

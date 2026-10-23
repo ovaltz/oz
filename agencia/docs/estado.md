@@ -4,13 +4,23 @@
 
 ## Onde estamos
 
-Planejamento. Nenhum código escrito ainda. O projeto mora provisoriamente na pasta
-`agencia/` do repositório `ovaltz/oz`, com documentos e regras próprios.
+**Banco de dados, primeira versão pronta e testada** (`banco/`). Ainda não há telas nem servidor.
+O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
 
 ## Pronto
 
 - Escopo refeito a partir do resumo da conversa anterior (`docs/escopo.md`).
-- Regras do projeto (`AGENTS.md`) e estrutura de documentos (estado, decisões, sessões, bugs, testes).
+- Regras do projeto (`AGENTS.md`) e estrutura de documentos.
+- **Banco** (`banco/migracoes/0001_base.sql`), feito para Postgres no Supabase:
+  - agências, membros e os 5 perfis; clientes, jobs, equipe do job, histórico;
+  - numeração automática: cliente `0001`, job `0001-0001`, `ORC-0001-0001` (com versão), `CTR-0001`;
+  - datas com motivo e culpa obrigatórios; histórico que ninguém altera;
+  - orçamentos com itens e custo interno separado (margem só para Dono e Financeiro), congelados ao enviar;
+  - aprovação em etapas (em sequência ou em paralelo) por link, registrando nome, data, versão, IP e navegador;
+  - link de acompanhamento do job para o cliente, com a marca da agência e sem nada interno;
+  - arquivos com tipo, tamanho, nome e caminho validados; contratos, cobranças, tabela de serviços, valor/hora.
+- **Os 6 problemas de segurança corrigidos**, cada um com testes que tentam burlar a proteção.
+- **142 verificações automáticas passando** (`banco/testar.sh`).
 
 ## Pela metade
 
@@ -18,14 +28,19 @@ Planejamento. Nenhum código escrito ainda. O projeto mora provisoriamente na pa
 
 ## Próximo passo
 
-O dono escolhe por onde começar:
-1. Schema do banco revisado, com as regras de acesso corrigidas (recomendado pela IA).
-2. Protótipo navegável das telas.
-3. Plano de construção por fases.
-4. Fechar as decisões em aberto.
+Sugestão da IA: **protótipo navegável das telas** (Hoje, Esteira, Job, Clientes, Financeiro e as
+páginas do cliente), já em cima deste banco. Depois: criar o projeto no Supabase e as regras do
+armazenamento de arquivos.
 
 ## Dúvidas para o dono
 
-- O diagnóstico inicial citava 6 problemas de segurança; o resumo só descreve 4.
-  Os itens 5 e 6 do anexo do escopo foram deduzidos. Confirmar.
-- Nome do produto e tipo de agência para o teste (por projeto ou recorrente).
+1. **Supabase** como banco e hospedagem do servidor (proposta; ver `docs/decisoes.md`). Aprova?
+2. Colunas da Esteira: Entrada, Briefing, Produção, Aprovação, Ajustes, Entregue, Cancelado. Servem?
+3. A Criação (e o freelancer) pode mudar o status do próprio job (mover na Esteira)? Hoje pode.
+4. O cliente vê na linha do tempo quando a data de entrega muda (sem motivo nem culpa). Pode?
+5. Atendimento não vê cobranças (só Dono e Financeiro). Correto?
+6. Segundo contrato do mesmo cliente: `CTR-0001-02`. Pode ser assim?
+7. Nomes dos planos (hoje provisórios: teste, essencial, profissional).
+8. O diagnóstico inicial citava 6 problemas de segurança e o resumo só descreve 4.
+   Os itens 5 e 6 do anexo do escopo foram deduzidos. Confirmar.
+9. Nome do produto e tipo de agência para o teste (por projeto ou recorrente).

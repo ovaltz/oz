@@ -13,3 +13,22 @@
 
 ## Próximo passo
 - O dono escolhe: schema do banco (recomendado), protótipo, plano por fases ou decisões em aberto.
+
+---
+
+## Continuação: banco de dados
+
+### Feito
+- Banco completo da primeira versão (`banco/migracoes/0001_base.sql`) com regras de acesso por perfil.
+- 9 arquivos de teste, 142 verificações, todas passando (`banco/testar.sh`).
+- Os 6 problemas de segurança do schema antigo corrigidos, cada um com teste.
+
+### Decisões
+- Postgres no formato do Supabase (proposta, aguarda OK do dono). Detalhes em `decisoes.md`.
+
+### Bugs
+- Nenhum no banco. Três testes estavam escritos errado e foram corrigidos; num deles o
+  próprio banco barrou um atalho do teste, o que confirmou a proteção.
+
+### Próximo passo
+- Dono responde as dúvidas em `estado.md`; sugestão: protótipo navegável das telas.

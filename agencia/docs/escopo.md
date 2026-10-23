@@ -101,3 +101,5 @@ Do diagnóstico inicial das anotações de debate com outra IA:
 6. Links públicos sem escopo limitado (um link podia abrir mais do que o job dele).
 
 > Os itens 5 e 6 foram deduzidos do resumo ("policies frouxas"); confirmar com o Valter.
+
+Todos os 6 estão corrigidos e testados no banco (`banco/testes/`, ver `banco/README.md`).

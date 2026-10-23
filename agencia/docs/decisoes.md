@@ -3,6 +3,26 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Banco de dados: Postgres no formato do Supabase (proposta técnica)
+
+### Técnico (a IA decidiu; impacto registrado — **aguarda o OK do dono para o Supabase**)
+- **Postgres com regras de acesso por linha (RLS)**: o bloqueio de cada perfil fica no banco,
+  como pedido. Escrito no formato do Supabase (login pronto, armazenamento de arquivos, plano
+  gratuito para começar); sai do Supabase sem reescrever, porque é Postgres comum.
+- **Colunas sensíveis só por função**: datas (`alterar_data_job`, com motivo e culpa), status
+  (`mudar_status_job`), aprovação (`criar_rodada_aprovacao`, `decidir_aprovacao`). O usuário
+  logado não tem permissão de escrever nelas direto.
+- **Custo interno em tabela separada** (`orcamento_itens_custo`): é a forma segura de esconder a
+  margem do Atendimento, já que as regras por linha não escondem colunas por perfil.
+- **Links do cliente guardados só como hash** (como senha): quem lê o banco não consegue abrir os links.
+- **IP da aprovação** lido do cabeçalho do Cloudflare (`cf-connecting-ip`), que o navegador não
+  consegue forjar. Conferir no projeto Supabase de verdade.
+- **Nova versão de orçamento substitui as não aprovadas** e cancela os links de aprovação delas.
+  A versão aprovada continua valendo até a nova ser aprovada.
+- **Arquivos no app**: imagens JPG/PNG/WebP/GIF até 10 MB e PDF até 20 MB; SVG recusado (pode
+  esconder código). O resto vai para o Drive.
+- Testes rodam num Postgres temporário (`banco/testar.sh`), sem precisar de conta no Supabase.
+
 ## 2026-10-23 — Projeto separado, com documentos próprios
 
 - O app fica na pasta `agencia/` do repositório `ovaltz/oz` por enquanto; vai para um
