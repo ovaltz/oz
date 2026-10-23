@@ -4,8 +4,9 @@
 
 ## Onde estamos
 
-**Site ligado ao Supabase** (`app/`): entrar pelo e-mail, criar a agência, clientes e jobs, mudar
-data e etapa gravando no banco. A agência de exemplo continua disponível sem login.
+**Site ligado ao Supabase** (`app/`): entrar pelo e-mail, criar a agência, convidar a equipe,
+clientes, jobs, datas e etapas, orçamentos, aprovações pelo link do cliente e cobranças, tudo
+gravando no banco. A agência de exemplo continua disponível sem login.
 Falta publicar na internet (Vercel) para o dono testar o login de verdade.
 O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
 
@@ -44,19 +45,27 @@ O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
   Leitura real de clientes, jobs, equipe e histórico (a Criação recebe só os jobs dela, pelo banco).
   19 testes; conferido no navegador o que dá sem e-mail (redirecionamentos, exemplo, link falso).
   **Não testado ainda:** receber o e-mail e entrar de verdade (precisa do site publicado).
+- **Equipe, orçamentos, aprovações e cobranças reais** (23/10): convites por e-mail
+  (migração 0002, 16 verificações; 174 no banco), tela Equipe, escalar no job; editor de
+  orçamento com custo e cálculo por horas; pedir aprovação com etapas e links (copiar, e-mail,
+  WhatsApp); página do cliente lendo o banco, decisão gravada pelo navegador do cliente;
+  registrar e mudar cobranças. 22 testes no site e núcleo. Passo a passo de publicação em
+  `docs/publicar.md`; `app/web/vercel.json` já configura a Vercel.
 
 ## Pela metade
 
+- **Migração 0002 (convites)** pronta e testada; falta o dono colar no SQL Editor do Supabase.
 - **Segurança:** a chave secreta foi colada no chat em 23/10; o dono deve apagá-la no Supabase
   (Project Settings → API Keys) e criar outra só na hora de publicar, direto na Vercel.
 
 ## Próximo passo
 
-1. Publicar na Vercel (o dono cria a conta; a IA passa o passo a passo) e ajustar no Supabase
-   o endereço do site em Authentication → URL Configuration.
-2. Dono testa: entrar pelo e-mail, criar a agência, um cliente, um job, mudar uma data.
-3. Depois: convidar a equipe, orçamentos e aprovações reais, Google Drive. Depois:
-regras do armazenamento de arquivos e conexão com o Google Drive.
+1. Dono segue `docs/publicar.md`: colar a migração 0002, publicar na Vercel, pôr o endereço
+   do site no Supabase.
+2. Dono testa com `docs/testes/roteiro-site-fase2.md`.
+3. Depois: e-mail próprio (Resend) para convidar a equipe; arquivos (Supabase Storage +
+   Google Drive); PDF do orçamento; link de acompanhamento do job para o cliente;
+   conector com o OZ Analytics.
 
 ## Dúvidas para o dono
 

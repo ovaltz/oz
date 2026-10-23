@@ -71,3 +71,13 @@
 - Site ligado: login por e-mail, criar agência, clientes, jobs, mudar data e etapa no banco.
 - A chave secreta foi colada no chat; pedido ao dono para apagá-la.
 - Próximo: publicar na Vercel para testar o login de verdade.
+
+---
+
+## Continuação: adiantando sem o dono
+
+- Convites (migração 0002 + tela Equipe), orçamentos, aprovações e cobranças reais.
+- Página do cliente lê o banco; a decisão sai do navegador do cliente (IP certo).
+- Passo a passo de publicação (`docs/publicar.md`) e roteiro de teste da fase 2.
+- Achados na conferência: cumprimento "Olá, Dra.." (corrigido com primeiroNome) e cobrança
+  avulsa sem cliente quebraria o Financeiro (corrigido antes de publicar).
