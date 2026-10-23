@@ -51,3 +51,14 @@
 - Planos: básico, essencial, profissional.
 - Banco e testes atualizados (156 verificações); protótipo mostra a etiqueta.
 - Terceiro plano renomeado para PRO.
+
+---
+
+## Continuação: site com dados de exemplo
+
+- `agencia/app/core` (sem tela) e `agencia/app/web` (Next.js), no modelo do OZ Analytics.
+- 6 telas funcionando com a agência de exemplo; "Ver como" para conferir cada perfil.
+- 15 testes, build OK, sem falhas de segurança nas bibliotecas; conferido no navegador.
+- Achado na conferência: a Esteira cortava a última coluna e as datas quebravam linha nos
+  cards; corrigido. Um erro 500 durante o teste era de um servidor antigo ainda rodando, não do código.
+- Próximo: Supabase (precisa do dono criar a conta).

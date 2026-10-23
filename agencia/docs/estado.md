@@ -4,7 +4,8 @@
 
 ## Onde estamos
 
-**Banco de dados, primeira versão pronta e testada** (`banco/`). Ainda não há telas nem servidor.
+**Site funcionando com dados de exemplo** (`app/`), em cima do banco já pronto e testado (`banco/`).
+Ainda não está ligado ao Supabase: nada é gravado e não há login.
 O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
 
 ## Pronto
@@ -22,9 +23,16 @@ O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
 - **Os 6 problemas de segurança corrigidos**, cada um com testes que tentam burlar a proteção.
 - **156 verificações automáticas passando** (`banco/testar.sh`), incluindo as respostas do dono de 23/10
   (etiqueta na mudança de data, cobranças vistas pelo Atendimento com ajustes só pelo Dono, planos).
-- **Protótipo navegável das 6 telas**, no mesmo visual do OZ Analytics (aguarda o OK do dono):
+- **Protótipo navegável das 6 telas**, no mesmo visual do OZ Analytics (aprovado):
   https://claude.ai/artifact/63hyqrrg7Ek8UdLn8kpHhy (privado). Telas: Hoje, Esteira, Job,
   Clientes, Financeiro e a página de aprovação que o cliente vê (com a marca da agência).
+- **Site** (`app/`, Next.js 16.4.2, mesma estrutura do OZ Analytics):
+  - `app/core`: prazos, esteira, "o que fazer agora", prazos do mês por culpa, calculadora de
+    preço, permissões (espelho do banco), agência de exemplo; resumo pela linha de comando.
+  - `app/web`: as 6 telas do protótipo funcionando, com "Ver como" para trocar de perfil;
+    formulário de mudar data com motivo, culpa e etiqueta; página de aprovação do cliente.
+  - 15 testes (11 núcleo + 4 site), build sem erros, `npm audit` limpo; conferido no navegador
+    (computador e celular). Roteiro manual: `docs/testes/roteiro-site-fase1.md`.
 
 ## Pela metade
 
@@ -32,9 +40,9 @@ O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
 
 ## Próximo passo
 
-Nome provisório e pilha (Next.js + Vercel + Supabase) aprovados. Próximo: começar o site de
-verdade em `agencia/app/` com dados de exemplo (como o OZ Analytics), ligar ao banco quando o
-projeto Supabase existir, e as regras do armazenamento de arquivos.
+Ligar o site ao Supabase: o dono cria a conta e o projeto (a IA passa o passo a passo), a IA
+aplica o banco, liga o login e passa a gravar mudança de data, status e aprovação. Depois:
+regras do armazenamento de arquivos e conexão com o Google Drive.
 
 ## Dúvidas para o dono
 

@@ -96,3 +96,4 @@ sequencial próprio deste projeto: `BUG-0001-descricao-curta.md`.
 | `agencia/docs/bugs/` | Um arquivo por bug, com histórico completo. |
 | `agencia/docs/testes/` | Roteiros de teste manual. |
 | `agencia/banco/` | Banco de dados (migrações) e testes automáticos (`testar.sh`). |
+| `agencia/app/` | O site: `core` (contas, testável por linha de comando) e `web` (telas). |
