@@ -108,7 +108,8 @@ Como fica no código (proposta técnica, registrada em decisões):
 
 ## Fases
 
-**Fase 0 — Teste de junção** (como foi no OZ Vídeo): os quatro motores compilam juntos no
+**Fase 0 — Teste de junção: PASSOU (23/10).** Detalhes em `docs/arquitetura-design.md`; roteiro
+manual em `docs/testes/roteiro-design-fase-0.md`. O plano era (como foi no OZ Vídeo): os quatro motores compilam juntos no
 mesmo programa; uma peça desenhada no Vetor entra como Smart Object numa página, num slide e
 numa tela; mudar a peça atualiza os três; exportar PDF, `.pptx` e PNG. Medir tempo de abrir,
 memória e o custo do cache. Se dois motores brigarem por versão de biblioteca, resolver aqui.

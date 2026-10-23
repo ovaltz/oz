@@ -38,6 +38,16 @@ effectcraft-keyframe = { git = "https://github.com/storytold/effectcraft", rev =
 effectcraft-geom = { git = "https://github.com/storytold/effectcraft", rev = "ef74d82902ba486891b02afa87e42963cc9b84cc" }
 effectcraft-host = { git = "https://github.com/storytold/effectcraft", rev = "ef74d82902ba486891b02afa87e42963cc9b84cc" }
 effectcraft-time = { git = "https://github.com/storytold/effectcraft", rev = "ef74d82902ba486891b02afa87e42963cc9b84cc" }
+# OZ Design. VectorCraft 4a7cba0d (2026-10-23)
+vectorcraft-engine = { git = "https://github.com/storytold/vectorcraft", rev = "4a7cba0dd32e4ac249e4dc50af486b89531481aa" }
+# DesignCraft e74208dd (2026-10-22)
+designcraft-engine = { git = "https://github.com/storytold/designcraft", rev = "e74208dd7e0c801d15dfdf926d64cfe5e3b346d3" }
+designcraft-render = { git = "https://github.com/storytold/designcraft", rev = "e74208dd7e0c801d15dfdf926d64cfe5e3b346d3" }
+# DeckCraft (repositório slidecraft) b47195fe (2026-10-22)
+deckcraft-engine = { git = "https://github.com/storytold/slidecraft", rev = "b47195feec0f0fe4220d8943ad1c8add5dad8072" }
+deckcraft-model = { git = "https://github.com/storytold/slidecraft", rev = "b47195feec0f0fe4220d8943ad1c8add5dad8072" }
+# FigCraft 80f91632 (2026-10-22)
+figcraft-engine = { git = "https://github.com/storytold/figcraft", rev = "80f916326fb94f3a88cb24e64f396f564a0ebc06" }
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 oz-ponte = { path = "crates/oz-ponte" }
@@ -57,3 +67,9 @@ opt-level = 1
 # ([patch]) não passam de um projeto para outro: precisam ser repetidas aqui.
 [patch.crates-io]
 hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "ca50d63b773c99f96e75c77ce5a1d21e7c9cda0d", version = "=0.7.2" }
+# Os motores do OZ Design prendem a krilla e o hayro em commits diferentes do craft-libs
+# (c348732, 89dcbb3, ca50d63); o ca50d63 é o mais novo e contém os outros dois.
+hayro = { git = "https://github.com/storytold/craft-libs", rev = "ca50d63b773c99f96e75c77ce5a1d21e7c9cda0d" }
+hayro-interpret = { git = "https://github.com/storytold/craft-libs", rev = "ca50d63b773c99f96e75c77ce5a1d21e7c9cda0d" }
+hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "ca50d63b773c99f96e75c77ce5a1d21e7c9cda0d" }
+krilla = { git = "https://github.com/storytold/craft-libs", rev = "ca50d63b773c99f96e75c77ce5a1d21e7c9cda0d" }

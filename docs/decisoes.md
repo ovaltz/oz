@@ -3,6 +3,15 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — OZ Design, Fase 0 (teste de junção)
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Motores presos** no `Cargo.toml`: vectorcraft `4a7cba0d`, designcraft `e74208dd`, slidecraft (DeckCraft) `b47195fe`, figcraft `80f91632`. Crate novo `oz-design-ponte`.
+- **krilla e hayro no craft-libs `ca50d63`** para todos os motores (o mais novo dos três commits que eles usam; contém os outros). Mudança no OZ Vídeo: `hayro-jbig2` passa do crates.io para o craft-libs, mesma versão 0.3.0; `effectcraft-pdf` compila e os testes do `oz-ponte` passam.
+- **Peça na Apresentação em EMF**, não SVG: o DeckCraft não desenha SVG (lacuna conhecida deles). Como o comando de inserir imagem recusa EMF, a ponte insere em PNG e troca a mídia por EMF no modelo do DeckCraft. O `.pptx` sai com o EMF (vetor). Testar no PowerPoint de verdade.
+- **Nas Telas a ponte troca a peça** (apaga e importa de novo no mesmo lugar), porque o FigCraft importa SVG como camadas editáveis, sem vínculo. Edição feita na peça dentro da tela se perde ao atualizar: decidir na Fase 4 (travar a peça nas Telas ou virar componente).
+- Detalhes em `docs/arquitetura-design.md`.
+
 ## 2026-10-23 — OZ Design: respostas do dono ao plano
 
 ### Produto (o dono decidiu)

@@ -1,0 +1,19 @@
+[package]
+name = "oz-design-ponte"
+description = "OZ Design: ponte entre os motores (Vetor, Páginas, Apresentação, Telas) pelos Smart Objects"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+vectorcraft-engine = { workspace = true }
+designcraft-engine = { workspace = true }
+deckcraft-engine = { workspace = true }
+figcraft-engine = { workspace = true }
+serde_json = { workspace = true }
+deckcraft-model = { workspace = true }
+designcraft-render = { workspace = true }
+base64 = "0.22"
+png = "0.18"

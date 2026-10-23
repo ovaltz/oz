@@ -6,7 +6,9 @@
 
 - **Plano escrito:** `docs/plano-design.md`. Cria-se no Vetor; Páginas (InDesign, com Apresentação/PowerPoint dentro) e Telas (Figma) recebem as peças como Smart Object. Um arquivo `.ozdesign`. Decisões do dono em `docs/decisoes.md` (23/10).
 - **Motores achados:** VectorCraft, DesignCraft, DeckCraft e FigCraft (ArtCraft, MIT/Apache, mesma base do OZ Vídeo). DeckCraft salva `.pptx` com animações, então a parte de PowerPoint fica.
-- **Nenhum código ainda.** Próximo passo: Fase 0, teste de junção (os quatro motores compilando juntos; peça do Vetor como Smart Object numa página, num slide e numa tela; exportar PDF, `.pptx`, PNG).
+- **Fase 0 (teste de junção): PASSOU.** Crate `crates/oz-design-ponte`: os quatro motores compilam juntos (sem conflito, depois de alinhar a biblioteca de PDF); uma peça do Vetor entra numa página (SVG vinculado), num slide (EMF) e numa tela (vetor editável); mudar a cor no Vetor e atualizar troca nas três; exporta PDF, `.pptx` e PNG, e a peça continua vetor nas três. 4 testes (`cargo test -p oz-design-ponte`) e o comando `oz-design-juncao` (gera os arquivos antes/depois com tempos). Tudo em 0,8 s e 110 MB (nuvem, build de desenvolvimento). Detalhes em `docs/arquitetura-design.md`.
+- **Para o dono:** `docs/testes/roteiro-design-fase-0.md` (principal: abrir o `.pptx` no PowerPoint de verdade).
+- **Próximo passo:** Fase 1, aba Vetor: janela do OZ Design com a interface OZ (ferramentas, camadas, propriedades, roda), arquivo `.ozdesign`.
 - **Respostas do dono (23/10):** abas com nomes provisórios; Vetor primeiro; no lugar de modelos prontos, **desdobramento da peça-chave pelo Guia da marca** (Fase 2); `.ozdesign` abre no OZ Vídeo como `.ai` no After (Fase 5); dono tem arquivos reais de todos os formatos (lista em `docs/testes/arquivos-design.md`, arquivos fora do repositório).
 - Guia da marca: no app e pelo PDF do brandbook; desdobramento em Páginas e no Vetor (dono, 23/10).
 - **Dúvidas para o dono:** pasta local dos arquivos de teste do design.

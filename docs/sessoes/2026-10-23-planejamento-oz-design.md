@@ -20,3 +20,10 @@ Fase 0 (teste de junção). Dúvidas abertas no fim do plano.
 - `.ozdesign` abre no OZ Vídeo como `.ai` no After (Fase 5).
 - Dono tem arquivos reais de todos os formatos: lista em `docs/testes/arquivos-design.md`.
 - Guia da marca: no app e pelo PDF. Desdobramento em Páginas e no Vetor.
+
+## Fase 0 — teste de junção (mesmo dia, "pode seguir")
+- Crate `oz-design-ponte` com os quatro motores presos a um commit. Único conflito: krilla/hayro em três commits do craft-libs; resolvido usando o mais novo (`ca50d63`), que o OZ Vídeo já usava. Testes do `oz-ponte` (56) continuam passando.
+- Peça do Vetor como Smart Object: Páginas (SVG vinculado + `links.update`), Apresentação (EMF; o DeckCraft não desenha SVG e recusa EMF no inserir, então a ponte troca a mídia no modelo), Telas (vetor editável, trocado pela ponte).
+- 4 testes: aparece nas três abas, atualiza nas três, exporta PDF/`.pptx`/PNG, continua vetor. Comando `oz-design-juncao` com tempos: 0,8 s no total, 110 MB.
+- Problemas no caminho (não viraram bug nosso; são lacunas dos motores): DeckCraft desenhava um "X" no lugar do SVG; `insert.picture` recusa EMF.
+- Roteiro manual: `docs/testes/roteiro-design-fase-0.md`.

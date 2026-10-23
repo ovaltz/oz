@@ -37,3 +37,6 @@ desktop.ini
 # Segredos
 .env
 .env.*
+
+# Saída do teste de junção do OZ Design
+/oz-design-juncao-saida/
