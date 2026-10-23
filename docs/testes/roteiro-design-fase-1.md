@@ -73,5 +73,27 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
 
 - [ ] 29. O fundo em volta da prancheta é **branco**. Exibir › **Cor do fundo**: troque para Cinza escuro; feche e abra o app: continua a cor escolhida.
 
-O que **ainda não** tem: abas Páginas e Telas, painel de amostras (cores salvas), efeitos
-(sombra, desfoque), símbolos, exportar só uma prancheta escolhida.
+## Para fechar a parte do Illustrator
+
+- [ ] 30. **Colocar imagem**: Arquivo › Colocar imagem (Ctrl+Shift+P) ou arraste uma foto, SVG, PDF
+  ou .ai do Windows para a janela. Salve e reabra: a imagem vai junto no .ozdesign.
+- [ ] 31. **Exportar** (botão do topo ou Ctrl+E): escolha formato, "Prancheta ativa", "Todas as
+  pranchetas" ou "Só o que está selecionado", tamanho (1×, 2×…) e fundo branco.
+- [ ] 32. Duas formas selecionadas, **Ctrl+7**: a de cima recorta a de baixo (máscara).
+  **Ctrl+Alt+7** solta.
+- [ ] 33. Opacidade: troque o **modo de mesclagem** (Multiplicação, Tela, Sobrepor…).
+- [ ] 34. Contorno: **pontas**, **cantos**, **posição** (centro, dentro, fora) e **tracejado**.
+- [ ] 35. **Amostras**: clique numa cor (preenchimento), Shift+clique (contorno), **+** guarda a cor
+  atual, botão direito apaga.
+- [ ] 36. **Conta-gotas (I)**: com uma forma selecionada, clique em outra: copia a cor.
+- [ ] 37. **+ Efeito**: Sombra projetada, Brilho externo, Desfoque… Clique no nome do efeito para
+  abrir os valores; olho esconde; × tira. Em "+ Efeito" estão também todos os outros, por grupo.
+- [ ] 38. **Faixa de ferramentas em grupos**: botão direito num botão com triângulo mostra as
+  outras (Curvatura, Texto em caminho, Polígono, Lápis, Tesoura, Refletir, Construtor de formas,
+  Malha, Mistura…). Atalhos do Illustrator: B, N, Shift+E, C, R, O, S, E, Shift+M, K, G, U, W.
+- [ ] 39. **Símbolos** (aba ao lado de Camadas): selecione uma arte e clique em +. Clique no
+  símbolo para pôr cópias. Mude a cor de uma cópia pela edição do símbolo (dois cliques numa cópia)
+  e veja todas mudarem. "Desvincular do símbolo" solta uma cópia.
+
+O que **ainda não** tem nesta aba: biblioteca de pincéis (o Pincel usa o padrão), estilos gráficos,
+variáveis, perspectiva e gráficos (o motor tem; ficam para quando o dono pedir).

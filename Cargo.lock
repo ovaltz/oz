@@ -6227,6 +6227,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "oz-nucleo",
+ "png",
  "rfd",
  "serde_json",
  "vectorcraft-color",

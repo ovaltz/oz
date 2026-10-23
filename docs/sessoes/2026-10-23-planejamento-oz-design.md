@@ -40,3 +40,9 @@ Fase 0 (teste de junção). Dúvidas abertas no fim do plano.
 - Achados nos prints e corrigidos antes de enviar: linha do Preenchimento encavalada (virou Cor | Gradiente embaixo); guias não apareciam (o VectorCraft desenha na interface dele; passamos a desenhar no visor); ferramenta Prancheta mostrava as alças na prancheta errada e o nome duplicado.
 - 28 testes no app, 3 no núcleo.
 - Fundo da mesa branco e editável (pedido do dono com print do Illustrator).
+
+## Fechando a parte do Illustrator ("tenta finalizar ela")
+- Colocar imagem, janela Exportar, máscara de recorte, mesclagem, contorno completo, amostras, conta-gotas, efeitos ao vivo (catálogo inteiro), 17 grupos de ferramentas com atalhos do Illustrator, símbolos com edição por dois cliques.
+- BUG-0006 (painel alargava e o desenho pulava no meio do arraste): achado por teste, corrigido; a primeira tentativa (posição ao soltar) não era a causa e ficou anotada.
+- Testes de tela passaram a simular o relógio em 1/60 s (o padrão de 0,25 s do simulador tornava impossível um duplo clique).
+- 43 testes no app. Aba Vetor ~90%; OZ Design ~27%.

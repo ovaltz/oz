@@ -137,6 +137,8 @@ pub struct Estado {
     pub titulo: String,
     pub objetos: u64,
     pub amostras: Vec<Amostra>,
+    /// Símbolos do documento: (nome, quantas cópias estão no desenho).
+    pub simbolos: Vec<(String, u64)>,
 }
 
 pub struct Documento {
@@ -285,7 +287,14 @@ impl Documento {
                 })
             })
             .unwrap_or_default();
+        let simbolos = self
+            .sessao
+            .execute("symbol.list", &json!({}))
+            .ok()
+            .and_then(|l| l["symbols"].as_array().map(|a| a.iter().map(|s| (s["name"].as_str().unwrap_or_default().to_string(), s["instances"].as_u64().unwrap_or(0))).collect()))
+            .unwrap_or_default();
         self.estado = Estado {
+            simbolos,
             amostras,
             revisao: rev,
             camadas,

@@ -196,6 +196,10 @@ pub struct OzDesign {
     /// A prancheta ativa (índice): réguas contam dela, Ctrl+0 ajusta nela.
     pub prancheta: usize,
     renomeando_prancheta: Option<(usize, String)>,
+    /// Símbolo em edição: (nome, ids da arte solta).
+    pub editando_simbolo: Option<(String, Vec<u64>)>,
+    /// Painel da esquerda na aba Símbolos (senão, Camadas).
+    pub aba_simbolos: bool,
     /// A ferramenta que cada grupo da faixa mostra (a última usada nele).
     mostradas: Vec<&'static str>,
     /// Réguas e guias aparecendo (Ctrl+R).
@@ -235,6 +239,8 @@ impl OzDesign {
             arquivo_preferencias: preferencias::caminho(),
             prancheta: 0,
             renomeando_prancheta: None,
+            editando_simbolo: None,
+            aba_simbolos: false,
             mostradas: GRUPOS.iter().map(|g| g[0].id).collect(),
             reguas: true,
             medidas: vec![],
@@ -707,6 +713,7 @@ impl OzDesign {
         }
         match key {
             Key::Delete | Key::Backspace => self.apagar(),
+            Key::Escape if self.editando_simbolo.is_some() => self.concluir_simbolo(),
             Key::Q if !repetida => self.roda = self.ultimo_ponteiro.or(Some(self.area_visor.center())),
             _ => {
                 if let Some(t) = tecla_do_motor(key).filter(|t| matches!(t, ToolKey::Enter | ToolKey::Escape | ToolKey::Up | ToolKey::Down | ToolKey::Left | ToolKey::Right)) {
@@ -840,6 +847,7 @@ impl OzDesign {
                 ("Enviar para trás", "Ctrl+Shift+[", "object.arrange.sendToBack"),
                 ("Criar máscara de recorte", "Ctrl+7", "object.clippingMask.make"),
                 ("Soltar máscara de recorte", "Ctrl+Alt+7", "object.clippingMask.release"),
+                ("Desvincular do símbolo", "", "symbol.breakLink"),
                 ("Travar", "Ctrl+2", "object.lock"),
                 ("Destravar tudo", "Ctrl+Alt+2", "object.unlockAll"),
                 ("Esconder", "Ctrl+3", "object.hide"),
@@ -1004,6 +1012,101 @@ impl OzDesign {
                 } else if resp.clicked() {
                     self.ir_para_prancheta(i);
                 }
+            }
+        });
+    }
+
+    /// Camadas | Símbolos, como as abas do painel da esquerda do protótipo.
+    fn abas_esquerda(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(10.0);
+        egui::Frame::new().fill(tema::SUPERFICIE_2).stroke(Stroke::new(1.0, tema::BORDA)).corner_radius(255).inner_margin(2.0).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                for (aba, nome) in [(false, "Camadas"), (true, "Símbolos")] {
+                    let ativa = self.aba_simbolos == aba;
+                    let b = egui::Button::new(RichText::new(nome).color(if ativa { tema::FUNDO } else { tema::ROTULO })).fill(if ativa { tema::DESTAQUE } else { Color32::TRANSPARENT }).corner_radius(255).stroke(Stroke::NONE);
+                    if ui.add(b).clicked() {
+                        self.aba_simbolos = aba;
+                    }
+                }
+            });
+        });
+        if self.aba_simbolos {
+            self.simbolos(ui);
+        } else {
+            self.camadas(ui);
+        }
+    }
+
+    /// Transforma a seleção num símbolo (ela vira a primeira cópia).
+    pub fn novo_simbolo(&mut self) {
+        let n = self.doc.estado().simbolos.len() + 1;
+        self.executar("symbol.new", json!({"name": format!("Símbolo {n}"), "registration": 4}));
+    }
+
+    /// Começa a editar o símbolo da cópia selecionada (a cópia vira arte solta até Concluir).
+    pub fn editar_simbolo(&mut self) {
+        if let Some(r) = self.executar("symbol.edit", json!({})) {
+            let nome = r["name"].as_str().unwrap_or_default().to_string();
+            let ids = r["ids"].as_array().map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+            self.editando_simbolo = Some((nome, ids));
+        }
+    }
+
+    /// Grava a arte editada no símbolo: todas as cópias atualizam.
+    pub fn concluir_simbolo(&mut self) {
+        if let Some((nome, ids)) = self.editando_simbolo.take() {
+            self.executar("symbol.update", json!({"name": nome, "ids": ids}));
+        }
+    }
+
+    /// Põe uma cópia do símbolo no centro da vista.
+    pub fn colocar_simbolo(&mut self, nome: &str) {
+        let c = self.vista.map(|v| v.centro).unwrap_or(Point::ZERO);
+        if let Some(r) = self.executar("symbol.place", json!({"name": nome, "x": c.x, "y": c.y})) {
+            self.executar("select.set", json!({"ids": [r["id"].clone()]}));
+        }
+    }
+
+    fn simbolos(&mut self, ui: &mut egui::Ui) {
+        let simbolos = self.doc.estado().simbolos.clone();
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            rotulo(ui, &format!("Símbolos · {}", simbolos.len()));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let pode = !self.doc.selecao().ids.is_empty();
+                if nomear(ui.add_enabled(pode, egui::Button::new("+").small()), "Novo símbolo").on_hover_text("Transformar a seleção em símbolo").on_disabled_hover_text("Selecione a arte que vai virar símbolo").clicked() {
+                    self.novo_simbolo();
+                }
+            });
+        });
+        ui.add_space(6.0);
+        if simbolos.is_empty() {
+            ui.label(RichText::new("Símbolo é uma arte reutilizável: edite uma vez e todas as cópias mudam. Selecione a arte e clique em +.").small().color(tema::TEXTO_FRACO));
+        }
+        egui::ScrollArea::vertical().id_salt("lista_simbolos").auto_shrink([false, false]).show(ui, |ui| {
+            for (nome, usos) in &simbolos {
+                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+                if resp.hovered() {
+                    ui.painter().rect_filled(r, 6.0, tema::SUPERFICIE);
+                }
+                ui.painter().text(Pos2::new(r.left() + 8.0, r.center().y), egui::Align2::LEFT_CENTER, nome, egui::FontId::proportional(12.5), tema::TEXTO);
+                let n = if *usos == 1 { "1 USO".to_string() } else { format!("{usos} USOS") };
+                ui.painter().text(Pos2::new(r.right() - 8.0, r.center().y), egui::Align2::RIGHT_CENTER, n, mono(9.5), tema::ROTULO);
+                let resp = nomear(resp, nome).on_hover_text("Clique: colocar uma cópia · botão direito: mais");
+                if resp.clicked() {
+                    self.colocar_simbolo(nome);
+                }
+                resp.context_menu(|ui| {
+                    if ui.button("Colocar uma cópia").clicked() {
+                        self.colocar_simbolo(nome);
+                        ui.close();
+                    }
+                    if ui.button("Apagar símbolo (as cópias viram arte comum)").clicked() {
+                        self.executar("symbol.delete", json!({"name": nome, "expandInstances": true}));
+                        ui.close();
+                    }
+                });
             }
         });
     }
@@ -1225,6 +1328,12 @@ impl OzDesign {
                 let mut botoes = vec![("Frente", "object.arrange.bringToFront"), ("Trás", "object.arrange.sendToBack"), ("Agrupar", "object.group"), ("Desagrupar", "object.ungroup")];
                 if sel.ids.len() >= 2 {
                     botoes.push(("Máscara de recorte", "object.clippingMask.make"));
+                }
+                if sel.tipo == "Symbol" {
+                    botoes.push(("Desvincular do símbolo", "symbol.breakLink"));
+                    if ui.button("Editar símbolo").on_hover_text("Ou dois cliques na cópia").clicked() {
+                        self.editar_simbolo();
+                    }
                 }
                 if sel.tipo == "Clip Group" {
                     botoes.push(("Soltar máscara", "object.clippingMask.release"));
@@ -1698,7 +1807,13 @@ impl OzDesign {
                 self.ponteiro(PointerKind::Down, em_doc(p), mods);
                 self.ponteiro(PointerKind::Up, em_doc(p), mods);
                 if resp.double_clicked() {
-                    self.ponteiro(PointerKind::DoubleClick, em_doc(p), mods);
+                    // dois cliques numa cópia de símbolo com a Seleção: edita o símbolo
+                    let sel = self.doc.selecao();
+                    if self.ferramenta == "selection" && sel.ids.len() == 1 && sel.tipo == "Symbol" {
+                        self.editar_simbolo();
+                    } else {
+                        self.ponteiro(PointerKind::DoubleClick, em_doc(p), mods);
+                    }
                 }
             } else if resp.hovered() && !resp.dragged() && ctx.input(|i| i.pointer.delta() != Vec2::ZERO) && let Some(p) = ponteiro {
                 self.ponteiro(PointerKind::Move, em_doc(p), mods);
@@ -1751,6 +1866,21 @@ impl OzDesign {
         visor::desenhar_guias_do_documento(&p, area, vista, &self.doc.sessao, self.preferencias.fundo_claro());
         visor::desenhar_selecao(&p, area, vista, &self.doc.sessao);
         visor::desenhar_guias(&p, area, vista, &guias);
+        // editando um símbolo: faixa com o nome e Concluir
+        if let Some((nome, _)) = self.editando_simbolo.clone() {
+            let faixa = Rect::from_center_size(Pos2::new(area.center().x, area.top() + 28.0), vec2(330.0, 30.0));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(faixa), |ui| {
+                egui::Frame::new().fill(tema::DESTAQUE).corner_radius(255).inner_margin(vec2(12.0, 4.0)).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(format!("Editando “{nome}”")).color(tema::FUNDO).font(tema::forte(12.5)));
+                        let b = egui::Button::new(RichText::new("Concluir").color(tema::DESTAQUE)).fill(tema::FUNDO).corner_radius(255);
+                        if ui.add(b).on_hover_text("Atualiza todas as cópias (Esc)").clicked() {
+                            self.concluir_simbolo();
+                        }
+                    });
+                });
+            });
+        }
         // abas por cima do visor, como "Vídeo completo | Só motion" no OZ Vídeo
         let canto = Rect::from_min_size(area.min + vec2(14.0, 12.0), vec2(300.0, 32.0));
         ui.scope_builder(egui::UiBuilder::new().max_rect(canto), |ui| self.abas(ui));
@@ -2244,7 +2374,7 @@ impl eframe::App for OzDesign {
                     .default_size(150.0)
                     .frame(egui::Frame::new().fill(tema::FUNDO).stroke(Stroke::new(1.0, tema::DIVISOR)))
                     .show(ui, |ui| self.pranchetas(ui));
-                self.camadas(ui);
+                self.abas_esquerda(ui);
             });
         egui::Panel::left("ferramentas").exact_size(52.0).frame(egui::Frame::new().fill(tema::FUNDO).stroke(Stroke::new(1.0, tema::DIVISOR))).show(ui, |ui| self.faixa_ferramentas(ui));
         // Largura só muda quando a pessoa arrasta a borda: o conteúdo nunca alarga o painel (senão

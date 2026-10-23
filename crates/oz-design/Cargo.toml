@@ -29,4 +29,5 @@ rfd = "0.17"
 
 [dev-dependencies]
 egui_kittest = { version = "0.36", features = ["eframe"] }
+png = "0.18"
 

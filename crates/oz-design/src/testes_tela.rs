@@ -9,7 +9,9 @@ use super::*;
 use crate::preferencias::Preferencias;
 
 fn abrir() -> Harness<'static, OzDesign> {
-    let mut h = Harness::builder().with_size(vec2(1440.0, 900.0)).build_eframe(|cc| OzDesign::new(cc));
+    // passo de 1/60 s, como uma tela de verdade (o padrão do simulador é 0,25 s: lento demais
+    // para dois cliques)
+    let mut h = Harness::builder().with_size(vec2(1440.0, 900.0)).with_step_dt(1.0 / 60.0).build_eframe(|cc| OzDesign::new(cc));
     // os testes não mexem nas preferências do PC
     h.state_mut().preferencias = Preferencias::default();
     h.state_mut().arquivo_preferencias = None;
@@ -647,4 +649,70 @@ fn pincel_desenha_e_girar_gira() {
     arrastar(&mut h, c, d);
     let depois = h.state().doc.selecao().caixa.unwrap();
     assert!((antes[2] - depois[2]).abs() > 5.0 || (antes[3] - depois[3]).abs() > 5.0, "girou: {antes:?} → {depois:?}");
+}
+
+#[test]
+fn simbolo_criar_colocar_copias_e_desvincular() {
+    let mut h = abrir();
+    desenhar_retangulo(&mut h);
+    h.state_mut().aba_simbolos = true;
+    h.run_steps(2);
+    h.get_by_label("Novo símbolo").click();
+    h.run_steps(2);
+    assert_eq!(h.state().doc.estado().simbolos, vec![("Símbolo 1".to_string(), 1)]);
+    assert_eq!(objetos(&h)[0].0, "Symbol", "a arte virou a primeira cópia do símbolo");
+    h.get_by_label("Símbolo 1").click();
+    h.run_steps(2);
+    assert_eq!(h.state().doc.estado().simbolos[0].1, 2, "duas cópias");
+    assert_eq!(objetos(&h).len(), 2);
+    // desvincular uma cópia: vira arte comum e o símbolo fica com uma
+    h.state_mut().executar("symbol.breakLink", json!({}));
+    assert_eq!(h.state().doc.estado().simbolos[0].1, 1);
+}
+
+#[test]
+fn dois_cliques_numa_copia_edita_o_simbolo_e_todas_mudam() {
+    let mut h = abrir();
+    desenhar_retangulo(&mut h);
+    h.state_mut().novo_simbolo();
+    h.state_mut().colocar_simbolo("Símbolo 1");
+    // a cópia nova está no centro da vista; a primeira continua em (100..500, 100..400)
+    tecla(&mut h, Key::V);
+    let p = na_tela(&h, 300.0, 250.0);
+    h.hover_at(p);
+    h.run_steps(1);
+    for _ in 0..2 {
+        h.drag_at(p);
+        h.run_steps(1);
+        h.drop_at(p);
+        h.run_steps(1);
+    }
+    h.run_steps(2);
+    assert_eq!(h.state().editando_simbolo.as_ref().map(|e| e.0.as_str()), Some("Símbolo 1"), "dois cliques entram no símbolo");
+    // pinta de vermelho e conclui com Esc
+    h.state_mut().executar("paint.setFill", json!({"color": "#ff0000"}));
+    tecla(&mut h, Key::Escape);
+    assert!(h.state().editando_simbolo.is_none());
+    assert_eq!(h.state().doc.estado().simbolos[0].1, 2, "as duas cópias continuam ligadas ao símbolo");
+    // as duas cópias saem vermelhas na exportação
+    let pasta = pasta_teste("simbolo");
+    let png = pasta.join("p.png");
+    assert!(h.state_mut().exportar_para(&png, "png", Alcance::Ativa, 0.25, false));
+    let img = image_rgba(&png);
+    let (cx, cy) = (h.state().vista.unwrap().centro.x, h.state().vista.unwrap().centro.y);
+    for (x, y) in [(300.0, 250.0), (cx, cy)] {
+        let px = img.1[((y * 0.25) as usize * img.0 + (x * 0.25) as usize) * 4..][..3].to_vec();
+        assert_eq!(px, vec![255, 0, 0], "cópia em ({x}, {y}) vermelha");
+    }
+}
+
+/// (largura, pixels RGBA) de um PNG.
+fn image_rgba(caminho: &std::path::Path) -> (usize, Vec<u8>) {
+    let dados = std::fs::read(caminho).unwrap();
+    let decoder = png::Decoder::new(std::io::Cursor::new(dados));
+    let mut leitor = decoder.read_info().unwrap();
+    let mut buf = vec![0; leitor.output_buffer_size().unwrap()];
+    let info = leitor.next_frame(&mut buf).unwrap();
+    assert_eq!(info.color_type, png::ColorType::Rgba);
+    (info.width as usize, buf)
 }
