@@ -9,7 +9,9 @@ português simples, sem jargão desnecessário.
 
 > **Outros projetos neste repositório.** A pasta `agencia/` é um produto separado
 > (app de gestão para agências), com seu próprio `agencia/AGENTS.md` e `agencia/docs/`.
-> Ao trabalhar nela, siga as regras de lá e não use o `docs/` da raiz.
+> A pasta `analytics/` também é um produto separado (OZ Analytics, análise de tráfego e
+> redes sociais), com seu próprio `analytics/AGENTS.md` e `analytics/docs/`.
+> Ao trabalhar numa delas, siga as regras de lá e não use o `docs/` da raiz.
 
 ## 1. Começo de toda sessão
 

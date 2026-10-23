@@ -1,9 +1,9 @@
-# Roteiro de teste manual — OZ Analytics
+# Roteiro de teste manual — Fase 1 · painel
 
 ## Como abrir (no PC, uma vez)
 
 1. Instale o Node.js 22 (nodejs.org, botão "LTS").
-2. Abra o terminal na pasta `apps/analytics` do repositório e rode `npm install` (só na primeira vez).
+2. Abra o terminal na pasta `analytics/app` do repositório e rode `npm install` (só na primeira vez).
 3. Rode `npm run dev` e abra http://localhost:3000 no navegador.
 
 ## O que conferir

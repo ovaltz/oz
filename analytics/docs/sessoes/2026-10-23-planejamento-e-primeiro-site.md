@@ -1,0 +1,26 @@
+# 2026-10-23 — Planejamento, protótipo e primeiro site
+
+## Feito
+- O dono pediu um app novo de análise e tráfego. Planejamento por perguntas e respostas:
+  web; Meta, TikTok, YouTube/Google Ads, GA4; uso próprio + agência; Fase 1 painel + relatórios.
+- Nome definido: **OZ Analytics**, separado do app de gestão da agência.
+- Números do painel por objetivo do cliente (o dono não é de tráfego), meta, lucro, frase de
+  resumo, alertas, destaques, Claude por conector + botão, acompanhar e ajustar (não criar
+  campanhas), visão geral dos clientes e calendário de campanhas.
+- Núcleo sem tela (`analytics/app/core`) com testes.
+- Protótipo visual com 5 telas, aprovado.
+- Primeiro site (`analytics/app/web`): visão geral dos clientes e painel do cliente.
+- Projeto movido para a pasta `analytics/`, com regras e documentos próprios; o `docs/` da
+  raiz voltou a ser só do OZ Studio.
+
+## Decisões
+- Todas em `decisoes.md` (2026-10-23).
+
+## Bugs
+- Encontrado e corrigido antes de existir a pasta de bugs: o resumo dizia "Período bom"
+  para cliente fora da meta e com variação de 0%. Teste: `core/test/core.test.ts`,
+  "resumo: fora da meta nunca abre com 'Período bom'…". Nenhum aberto.
+- Next.js 16.4.0 tinha falha de segurança crítica; trocado pela 16.4.2.
+
+## Próximo passo
+- Banco de dados + cadastro de cliente + importar planilha pela tela.

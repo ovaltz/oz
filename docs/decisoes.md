@@ -3,44 +3,6 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
-## 2026-10-23 — OZ Analytics: visão geral dos clientes e calendário de campanhas
-- Painel é por cliente; nova tela de visão geral da agência.
-- Calendário de entregas por contrato (criativos/campanhas por semana), com aviso de atraso. Ideia do dono.
-- Limite: só lançamentos de anúncios; tarefas ficam no app de gestão da agência, que depois ganha um conector para cruzar os dados (filtro de visibilidade, avisos de tráfego).
-
-## 2026-10-23 — OZ Analytics: acompanhar e ajustar, não criar campanhas
-- Acompanha quase em tempo real (15–60 min) e permite ações rápidas (pausar/ativar, verba, duplicar) com confirmação. Criar campanha fica no gerenciador de cada plataforma. Motivo: manter o app simples, aprovação mais leve e menos risco com dinheiro do cliente.
-
-## 2026-10-23 — OZ Analytics: itens que faltavam (aprovados)
-- Acesso do cliente, segurança/LGPD, histórico diário, cliente de exemplo e custo entram na Fase 1; avisos, fuso/moeda e ligações com outros apps depois. Ver `docs/plano-analytics.md`.
-
-## 2026-10-23 — Claude no OZ Analytics: conector + botão
-- Aprovado: conector MCP (usa a assinatura do dono no app do Claude) e botão "Levar para o Claude". API paga fica para depois; sem ela, textos automáticos por regras.
-
-## 2026-10-23 — OZ Analytics: melhorias, Claude e técnica aprovados
-- Dono aprovou: meta, lucro, frase de resumo, objetivo por campanha, mínimo de dados, novos dados e destaques, Claude "sugere, você aprova", proposta técnica (Next.js + PostgreSQL). Detalhes em `docs/plano-analytics.md`.
-- Dono quer evitar custo com o Claude: proposta de conector MCP (usa a assinatura dele no app do Claude) + botão "Levar para o Claude" + API opcional.
-
-## 2026-10-23 — Relatório com os dois logos
-- O relatório do OZ Analytics leva o logo da agência e o do cliente.
-- Números do painel: o dono pediu ajuda (não é de tráfego); proposta "número principal por objetivo do cliente" em `docs/plano-analytics.md`, aguardando aprovação.
-
-## 2026-10-23 — Nome e escopo: OZ Analytics, separado da gestão da agência
-- Nome definido: **OZ Analytics**.
-- Fica **separado** do app de gestão da agência (estilo Runrun/Trello). Motivo: juntar seria muita coisa e confuso; a ideia é um app simples de entender.
-
-## 2026-10-23 — Novo app: OZ Analytics
-
-### Produto (o dono decidiu)
-- App novo de análise e tráfego: analisar dados e criativos, ranquear, agendar e publicar, gerar relatórios, estratégia de conteúdo.
-- **Web** (navegador), para publicar agendado com o PC desligado e abrir no celular.
-- Plataformas: Meta (Instagram/Facebook + Ads), TikTok (+ Ads), YouTube / Google Ads, Google Analytics.
-- Para uso próprio **e** agência com clientes.
-- Fase 1: painel + relatórios. Plano em `docs/plano-analytics.md`.
-
-### Técnico (proposta da IA, aguardando o dono)
-- Next.js + TypeScript, PostgreSQL, fila de tarefas; pasta `apps/analytics/`. Fase 1 começa importando planilhas (CSV/XLSX) porque as APIs das plataformas exigem aprovação demorada.
-
 ## 2026-10-23 — Formato duplo: cópias sincronizadas (no lugar do espelho)
 
 ### Produto (o dono decidiu)
