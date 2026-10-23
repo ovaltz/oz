@@ -7,6 +7,10 @@ O dono do projeto é designer e não programa. Ele decide produto, design e
 prioridades; a IA escreve, testa e documenta o código. Explique as coisas em
 português simples, sem jargão desnecessário.
 
+> **Outros projetos neste repositório.** A pasta `agencia/` é um produto separado
+> (app de gestão para agências), com seu próprio `agencia/AGENTS.md` e `agencia/docs/`.
+> Ao trabalhar nela, siga as regras de lá e não use o `docs/` da raiz.
+
 ## 1. Começo de toda sessão
 
 1. Leia `docs/estado.md` (onde paramos).
