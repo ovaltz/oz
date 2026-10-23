@@ -18,3 +18,6 @@
 
 ## Referências de produto
 - CapCut (presets de legenda), Animation Composer / Mister Horse (biblioteca de presets e modelo de packs), Opus Clip (análise, sem nota de viralidade), Affinity (suíte unificada), Illustrator (feeling de edição por objeto).
+
+## OZ Analytics
+- Protótipo visual (Painel, Ranking, Relatório): https://claude.ai/artifact/PizhV5YjvENszqgF5NytEU (privado; criado em 2026-10-23).
