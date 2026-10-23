@@ -3,6 +3,11 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — OZ Analytics: visão geral dos clientes e calendário de campanhas
+- Painel é por cliente; nova tela de visão geral da agência.
+- Calendário de entregas por contrato (criativos/campanhas por semana), com aviso de atraso. Ideia do dono.
+- Limite: só lançamentos de anúncios; tarefas ficam no app de gestão da agência, que depois ganha um conector para cruzar os dados (filtro de visibilidade, avisos de tráfego).
+
 ## 2026-10-23 — OZ Analytics: acompanhar e ajustar, não criar campanhas
 - Acompanha quase em tempo real (15–60 min) e permite ações rápidas (pausar/ativar, verba, duplicar) com confirmação. Criar campanha fica no gerenciador de cada plataforma. Motivo: manter o app simples, aprovação mais leve e menos risco com dinheiro do cliente.
 

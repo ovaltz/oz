@@ -131,3 +131,10 @@ Anthropic não permitem. Caminhos:
 - **Acompanhar:** sincroniza com as plataformas a cada 15–60 min (as plataformas também atrasam conversões em horas). Na Fase 1, enquanto só há importação de planilhas, atualiza quando uma planilha nova é importada.
 - **Ações rápidas pelo OZ:** pausar/ativar, mudar verba, duplicar anúncio; sempre com confirmação e registro (quem, quando). Fase própria, depois das aprovações de leitura (exige acesso de escrita das plataformas).
 - **Criar campanha do zero:** direto no gerenciador de cada plataforma, fora do OZ.
+
+## Visão geral e calendário de campanhas (aprovado em 2026-10-23)
+
+- **Visão geral dos clientes:** primeira tela da agência; uma linha por cliente (número principal contra a meta, investimento, alerta principal), ordenada por "quem precisa de atenção". Clique abre o painel do cliente. O cliente com login próprio vê só o painel dele.
+- **Calendário de campanhas:** no cadastro do cliente entra o contrato (ex.: 8 criativos/mês, subir toda segunda) ou datas marcadas à mão. Cada entrega fica Planejada, Feita (o app detecta o anúncio novo pelas APIs; antes disso, um clique) ou Atrasada. Avisos: "faltam 2 criativos desta semana". Relatório mostra "entregamos 8 de 8".
+- **Limite:** o calendário marca só quando os anúncios sobem. Tarefas, responsáveis e produção ficam no app de gestão da agência.
+- **Futuro:** um conector cruza o calendário com o app de gestão; lá, filtro de visibilidade para tarefas e pequenos avisos sobre as campanhas de tráfego.
