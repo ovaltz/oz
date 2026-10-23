@@ -20,3 +20,9 @@
 
 ## Referências de produto
 - CapCut (presets de legenda), Animation Composer / Mister Horse (biblioteca de presets e modelo de packs), Opus Clip (análise, sem nota de viralidade), Affinity (suíte unificada), Illustrator (feeling de edição por objeto).
+
+## Publicações do OZ Design (repositório `ovaltz/oz-suite`)
+- 0.1.0 (23/10, aba Vetor): https://github.com/ovaltz/oz-suite/releases/tag/ozdesign-v0.1.0
+  · instalador: https://github.com/ovaltz/oz-suite/releases/download/ozdesign-v0.1.0/ozdesign_setup.exe
+  · falta marcar como **Dark** no catálogo de apps do launcher (Supabase): ligar o conector do Supabase
+  no claude.ai e, numa sessão nova, copiar a linha do OZ Vídeo para o OZ Design.
