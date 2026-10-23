@@ -72,11 +72,11 @@ pub fn aplicar(ctx: &egui::Context) {
 
     let mut estilo = (*ctx.global_style()).clone();
     estilo.text_styles = [
-        (TextStyle::Small, FontId::proportional(11.0)),
-        (TextStyle::Body, FontId::proportional(13.0)),
-        (TextStyle::Button, FontId::proportional(12.5)),
-        (TextStyle::Heading, FontId::new(15.0, FontFamily::Name("forte".into()))),
-        (TextStyle::Monospace, mono(11.0)),
+        (TextStyle::Small, FontId::proportional(10.5)),
+        (TextStyle::Body, FontId::proportional(12.5)),
+        (TextStyle::Button, FontId::proportional(12.0)),
+        (TextStyle::Heading, FontId::new(14.5, FontFamily::Name("forte".into()))),
+        (TextStyle::Monospace, mono(10.5)),
     ]
     .into();
     let v = &mut estilo.visuals;
@@ -99,6 +99,11 @@ pub fn aplicar(ctx: &egui::Context) {
     v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, BORDA_FORTE);
     v.widgets.active.weak_bg_fill = DESTAQUE;
     v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, DIVISOR);
-    estilo.spacing.button_padding = egui::vec2(14.0, 6.0);
+    // controles mais baixos e leves (botão, caixa de marcar, régua do slider)
+    estilo.spacing.button_padding = egui::vec2(10.0, 4.0);
+    estilo.spacing.interact_size = egui::vec2(36.0, 20.0);
+    estilo.spacing.icon_width = 12.0;
+    estilo.spacing.icon_width_inner = 6.0;
+    estilo.spacing.slider_rail_height = 4.0;
     ctx.set_global_style(estilo);
 }

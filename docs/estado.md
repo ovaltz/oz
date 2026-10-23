@@ -89,6 +89,8 @@ Nada pela metade.
 
 ## Limitações conhecidas (ainda não é editor)
 
+- **Investigar (23/10):** com o espaçamento vertical global do tema em 6 px (`spacing.item_spacing`), clicar num preset da aba Presets travou o app no teste de tela (laço sem fim, memória subindo). Com o padrão do egui não acontece. Suspeita: layout do egui_dock com o painel da esquerda; reproduzir no app real antes de mexer de novo no espaçamento.
+
 - Mudanças feitas dentro do motion são gravadas na hora no `.ozmotion` (não entram no "•" de não salvo).
 - Legendas: transcrição real conferida em 22/10 (whisper-base, fala em português de 10 s em 2,5 s; vícios "né"/"tipo" achados). Falta testar com vídeo gravado de verdade (áudio de câmera/microfone).
 
