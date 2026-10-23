@@ -41,7 +41,7 @@ function lerCliente(f: FormData): DadosCliente | string {
 export async function acaoCriarCliente(_: ErroCliente, f: FormData): Promise<ErroCliente> {
   const d = lerCliente(f);
   if (typeof d === "string") return d;
-  const { b, agenciaId } = await contexto();
+  const { b, agenciaId } = await contexto("editar");
   const c = await criarCliente(b, agenciaId, d);
   revalidatePath("/");
   redirect(`/clientes/${c.id}/importar?novo=1`);
@@ -50,14 +50,14 @@ export async function acaoCriarCliente(_: ErroCliente, f: FormData): Promise<Err
 export async function acaoEditarCliente(id: string, _: ErroCliente, f: FormData): Promise<ErroCliente> {
   const d = lerCliente(f);
   if (typeof d === "string") return d;
-  const { b, agenciaId } = await contexto();
+  const { b, agenciaId } = await contexto("editar");
   if (!(await atualizarCliente(b, agenciaId, id, d))) return "Cliente não encontrado.";
   revalidatePath("/");
   redirect(`/clientes/${id}`);
 }
 
 export async function acaoApagarCliente(id: string): Promise<void> {
-  const { b, agenciaId } = await contexto();
+  const { b, agenciaId } = await contexto("editar");
   await apagarCliente(b, agenciaId, id);
   revalidatePath("/");
   redirect("/");
@@ -84,7 +84,7 @@ export async function acaoImportar(clienteId: string, _: ResultadoImportar | nul
   if (comData.length === 0) {
     return { ok: false, mensagem: "Não achei nenhuma linha com dia. Exporte a planilha dividida por dia.", avisos: r.avisos, colunas: r.colunasReconhecidas };
   }
-  const { b, agenciaId } = await contexto();
+  const { b, agenciaId } = await contexto("editar");
   const g = await gravarImportacao(b, agenciaId, clienteId, arquivo.name, plataforma, r.linhas);
   if (!g) return { ok: false, mensagem: "Cliente não encontrado.", avisos: [], colunas: [] };
   revalidatePath("/");
@@ -107,7 +107,7 @@ export async function acaoImportar(clienteId: string, _: ResultadoImportar | nul
 export async function acaoEnviarRelatorio(clienteId: string, mes: string, f: FormData): Promise<void> {
   if (!/^\d{4}-\d{2}$/.test(mes)) return;
   const comentario = String(f.get("comentario") ?? "").slice(0, 1500);
-  const { b, agenciaId } = await contexto();
+  const { b, agenciaId } = await contexto("editar");
   const c = await obterCliente(b, agenciaId, clienteId);
   if (!c) return;
   const conteudo = montarRelatorio(c, await linhasDoCliente(b, agenciaId, clienteId), mes);
@@ -117,7 +117,7 @@ export async function acaoEnviarRelatorio(clienteId: string, mes: string, f: For
 }
 
 export async function acaoTrocarLink(clienteId: string): Promise<void> {
-  const { b, agenciaId } = await contexto();
+  const { b, agenciaId } = await contexto("editar");
   await trocarLink(b, agenciaId, clienteId);
   revalidatePath(`/clientes/${clienteId}/relatorio`);
   redirect(`/clientes/${clienteId}/relatorio?trocado=1`);
@@ -132,7 +132,7 @@ async function lerLogo(f: FormData): Promise<{ dados: Uint8Array; tipo: string }
 }
 
 export async function acaoLogoCliente(clienteId: string, _: string | null, f: FormData): Promise<string | null> {
-  const { b, agenciaId } = await contexto();
+  const { b, agenciaId } = await contexto("editar");
   if (f.get("tirar")) {
     await salvarLogo(b, agenciaId, { cliente: clienteId }, null, null);
   } else {
@@ -149,7 +149,7 @@ export async function acaoAgencia(_: string | null, f: FormData): Promise<string
   const nome = String(f.get("nome") ?? "").trim();
   if (!nome) return "Escreva o nome da agência.";
   if (nome.length > 80) return "Nome muito longo (até 80 letras).";
-  const { b, agenciaId } = await contexto();
+  const { b, agenciaId } = await contexto("dono");
   await renomearAgencia(b, agenciaId, nome);
   if (f.get("tirar")) await salvarLogo(b, agenciaId, "agencia", null, null);
   else {

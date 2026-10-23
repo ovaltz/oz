@@ -18,7 +18,7 @@ export default async function Importar({ params, searchParams }: {
 }) {
   const { id } = await params;
   const { novo } = await searchParams;
-  const { b, agenciaId } = await contexto();
+  const { b, agenciaId } = await contexto("editar");
   const c = await obterCliente(b, agenciaId, id);
   if (!c) notFound();
   const historico = await importacoesDoCliente(b, agenciaId, id);

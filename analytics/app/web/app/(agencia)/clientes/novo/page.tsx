@@ -1,8 +1,12 @@
 import Link from "next/link";
 import { FormCliente } from "@/componentes/FormCliente.tsx";
 import { acaoCriarCliente } from "@/app/acoes.ts";
+import { contexto } from "@/lib/contexto.ts";
 
-export default function NovoCliente() {
+export const dynamic = "force-dynamic";
+
+export default async function NovoCliente() {
+  await contexto("editar");
   return (
     <main className="pagina">
       <div className="linha" style={{ alignItems: "center" }}>

@@ -19,15 +19,18 @@
 - Cliente sem painel e sem login: recebe só o relatório mensal OnePage por um link fixo.
 - Relatório OnePage, tela "Relatório do mês", página do cliente, logos da agência e do cliente.
 
+- Login da agência e da equipe (papéis, convite por link, nova senha por link, bloqueio).
+
 ## Decisões
 - Todas em `decisoes.md` (2026-10-23).
 
 ## Bugs
 - BUG-0001 (importação travava no PostgreSQL de produção; data impossível virava outro dia): corrigido.
+- BUG-0002 (banco do PC não abria no primeiro uso): corrigido.
 - Encontrado e corrigido antes de existir a pasta de bugs: o resumo dizia "Período bom"
   para cliente fora da meta e com variação de 0%. Teste: `core/test/core.test.ts`,
   "resumo: fora da meta nunca abre com 'Período bom'…". Nenhum aberto.
 - Next.js 16.4.0 tinha falha de segurança crítica; trocado pela 16.4.2.
 
 ## Próximo passo
-- Login da agência e da equipe, depois pôr no ar.
+- Pôr no ar (Vercel + Supabase/Neon).

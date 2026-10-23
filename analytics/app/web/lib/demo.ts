@@ -67,19 +67,20 @@ export function hojeIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-// Coloca os clientes de exemplo no banco (só na primeira vez que a agência abre o app,
-// quando ela não tem cliente nenhum) e mantém os dados deles terminando em `hoje`.
+// Coloca os clientes de exemplo no banco (só na primeira vez que a agência abre o app)
+// e mantém os dados deles terminando em `hoje`.
 import type { Banco } from "./banco.ts";
 import { criarCliente, gravarImportacao, listarClientes } from "./banco.ts";
 
 export async function semearExemplo(b: Banco, agenciaId: string, hoje: string): Promise<void> {
-  let lista = await listarClientes(b, agenciaId);
-  if (lista.length === 0) {
+  // Só uma vez por agência: se a agência apagar os exemplos, eles não voltam.
+  const primeiraVez = await b.query("update agencias set exemplo_criado = true where id = $1 and not exemplo_criado returning id", [agenciaId]);
+  if (primeiraVez.length) {
     for (const c of CLIENTES) {
       await criarCliente(b, agenciaId, { nome: c.nome, objetivo: c.objetivo, meta: c.meta, margem: c.margem, exemplo: true });
     }
-    lista = await listarClientes(b, agenciaId);
   }
+  const lista = await listarClientes(b, agenciaId);
   for (const c of lista.filter((x) => x.exemplo)) {
     const modelo = CLIENTES.find((m) => m.nome === c.nome);
     if (!modelo) continue;

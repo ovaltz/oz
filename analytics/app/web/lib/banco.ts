@@ -7,6 +7,7 @@
 import { randomBytes } from "node:crypto";
 import type { Linha, Objetivo, Plataforma } from "@oz/analytics-core/modelo";
 import type { ConteudoRelatorio } from "@oz/analytics-core/relatorio";
+import { ESQUEMA_ACESSO } from "./acesso.ts";
 
 export interface Banco {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
@@ -67,6 +68,7 @@ alter table agencias add column if not exists logo_tipo text;
 alter table clientes add column if not exists logo bytea;
 alter table clientes add column if not exists logo_tipo text;
 alter table clientes add column if not exists link text unique;
+alter table agencias add column if not exists exemplo_criado boolean not null default false;
 create table if not exists relatorios (
   id uuid primary key default gen_random_uuid(),
   cliente_id uuid not null references clientes(id) on delete cascade,
@@ -80,6 +82,8 @@ create index if not exists relatorios_cliente on relatorios(cliente_id, enviado_
 
 async function abrirPglite(pasta?: string): Promise<Banco> {
   const { PGlite } = await import("@electric-sql/pglite");
+  // O PGlite não cria pastas intermediárias: no primeiro uso, `.dados/` ainda não existe.
+  if (pasta) (await import("node:fs")).mkdirSync(pasta, { recursive: true });
   const db = pasta ? new PGlite(pasta) : new PGlite();
   const banco: Banco = {
     async query<T>(sql: string, params: unknown[] = []) {
@@ -121,7 +125,7 @@ async function abrirPostgres(url: string): Promise<Banco> {
 export async function criarBanco(opcoes: { url?: string; pasta?: string } = {}): Promise<Banco> {
   const b = opcoes.url ? await abrirPostgres(opcoes.url) : await abrirPglite(opcoes.pasta);
   // Um comando por vez: o driver de produção não aceita vários num só envio com parâmetros.
-  for (const cmd of ESQUEMA.split(";").map((c) => c.trim()).filter(Boolean)) await b.query(cmd);
+  for (const cmd of (ESQUEMA + ";" + ESQUEMA_ACESSO).split(";").map((c) => c.trim()).filter(Boolean)) await b.query(cmd);
   return b;
 }
 
@@ -280,7 +284,7 @@ export async function importacoesDoCliente(b: Banco, agenciaId: string, clienteI
 
 // ---------- Agência ----------
 
-// Até o login existir, há uma agência só ("Minha agência").
+// Usado nos testes: a primeira agência do banco (cria uma se não houver).
 export async function agenciaPadrao(b: Banco): Promise<string> {
   const rs = await b.query<{ id: string }>("select id from agencias order by criado_em limit 1");
   if (rs[0]) return rs[0].id;

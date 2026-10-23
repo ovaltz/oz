@@ -6,7 +6,7 @@ import { FormLogo } from "@/componentes/FormLogo.tsx";
 export const dynamic = "force-dynamic";
 
 export default async function Agencia() {
-  const { b, agenciaId } = await contexto();
+  const { b, agenciaId } = await contexto("dono");
   const a = await nomeAgencia(b, agenciaId);
   return (
     <main className="pagina">

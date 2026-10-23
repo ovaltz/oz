@@ -12,7 +12,7 @@ import {
 async function novoBanco() {
   const url = process.env.OZ_TESTE_URL;
   const b = await criarBanco(url ? { url } : {});
-  if (url) await b.query("truncate agencias, clientes, importacoes, linhas cascade");
+  if (url) await b.query("truncate agencias, clientes, importacoes, linhas, relatorios, usuarios, sessoes, convites, tentativas cascade");
   return b;
 }
 
@@ -192,4 +192,17 @@ test("logo: recusa arquivo grande ou que não é imagem", async () => {
     assert.ok(await salvarLogo(b, ag, "agencia", null, null), "tirar o logo");
     assert.equal(await obterLogo(b, ag, "agencia"), null);
   } finally { await b.fechar(); }
+});
+
+test("banco no PC abre numa pasta que ainda não existe (primeiro uso)", async () => {
+  const { mkdtempSync, rmSync, existsSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const raiz = mkdtempSync(join(tmpdir(), "oz-"));
+  const pasta = join(raiz, ".dados", "banco");
+  try {
+    const b = await criarBanco({ pasta });
+    assert.ok(existsSync(pasta));
+    await b.fechar();
+  } finally { rmSync(raiz, { recursive: true, force: true }); }
 });

@@ -6,6 +6,7 @@ import {
 } from "@oz/analytics-core/analise";
 import { dividirPeriodo, somar, type Linha } from "@oz/analytics-core/modelo";
 import { contexto } from "@/lib/contexto.ts";
+import { pode } from "@/lib/acesso.ts";
 import { linhasDoCliente, obterCliente } from "@/lib/banco.ts";
 import { EXPLICA, NOME_OBJETIVO, principal, reaisCurto, valorMetrica } from "@/lib/formato.ts";
 
@@ -44,7 +45,8 @@ function Grafico({ linhas, metrica, meta }: { linhas: Linha[]; metrica: Metrica;
 
 export default async function Painel({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { b, agenciaId } = await contexto();
+  const { b, agenciaId, usuario } = await contexto();
+  const editar = pode(usuario.papel, "editar");
   const c = await obterCliente(b, agenciaId, id);
   if (!c) notFound();
   const linhasTodas = await linhasDoCliente(b, agenciaId, id);
@@ -54,8 +56,8 @@ export default async function Painel({ params }: { params: Promise<{ id: string 
       <h1 style={{ flex: "1 1 auto" }}>{c.nome}{c.exemplo && <span className="suave" style={{ fontSize: 16, fontWeight: 400 }}> · exemplo, dados inventados</span>}</h1>
       {periodo && <span className="pilula">{periodo}</span>}
       <Link href={`/clientes/${id}/relatorio`} className="botao">Relatório do mês</Link>
-      <Link href={`/clientes/${id}/importar`} className="pilula">Importar planilha</Link>
-      <Link href={`/clientes/${id}/editar`} className="pilula">Editar</Link>
+      {editar && <Link href={`/clientes/${id}/importar`} className="pilula">Importar planilha</Link>}
+      {editar && <Link href={`/clientes/${id}/editar`} className="pilula">Editar</Link>}
     </div>
   );
   if (linhasTodas.length === 0) {
@@ -65,7 +67,7 @@ export default async function Painel({ params }: { params: Promise<{ id: string 
         <section className="cartao vazio">
           <span className="rotulo">Sem dados ainda</span>
           <p className="resumo" style={{ fontSize: 18 }}>Importe a planilha exportada do gerenciador de anúncios para ver o painel de {c.nome}.</p>
-          <Link href={`/clientes/${id}/importar`} className="botao">Importar planilha</Link>
+          {editar && <Link href={`/clientes/${id}/importar`} className="botao">Importar planilha</Link>}
         </section>
       </main>
     );

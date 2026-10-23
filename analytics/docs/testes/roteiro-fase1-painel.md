@@ -15,11 +15,19 @@ Use `analytics/app/core/exemplos/meta-exemplo.csv` (inventada). Se quiser testar
 no Gerenciador de Anúncios, escolha o período, **Detalhamento → Por tempo → Dia** e exporte como CSV.
 Não coloque planilhas reais no repositório.
 
+## Primeiro acesso
+
+| Passo | Resultado esperado |
+| --- | --- |
+| Abrir o app | Vai para "Entrar". |
+| "Criar conta": agência, seu nome, e-mail, senha (10+ caracteres) duas vezes | Entra direto, com 4 clientes de exemplo. Seu nome e "Sair" no canto. |
+| Repetir a senha diferente | "As duas senhas não são iguais." e o resto continua preenchido. |
+
 ## O que conferir
 
 | Passo | Resultado esperado |
 | --- | --- |
-| Abrir o app pela primeira vez | Lista com 4 clientes marcados "· exemplo". Frase "N clientes precisam de atenção". |
+| Depois de criar a conta | Lista com 4 clientes marcados "· exemplo". Frase "N clientes precisam de atenção". |
 | Olhar a ordem | Quem está fora da meta (laranja) primeiro; "Tudo certo" no fim. |
 | "+ Cliente" | Formulário: nome, objetivo (4 cartões), meta e, para Vender, margem. A legenda da meta muda conforme o objetivo. |
 | Pôr margem 150 e criar | Aviso "A margem fica entre 1% e 100%." e **o que você digitou continua lá**. |
@@ -49,3 +57,17 @@ Não coloque planilhas reais no repositório.
 | "Relatórios enviados" → "Abrir / Baixar PDF" | Abre o relatório antigo exatamente como foi enviado. |
 | Reimportar a planilha com outros números | O relatório já enviado não muda. |
 | "Trocar link" | O link antigo mostra "página não encontrada"; o novo funciona. |
+
+## Equipe e acesso
+
+| Passo | Resultado esperado |
+| --- | --- |
+| Menu "Equipe" → Acesso "Só vê" → "Gerar link de convite" | Aparece o link com "Copiar". |
+| Abrir o link numa janela anônima e criar o acesso | Entra na sua agência. Não aparecem "+ Cliente", "Editar", "Importar", "Equipe" nem "Agência". |
+| Nessa janela, digitar o endereço `/clientes/novo` | Tela "Sem permissão". |
+| Abrir o mesmo link de convite de novo | "Link inválido ou vencido" (vale uma vez só). |
+| "Sair" e tentar abrir a lista de clientes | Volta para "Entrar". |
+| Errar a senha 5 vezes | "Muitas tentativas. Espere 15 minutos…" (mesmo acertando na sexta). |
+| Equipe → "Link de nova senha" de alguém → abrir e trocar | A pessoa entra com a senha nova; a antiga não funciona mais. |
+| Mudar seu próprio papel de Dono para outro (sendo o único dono) | "A agência precisa de pelo menos um dono." |
+| A página do cliente (link do relatório) | Continua abrindo sem login. |

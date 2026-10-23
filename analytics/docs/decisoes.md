@@ -3,6 +3,22 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Login da agência e da equipe (como foi feito)
+
+- **Quem tem login:** só agência e equipe (decisão do dono). Cliente continua só com o link do relatório.
+- **Criar conta:** qualquer agência cria a sua; quem cria vira **Dono**.
+- **Papéis:** Dono (tudo, inclusive Equipe e Agência), Pode editar (clientes, planilhas, envio de
+  relatório), Só vê (painéis e relatórios). Conferido no servidor em toda tela e ação; a agência
+  nunca fica sem dono.
+- **Convite e "esqueci a senha":** o dono gera um link (7 dias, uso único) e manda pelo WhatsApp
+  ou e-mail. Recuperação de senha por e-mail automático entra junto com o envio automático (Fase 2).
+  Limite: se o único dono esquecer a senha, hoje precisa de ajuda técnica.
+- Técnico (IA): e-mail + senha (mínimo 10 caracteres), senha guardada só como impressão (scrypt);
+  sessão por cookie protegido de 30 dias, no banco só a impressão do código; 5 senhas erradas
+  bloqueiam o e-mail por 15 minutos; nova senha derruba as sessões abertas; tirar alguém da equipe
+  derruba o acesso na hora. Sem biblioteca de login de terceiros (menos peças, tudo testado aqui).
+- Clientes de exemplo: criados uma vez por agência nova; se a agência apagar, não voltam.
+
 ## 2026-10-23 — Relatório OnePage: como foi feito
 
 - Técnico (IA): ao enviar, o relatório é guardado como uma "fotografia" (JSON) e não muda mais,

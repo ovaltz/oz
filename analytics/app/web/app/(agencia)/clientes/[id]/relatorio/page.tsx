@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { mesesComDados, montarRelatorio, nomeMes } from "@oz/analytics-core/relatorio";
 import { contexto } from "@/lib/contexto.ts";
+import { pode } from "@/lib/acesso.ts";
+import { OnePage } from "@/componentes/OnePage.tsx";
 import { linhasDoCliente, linkDoCliente, nomeAgencia, obterCliente, relatoriosDoCliente } from "@/lib/banco.ts";
 import { enderecoBase } from "@/lib/endereco.ts";
 import { acaoEnviarRelatorio, acaoTrocarLink } from "@/app/acoes.ts";
@@ -21,7 +23,8 @@ export default async function PaginaRelatorio({ params, searchParams }: {
 }) {
   const { id } = await params;
   const q = await searchParams;
-  const { b, agenciaId } = await contexto();
+  const { b, agenciaId, usuario } = await contexto();
+  const editar = pode(usuario.papel, "editar");
   const c = await obterCliente(b, agenciaId, id);
   if (!c) notFound();
   const linhas = await linhasDoCliente(b, agenciaId, id);
@@ -80,7 +83,7 @@ export default async function PaginaRelatorio({ params, searchParams }: {
         {jaEnviado && <span className="suave" style={{ fontSize: 14 }}>O relatório de {nomeMes(mes)} já foi enviado em {quando(jaEnviado.enviado_em)}. Enviar de novo substitui o que o cliente vê.</span>}
       </section>
 
-      <EnviarRelatorio
+      {editar ? <EnviarRelatorio
         key={mes}
         acao={acaoEnviarRelatorio.bind(null, id, mes)}
         conteudo={conteudo}
@@ -88,13 +91,18 @@ export default async function PaginaRelatorio({ params, searchParams }: {
         logoAgencia={agencia.temLogo ? "/logos/agencia" : null}
         logoCliente={c.temLogo ? `/logos/cliente/${id}` : null}
         comentarioInicial={jaEnviado?.comentario ?? ""}
-      />
+      /> : (
+        <div className="previa-moldura">
+          <OnePage conteudo={conteudo} comentario={jaEnviado?.comentario ?? ""} agencia={agencia.nome}
+            logoAgencia={agencia.temLogo ? "/logos/agencia" : null} logoCliente={c.temLogo ? `/logos/cliente/${id}` : null} pdf={false} />
+        </div>
+      )}
 
       <section className="cartao">
         <span className="rotulo">Link do cliente</span>
         <span className="suave" style={{ fontSize: 14 }}>Sempre o mesmo endereço; mostra o último relatório enviado. Se o link vazar, troque: o antigo para de abrir.</span>
         <CompartilharLink url={url} cliente={c.nome} />
-        <form action={acaoTrocarLink.bind(null, id)}><button className="botao-perigo">Trocar link</button></form>
+        {editar && <form action={acaoTrocarLink.bind(null, id)}><button className="botao-perigo">Trocar link</button></form>}
       </section>
 
       {historico.length > 0 && (

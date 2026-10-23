@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export default async function EditarCliente({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { b, agenciaId } = await contexto();
+  const { b, agenciaId } = await contexto("editar");
   const c = await obterCliente(b, agenciaId, id);
   if (!c) notFound();
   return (

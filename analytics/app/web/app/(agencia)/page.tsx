@@ -2,13 +2,15 @@ import Link from "next/link";
 import { visaoCliente, fmt } from "@oz/analytics-core/analise";
 import { dividirPeriodo } from "@oz/analytics-core/modelo";
 import { contexto } from "@/lib/contexto.ts";
+import { pode } from "@/lib/acesso.ts";
 import { linhasDoCliente, listarClientes } from "@/lib/banco.ts";
 import { NOME_OBJETIVO, principal, reaisCurto, valorMetrica } from "@/lib/formato.ts";
 
 export const dynamic = "force-dynamic";
 
 export default async function VisaoGeral() {
-  const { b, agenciaId } = await contexto();
+  const { b, agenciaId, usuario } = await contexto();
+  const editar = pode(usuario.papel, "editar");
   const clientes = await listarClientes(b, agenciaId);
   const linhas = (await Promise.all(clientes.map(async (c) => {
     const ls = await linhasDoCliente(b, agenciaId, c.id);
@@ -25,7 +27,7 @@ export default async function VisaoGeral() {
     <main className="pagina">
       <div className="linha" style={{ alignItems: "center" }}>
         <h1 style={{ flex: "1 1 auto" }}>{precisam === 0 ? "Tudo em ordem hoje." : precisam === 1 ? "1 cliente precisa de atenção." : `${precisam} clientes precisam de atenção.`}</h1>
-        <Link href="/clientes/novo" className="botao">+ Cliente</Link>
+        {editar && <Link href="/clientes/novo" className="botao">+ Cliente</Link>}
       </div>
 
       <section className="grade">
@@ -43,7 +45,7 @@ export default async function VisaoGeral() {
           const estavel = v.variacao !== null && Math.abs(v.variacao) < 0.01;
           const melhorou = v.variacao === null ? null : (v.variacao >= 0) === p.maiorMelhor;
           return (
-            <Link key={c.id} href={semDados ? `/clientes/${c.id}/importar` : `/clientes/${c.id}`} className="tabela-linha">
+            <Link key={c.id} href={semDados && editar ? `/clientes/${c.id}/importar` : `/clientes/${c.id}`} className="tabela-linha">
               <span><strong>{c.nome}</strong>{c.exemplo && <span className="suave" style={{ fontSize: 12 }}> · exemplo</span>}</span>
               <span className="suave">{NOME_OBJETIVO[c.objetivo]}</span>
               {semDados ? (

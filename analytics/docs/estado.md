@@ -33,11 +33,15 @@ Fase 1 (painel + relatórios) começada. O projeto mora na pasta `analytics/` do
   link fixo do cliente com copiar / WhatsApp / e-mail / trocar link; histórico com "Abrir / Baixar PDF".
 - **Página do cliente** `/r/<link>`: só o último relatório enviado, sem menu da agência, fora dos buscadores.
 - Menu **Agência** (nome e logo) e logo do cliente em "Editar".
+- **Login da agência e da equipe:** criar conta (vira Dono), entrar, sair; **Equipe** (convite por
+  link com papel Dono / Pode editar / Só vê, mudar papel, link de nova senha, tirar da equipe);
+  bloqueio após 5 senhas erradas; quem "só vê" não vê botões de editar e é barrado no servidor.
 - **Banco de dados** PostgreSQL: PGlite no PC (pasta `web/.dados/`), driver `postgres` na hospedagem.
-- Testes: 27 no núcleo + 15 no site, os do banco também contra PostgreSQL de verdade
+- Testes: 27 no núcleo + 27 no site, os do banco também contra PostgreSQL de verdade
   (`OZ_TESTE_URL=… npm test`). Fluxo completo testado no navegador (criar, importar, reimportar, painel).
   Roteiro manual: `docs/testes/roteiro-fase1-painel.md`.
-- Bugs: BUG-0001 (importação travava no PostgreSQL de produção) corrigido.
+- Bugs: BUG-0001 (importação travava no PostgreSQL de produção) e BUG-0002 (banco do PC não
+  abria no primeiro uso) corrigidos.
 
 ## Pela metade
 
@@ -52,9 +56,10 @@ Fase 1 (painel + relatórios) começada. O projeto mora na pasta `analytics/` do
 
 ## Próximo passo
 
-1. **Login da agência e da equipe** (o cliente não tem login) — necessário antes de pôr no ar.
-2. **Pôr no ar** na Vercel + Supabase/Neon (o dono cria as contas; a IA passa o passo a passo).
-3. Ranking de criativos, calendário de campanhas.
+1. **Pôr no ar** na Vercel + Supabase ou Neon. O dono cria as contas (a IA passa o passo a passo);
+   a IA configura e testa.
+2. Ranking de criativos, calendário de campanhas.
+3. Fase 2: envio automático por e-mail/WhatsApp (e recuperação de senha por e-mail).
 
 ## Dúvidas para o dono
 

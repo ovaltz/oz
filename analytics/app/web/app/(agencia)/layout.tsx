@@ -1,7 +1,12 @@
 import Link from "next/link";
+import { contexto } from "@/lib/contexto.ts";
+import { pode } from "@/lib/acesso.ts";
+import { acaoSair } from "@/app/acoes-acesso.ts";
 
-// Tudo o que é da agência fica com o menu do topo. A página do cliente (/r/...) não.
-export default function LayoutAgencia({ children }: { children: React.ReactNode }) {
+// Tudo o que é da agência fica com o menu do topo e exige login. A página do cliente (/r/...) não.
+export default async function LayoutAgencia({ children }: { children: React.ReactNode }) {
+  const { usuario } = await contexto();
+  const dono = pode(usuario.papel, "dono");
   return (
     <>
       <header className="topo">
@@ -15,9 +20,14 @@ export default function LayoutAgencia({ children }: { children: React.ReactNode 
         </Link>
         <nav className="abas">
           <Link href="/">Clientes</Link>
-          <Link href="/agencia">Agência</Link>
+          {dono && <Link href="/equipe">Equipe</Link>}
+          {dono && <Link href="/agencia">Agência</Link>}
         </nav>
         <div className="espaco" />
+        <form action={acaoSair} className="usuario">
+          <span>{usuario.nome}</span>
+          <button>Sair</button>
+        </form>
       </header>
       {children}
     </>
