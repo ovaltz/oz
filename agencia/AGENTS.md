@@ -90,6 +90,7 @@ sequencial próprio deste projeto: `BUG-0001-descricao-curta.md`.
 | Arquivo | Para quê |
 | --- | --- |
 | `agencia/docs/estado.md` | Onde paramos. Lido no início, atualizado a cada marco. |
+| `agencia/docs/referencias.md` | Links: protótipo, projeto Supabase. |
 | `agencia/docs/escopo.md` | O que o produto faz: perfis, job, aprovação, orçamento, financeiro, Drive. |
 | `agencia/docs/decisoes.md` | Todas as decisões, com data e motivo. |
 | `agencia/docs/sessoes/` | Um resumo por sessão de trabalho. |

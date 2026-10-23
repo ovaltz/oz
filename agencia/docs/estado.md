@@ -36,7 +36,12 @@ O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
 
 ## Pela metade
 
-- Nada.
+- **Supabase:** projeto `oz-agencia` criado pelo dono (São Paulo, tabelas não expostas
+  automaticamente, RLS automático ligado). Falta confirmar que o banco (`0001_base.sql`) foi
+  colado no SQL Editor (conferência: 18 tabelas). O ambiente da IA ainda não alcança
+  `*.supabase.co` (rede bloqueada); o dono precisa liberar o domínio nas configurações.
+- **Segurança:** a chave secreta foi colada no chat em 23/10; o dono deve apagá-la no Supabase
+  (Project Settings → API Keys) e criar outra só na hora de publicar, direto na Vercel.
 
 ## Próximo passo
 
