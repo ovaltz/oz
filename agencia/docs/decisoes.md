@@ -3,6 +3,18 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Supabase: uma conta, um projeto por produto
+
+- O dono já tem conta no Supabase. Usar a mesma conta e organização; criar um **projeto só
+  para este app** (`oz-agencia`), separado do OZ Analytics e dos outros produtos.
+- Correção da IA: com projetos separados, cada produto tem os **próprios usuários** (não é
+  "o mesmo login" de verdade). Com "Entrar com Google" nos dois, para a pessoa parece igual.
+  Conta única para todos os produtos OZ fica para depois, se o dono quiser.
+- Chaves: a pública (publishable) pode ir no código; a secreta e a senha do banco **nunca**
+  vão para o chat nem para o repositório (ficam no Supabase e nas configurações da Vercel).
+
+**Por quê:** isola os dados de cada produto e mantém tudo num painel e numa cobrança só.
+
 ## 2026-10-23 — Respostas do dono: esteira, datas, cobranças, contratos, planos
 
 - **Esteira:** Entrada, Briefing, Produção, Aprovação, Ajustes, Entregue, Cancelado. Aprovado.
@@ -23,7 +35,7 @@ Decisão de produto é do dono; a IA registra.
 - Mesma pilha do OZ Analytics: **Next.js + TypeScript**, site na **Vercel**, banco e login no
   **Supabase** (aprova também a proposta do banco registrada abaixo).
 
-**Por quê:** os dois produtos dividem visual, login e, no futuro, o conector entre eles.
+**Por quê:** os dois produtos dividem visual, ferramentas e, no futuro, o conector entre eles.
 
 ## 2026-10-23 — Protótipo no visual do OZ Analytics
 
