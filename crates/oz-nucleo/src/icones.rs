@@ -20,6 +20,15 @@ pub enum Ferramenta {
     Caneta,
     Prancheta,
     ContaGotas,
+    Pincel,
+    Lapis,
+    Borracha,
+    Girar,
+    Escala,
+    Gradiente,
+    Construtor,
+    Largura,
+    Mistura,
     Navalha,
     Recorte,
     Mao,
@@ -101,6 +110,55 @@ pub fn ferramenta(p: &Painter, r: Rect, f: Ferramenta, cor: Color32) {
         Ferramenta::ContaGotas => {
             p.circle_stroke(q(11.5, 4.5), 2.0 * escala, traco(1.2));
             p.add(Shape::closed_line(vec![q(9.0, 5.5), q(10.5, 7.0), q(4.5, 13.0), q(3.0, 13.0), q(3.0, 11.5)], traco(1.2)));
+        }
+        // cabo na diagonal e a ponta do pincel embaixo à esquerda
+        Ferramenta::Pincel => {
+            p.line_segment([q(13.5, 2.5), q(7.5, 8.5)], traco(1.3));
+            p.add(Shape::closed_line(vec![q(7.5, 8.5), q(5.0, 9.0), q(2.5, 13.5), q(7.0, 11.0)], traco(1.2)));
+        }
+        Ferramenta::Lapis => {
+            p.add(Shape::closed_line(vec![q(11.0, 2.5), q(13.5, 5.0), q(5.0, 13.5), q(2.5, 13.5), q(2.5, 11.0)], traco(1.2)));
+            p.line_segment([q(9.5, 4.0), q(12.0, 6.5)], traco(1.2));
+        }
+        Ferramenta::Borracha => {
+            p.add(Shape::closed_line(vec![q(9.0, 2.5), q(13.5, 7.0), q(7.5, 13.0), q(3.0, 8.5)], traco(1.2)));
+            p.line_segment([q(6.0, 5.5), q(10.5, 10.0)], traco(1.2));
+            p.line_segment([q(7.5, 13.0), q(13.5, 13.0)], traco(1.2));
+        }
+        // seta em arco
+        Ferramenta::Girar => {
+            p.add(Shape::line(arco(q(3.0, 9.0), q(12.0, 5.0), 5.0 * escala, true, 14), traco(1.3)));
+            p.add(Shape::convex_polygon(vec![q(13.5, 3.0), q(13.0, 7.5), q(9.5, 5.5)], cor, Stroke::NONE));
+        }
+        // quadrado pequeno dentro do grande, seta na diagonal
+        Ferramenta::Escala => {
+            p.rect_stroke(Rect::from_min_max(q(2.5, 6.5), q(9.5, 13.5)), 0.0, traco(1.2), egui::StrokeKind::Middle);
+            p.line_segment([q(7.0, 9.0), q(13.0, 3.0)], traco(1.2));
+            p.add(Shape::line(vec![q(9.5, 3.0), q(13.0, 3.0), q(13.0, 6.5)], traco(1.2)));
+        }
+        Ferramenta::Gradiente => {
+            p.rect_stroke(Rect::from_min_max(q(2.5, 2.5), q(13.5, 13.5)), 1.5 * escala, traco(1.2), egui::StrokeKind::Middle);
+            for (k, x) in [5.0f32, 7.5, 10.0].iter().enumerate() {
+                p.line_segment([q(*x, 3.0), q(*x, 13.0)], Stroke::new((1.6 - k as f32 * 0.5) * escala, cor));
+            }
+        }
+        // dois círculos que se cruzam e um sinal de mais
+        Ferramenta::Construtor => {
+            p.circle_stroke(q(6.0, 9.0), 3.8 * escala, traco(1.2));
+            p.circle_stroke(q(10.0, 9.0), 3.8 * escala, traco(1.2));
+            p.line_segment([q(12.0, 1.5), q(12.0, 5.0)], traco(1.2));
+            p.line_segment([q(10.25, 3.25), q(13.75, 3.25)], traco(1.2));
+        }
+        // traço que engrossa no meio
+        Ferramenta::Largura => {
+            p.add(Shape::closed_line(vec![q(2.0, 8.0), q(8.0, 4.5), q(14.0, 8.0), q(8.0, 11.5)], traco(1.2)));
+            p.line_segment([q(8.0, 4.5), q(8.0, 11.5)], traco(1.0));
+        }
+        // dois quadrados ligados por passos
+        Ferramenta::Mistura => {
+            p.rect_stroke(Rect::from_min_max(q(2.0, 2.0), q(6.5, 6.5)), 0.0, traco(1.2), egui::StrokeKind::Middle);
+            p.rect_stroke(Rect::from_min_max(q(9.5, 9.5), q(14.0, 14.0)), 0.0, traco(1.2), egui::StrokeKind::Middle);
+            p.circle_filled(q(8.0, 8.0), 0.9 * escala, cor);
         }
         // M3 13L13 3
         Ferramenta::Linha => {

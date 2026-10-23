@@ -611,3 +611,40 @@ fn efeitos_aplicar_mudar_esconder_e_tirar() {
     h.run_steps(2);
     assert!(h.state().doc.selecao().efeitos.is_empty());
 }
+
+#[test]
+fn atalhos_com_e_sem_shift_e_o_grupo_lembra_a_ultima() {
+    let mut h = abrir();
+    for (k, shift, id) in [(Key::M, true, "shapeBuilder"), (Key::M, false, "rectangle"), (Key::R, false, "rotate"), (Key::O, false, "reflect"), (Key::B, false, "paintbrush"), (Key::N, false, "pencil"), (Key::E, true, "eraser"), (Key::C, false, "scissors"), (Key::G, false, "gradient"), (Key::S, false, "scale"), (Key::O, true, "artboard")] {
+        h.key_press_modifiers(if shift { Modifiers::SHIFT } else { Modifiers::NONE }, k);
+        h.run_steps(2);
+        assert_eq!(h.state().ferramenta, id, "{k:?} shift={shift}");
+    }
+    // o grupo do Girar agora mostra o Refletir? Não: o último usado no grupo foi o Refletir
+    let g = grupo_de("rotate").unwrap();
+    assert_eq!(h.state().mostradas[g], "reflect");
+    // todas as ferramentas da faixa existem no motor (nenhuma cai na de "ainda não tem")
+    for fe in todas_ferramentas().filter(|f| f.id != MAO) {
+        h.state_mut().escolher_ferramenta(fe.id);
+        assert_eq!(h.state().doc.sessao.tool_id(), fe.id, "{} existe no motor", fe.nome);
+    }
+}
+
+#[test]
+fn pincel_desenha_e_girar_gira() {
+    let mut h = abrir();
+    tecla(&mut h, Key::B);
+    let (a, b) = (na_tela(&h, 200.0, 300.0), na_tela(&h, 700.0, 500.0));
+    arrastar(&mut h, a, b);
+    let obj = objetos(&h);
+    assert_eq!(obj.len(), 1, "o pincel fez um traço: {obj:?}");
+    // Girar: seleciona e arrasta em volta do centro
+    let id = obj[0].1;
+    h.state_mut().executar("select.set", json!({"ids": [id]}));
+    let antes = h.state().doc.selecao().caixa.unwrap();
+    tecla(&mut h, Key::R);
+    let (c, d) = (na_tela(&h, 800.0, 400.0), na_tela(&h, 450.0, 800.0));
+    arrastar(&mut h, c, d);
+    let depois = h.state().doc.selecao().caixa.unwrap();
+    assert!((antes[2] - depois[2]).abs() > 5.0 || (antes[3] - depois[3]).abs() > 5.0, "girou: {antes:?} → {depois:?}");
+}

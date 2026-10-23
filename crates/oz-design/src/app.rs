@@ -22,36 +22,115 @@ use crate::efeitos;
 use crate::documento::{Documento, EstiloTexto, Gradiente, No, tipo_pt};
 use crate::visor::{self, Desenhista, Vista};
 
-/// Uma ferramenta da faixa (id do VectorCraft, ou "mao", que é nossa).
+/// Uma ferramenta (id do VectorCraft, ou "mao", que é nossa).
 pub struct Ferramenta {
     pub id: &'static str,
     pub nome: &'static str,
     pub tecla: Option<Key>,
+    /// O atalho é com Shift (Shift+M: Construtor de formas; M: Retângulo).
+    pub shift: bool,
     pub atalho: &'static str,
     pub icone: Icone,
 }
 
+const fn f(id: &'static str, nome: &'static str, tecla: Option<Key>, shift: bool, atalho: &'static str, icone: Icone) -> Ferramenta {
+    Ferramenta { id, nome, tecla, shift, atalho, icone }
+}
+
 pub const MAO: &str = "mao";
 
-pub const FERRAMENTAS: [Ferramenta; 11] = [
-    Ferramenta { id: "selection", nome: "Seleção", tecla: Some(Key::V), atalho: "V", icone: Icone::Selecao },
-    Ferramenta { id: "directSelection", nome: "Seleção direta", tecla: Some(Key::A), atalho: "A", icone: Icone::SelecaoDireta },
-    Ferramenta { id: "pen", nome: "Caneta", tecla: Some(Key::P), atalho: "P", icone: Icone::Caneta },
-    Ferramenta { id: "type", nome: "Texto", tecla: Some(Key::T), atalho: "T", icone: Icone::Texto },
-    Ferramenta { id: "rectangle", nome: "Retângulo", tecla: Some(Key::M), atalho: "M", icone: Icone::Retangulo },
-    Ferramenta { id: "ellipse", nome: "Elipse", tecla: Some(Key::L), atalho: "L", icone: Icone::Elipse },
-    Ferramenta { id: "star", nome: "Estrela", tecla: None, atalho: "", icone: Icone::Estrela },
-    Ferramenta { id: "lineSegment", nome: "Linha", tecla: Some(Key::Backslash), atalho: "\\", icone: Icone::Linha },
-    Ferramenta { id: "eyedropper", nome: "Conta-gotas", tecla: Some(Key::I), atalho: "I", icone: Icone::ContaGotas },
-    Ferramenta { id: "artboard", nome: "Prancheta", tecla: None, atalho: "Shift+O", icone: Icone::Prancheta },
-    Ferramenta { id: MAO, nome: "Mão", tecla: Some(Key::H), atalho: "H", icone: Icone::Mao },
+/// A faixa de ferramentas em grupos, como no Illustrator: a faixa mostra uma por grupo (a última
+/// usada); botão direito no botão mostra as outras do grupo.
+pub const GRUPOS: &[&[Ferramenta]] = &[
+    &[f("selection", "Seleção", Some(Key::V), false, "V", Icone::Selecao)],
+    &[
+        f("directSelection", "Seleção direta", Some(Key::A), false, "A", Icone::SelecaoDireta),
+        f("groupSelection", "Seleção de grupo", None, false, "", Icone::SelecaoDireta),
+    ],
+    &[
+        f("pen", "Caneta", Some(Key::P), false, "P", Icone::Caneta),
+        f("curvature", "Curvatura", Some(Key::Backtick), true, "Shift+~", Icone::Caneta),
+        f("addAnchor", "Adicionar ponto", Some(Key::Plus), false, "+", Icone::Caneta),
+        f("deleteAnchor", "Apagar ponto", Some(Key::Minus), false, "−", Icone::Caneta),
+        f("anchorPoint", "Ponto de âncora", Some(Key::C), true, "Shift+C", Icone::Caneta),
+    ],
+    &[
+        f("type", "Texto", Some(Key::T), false, "T", Icone::Texto),
+        f("areaType", "Texto em área", None, false, "", Icone::Texto),
+        f("typeOnPath", "Texto em caminho", None, false, "", Icone::Texto),
+    ],
+    &[
+        f("lineSegment", "Linha", Some(Key::Backslash), false, "\\", Icone::Linha),
+        f("arc", "Arco", None, false, "", Icone::Linha),
+        f("spiral", "Espiral", None, false, "", Icone::Linha),
+    ],
+    &[
+        f("rectangle", "Retângulo", Some(Key::M), false, "M", Icone::Retangulo),
+        f("roundedRectangle", "Retângulo arredondado", None, false, "", Icone::Retangulo),
+        f("ellipse", "Elipse", Some(Key::L), false, "L", Icone::Elipse),
+        f("polygon", "Polígono", None, false, "", Icone::Estrela),
+        f("star", "Estrela", None, false, "", Icone::Estrela),
+    ],
+    &[
+        f("paintbrush", "Pincel", Some(Key::B), false, "B", Icone::Pincel),
+        f("blobBrush", "Pincel de bolha", Some(Key::B), true, "Shift+B", Icone::Pincel),
+        f("pencil", "Lápis", Some(Key::N), false, "N", Icone::Lapis),
+        f("smooth", "Suavizar", None, false, "", Icone::Lapis),
+    ],
+    &[
+        f("eraser", "Borracha", Some(Key::E), true, "Shift+E", Icone::Borracha),
+        f("scissors", "Tesoura", Some(Key::C), false, "C", Icone::Navalha),
+        f("knife", "Faca", None, false, "", Icone::Navalha),
+    ],
+    &[
+        f("rotate", "Girar", Some(Key::R), false, "R", Icone::Girar),
+        f("reflect", "Refletir", Some(Key::O), false, "O", Icone::Girar),
+    ],
+    &[
+        f("scale", "Escala", Some(Key::S), false, "S", Icone::Escala),
+        f("shear", "Inclinar", None, false, "", Icone::Escala),
+        f("reshape", "Remodelar", None, false, "", Icone::Escala),
+        f("freeTransform", "Transformação livre", Some(Key::E), false, "E", Icone::Escala),
+    ],
+    &[
+        f("width", "Largura", Some(Key::W), true, "Shift+W", Icone::Largura),
+        f("warp", "Deformar", Some(Key::R), true, "Shift+R", Icone::Largura),
+        f("twirl", "Torcer", None, false, "", Icone::Largura),
+        f("pucker", "Franzir", None, false, "", Icone::Largura),
+        f("bloat", "Inchar", None, false, "", Icone::Largura),
+    ],
+    &[
+        f("shapeBuilder", "Construtor de formas", Some(Key::M), true, "Shift+M", Icone::Construtor),
+        f("livePaintBucket", "Pintura dinâmica", Some(Key::K), false, "K", Icone::Construtor),
+    ],
+    &[
+        f("gradient", "Gradiente", Some(Key::G), false, "G", Icone::Gradiente),
+        f("mesh", "Malha", Some(Key::U), false, "U", Icone::Gradiente),
+    ],
+    &[
+        f("eyedropper", "Conta-gotas", Some(Key::I), false, "I", Icone::ContaGotas),
+        f("measure", "Medida", None, false, "", Icone::ContaGotas),
+    ],
+    &[f("blend", "Mistura", Some(Key::W), false, "W", Icone::Mistura)],
+    &[f("artboard", "Prancheta", Some(Key::O), true, "Shift+O", Icone::Prancheta)],
+    &[f(MAO, "Mão", Some(Key::H), false, "H", Icone::Mao)],
 ];
+
+/// Todas as ferramentas, grupo por grupo.
+pub fn todas_ferramentas() -> impl Iterator<Item = &'static Ferramenta> {
+    GRUPOS.iter().flat_map(|g| g.iter())
+}
+
+/// O grupo (índice) de uma ferramenta.
+pub fn grupo_de(id: &str) -> Option<usize> {
+    GRUPOS.iter().position(|g| g.iter().any(|f| f.id == id))
+}
 
 /// O que cada posição da roda escolhe (no sentido do relógio a partir de cima).
 pub const RODA: [&str; 8] = ["selection", "directSelection", "pen", "type", "rectangle", "ellipse", "star", MAO];
 
 pub fn ferramenta(id: &str) -> &'static Ferramenta {
-    FERRAMENTAS.iter().find(|f| f.id == id).unwrap_or(&FERRAMENTAS[0])
+    todas_ferramentas().find(|f| f.id == id).unwrap_or(&GRUPOS[0][0])
 }
 
 /// Tamanhos prontos do "Novo documento" (pixels).
@@ -117,6 +196,8 @@ pub struct OzDesign {
     /// A prancheta ativa (índice): réguas contam dela, Ctrl+0 ajusta nela.
     pub prancheta: usize,
     renomeando_prancheta: Option<(usize, String)>,
+    /// A ferramenta que cada grupo da faixa mostra (a última usada nele).
+    mostradas: Vec<&'static str>,
     /// Réguas e guias aparecendo (Ctrl+R).
     pub reguas: bool,
     /// Últimas medidas da janela de tamanho, por tipo de forma.
@@ -154,6 +235,7 @@ impl OzDesign {
             arquivo_preferencias: preferencias::caminho(),
             prancheta: 0,
             renomeando_prancheta: None,
+            mostradas: GRUPOS.iter().map(|g| g[0].id).collect(),
             reguas: true,
             medidas: vec![],
             ultimas_pontas: 5,
@@ -230,6 +312,9 @@ impl OzDesign {
 
     pub fn escolher_ferramenta(&mut self, id: &'static str) {
         self.ferramenta = ferramenta(id).id;
+        if let Some(g) = grupo_de(self.ferramenta) {
+            self.mostradas[g] = self.ferramenta;
+        }
         if id != MAO {
             let v = self.info_vista();
             if let Err(e) = self.doc.sessao.select_tool(id, v) {
@@ -246,7 +331,7 @@ impl OzDesign {
         for p in pedidos {
             match p {
                 vectorcraft_engine::UiRequest::SwitchTool(id) => {
-                    if let Some(f) = FERRAMENTAS.iter().find(|f| f.id == id) {
+                    if let Some(f) = todas_ferramentas().find(|f| f.id == id) {
                         self.ferramenta = f.id;
                     } else {
                         let v = self.info_vista();
@@ -622,12 +707,11 @@ impl OzDesign {
         }
         match key {
             Key::Delete | Key::Backspace => self.apagar(),
-            Key::O if m.shift && !repetida => self.escolher_ferramenta("artboard"),
             Key::Q if !repetida => self.roda = self.ultimo_ponteiro.or(Some(self.area_visor.center())),
             _ => {
                 if let Some(t) = tecla_do_motor(key).filter(|t| matches!(t, ToolKey::Enter | ToolKey::Escape | ToolKey::Up | ToolKey::Down | ToolKey::Left | ToolKey::Right)) {
                     self.tecla_ferramenta(t, mods);
-                } else if !repetida && let Some(f) = FERRAMENTAS.iter().find(|f| f.tecla == Some(key)) {
+                } else if !repetida && let Some(f) = todas_ferramentas().find(|f| f.tecla == Some(key) && f.shift == m.shift) {
                     self.escolher_ferramenta(f.id);
                 }
             }
@@ -818,23 +902,49 @@ impl OzDesign {
     }
 
     fn faixa_ferramentas(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(8.0);
-        ui.vertical_centered(|ui| {
-            for f in &FERRAMENTAS {
-                let ativa = self.ferramenta == f.id;
-                let (r, resp) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::click());
-                if ativa {
-                    ui.painter().rect_filled(r, 8.0, tema::DESTAQUE);
-                } else if resp.hovered() {
-                    ui.painter().rect_filled(r, 8.0, tema::SELECIONADO);
+        ui.add_space(6.0);
+        egui::ScrollArea::vertical().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                for (g, grupo) in GRUPOS.iter().enumerate() {
+                    let mostrada = ferramenta(self.mostradas.get(g).copied().unwrap_or(grupo[0].id));
+                    let ativa = grupo.iter().any(|f| f.id == self.ferramenta);
+                    let (r, resp) = ui.allocate_exact_size(vec2(34.0, 32.0), Sense::click());
+                    if ativa {
+                        ui.painter().rect_filled(r, 8.0, tema::DESTAQUE);
+                    } else if resp.hovered() {
+                        ui.painter().rect_filled(r, 8.0, tema::SELECIONADO);
+                    }
+                    let cor = if ativa { tema::FUNDO } else { tema::TEXTO_FRACO };
+                    icones::ferramenta(ui.painter(), r.shrink(8.5), mostrada.icone, cor);
+                    if grupo.len() > 1 {
+                        // triângulo no canto: tem mais ferramentas no grupo
+                        let c = r.right_bottom() + vec2(-4.0, -4.0);
+                        ui.painter().add(egui::Shape::convex_polygon(vec![c, c + vec2(-4.0, 0.0), c + vec2(0.0, -4.0)], cor, Stroke::NONE));
+                    }
+                    let dica = if mostrada.atalho.is_empty() { mostrada.nome.to_string() } else { format!("{} ({})", mostrada.nome, mostrada.atalho) };
+                    let dica = if grupo.len() > 1 { format!("{dica}\nBotão direito: mais ferramentas") } else { dica };
+                    let resp = nomear(resp, &format!("Ferramenta {}", mostrada.nome)).on_hover_text(dica);
+                    if resp.clicked() {
+                        self.escolher_ferramenta(mostrada.id);
+                    }
+                    if grupo.len() > 1 {
+                        egui::Popup::context_menu(&resp).show(|ui| {
+                            for fe in grupo.iter() {
+                                ui.horizontal(|ui| {
+                                    let (ri, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                                    icones::ferramenta(ui.painter(), ri, fe.icone, tema::TEXTO_FRACO);
+                                    let texto = if fe.atalho.is_empty() { fe.nome.to_string() } else { format!("{}   {}", fe.nome, fe.atalho) };
+                                    if ui.selectable_label(self.ferramenta == fe.id, texto).clicked() {
+                                        self.escolher_ferramenta(fe.id);
+                                        ui.close();
+                                    }
+                                });
+                            }
+                        });
+                    }
+                    ui.add_space(1.0);
                 }
-                icones::ferramenta(ui.painter(), r.shrink(9.0), f.icone, if ativa { tema::FUNDO } else { tema::TEXTO_FRACO });
-                let dica = if f.atalho.is_empty() { f.nome.to_string() } else { format!("{} ({})", f.nome, f.atalho) };
-                if nomear(resp, f.nome).on_hover_text(dica).clicked() {
-                    self.escolher_ferramenta(f.id);
-                }
-                ui.add_space(2.0);
-            }
+            });
         });
     }
 
