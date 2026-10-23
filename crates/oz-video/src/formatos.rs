@@ -104,10 +104,6 @@ fn gravar_dados(p: &mut Project, formato: ItemId, d: &Dados) {
     }
 }
 
-fn exec(s: &mut Session, cmd: &str, p: serde_json::Value) -> Result<serde_json::Value, String> {
-    s.execute(cmd, p).map_err(|e| e.to_string())
-}
-
 /// As sequências do projeto (cada uma é um formato), na ordem de criação.
 pub fn formatos(s: &Session) -> Vec<InfoFormato> {
     let mut v: Vec<InfoFormato> = s
@@ -204,7 +200,11 @@ pub fn mover_janela(s: &mut Session, formato: ItemId, t: Tick, dx: f64, dy: f64,
         gravar_dados(p, formato, &d);
         Ok(())
     };
-    let r = if comeco { s.edit("Mover a janela do formato", gravar) } else { s.edit_merged("Mover a janela do formato", "janela-formato", gravar) };
+    // o arraste inteiro é um passo: o primeiro abre o passo, os seguintes se juntam a ele
+    if comeco {
+        s.history.merge_key = None;
+    }
+    let r = s.edit_merged("Mover a janela do formato", "janela-formato", gravar);
     r.map_err(|e| e.to_string())?;
     sincronizar(s);
     Ok(())
@@ -228,6 +228,7 @@ pub fn seguir_caminho(s: &mut Session, formato: ItemId, pontos: &[(Tick, [f64; 2
 }
 
 /// Clipes da principal que têm ajuste só neste formato.
+#[cfg(test)]
 pub fn ajustes_do_formato(s: &Session, formato: ItemId) -> Vec<ClipId> {
     ler_dados(&s.project, formato).map(|d| d.copias.iter().filter(|(_, c)| c.transformacao_propria || c.midia_propria).map(|(o, _)| ClipId(*o)).collect()).unwrap_or_default()
 }
@@ -238,6 +239,7 @@ pub fn tem_ajuste(s: &Session, formato: ItemId, clip: ClipId) -> bool {
 }
 
 /// A cópia de um clipe da principal no formato.
+#[cfg(test)]
 pub fn copia_de(s: &Session, formato: ItemId, clip: ClipId) -> Option<ClipId> {
     ler_dados(&s.project, formato)?.copias.get(&clip.0).map(|c| ClipId(c.clipe))
 }
@@ -267,7 +269,7 @@ pub fn reposicionar_no_formato(s: &mut Session, formato: ItemId, clip: ClipId, t
     let pos = motion.as_ref().map(|m| m.vec2_at("position", mt)).filter(|p| !p.x.is_nan()).unwrap_or(filmcraft_geom::Vec2::new(fw / 2.0, fh / 2.0));
     let rotulo = InfoFormato { seq: formato, nome: String::new(), tamanho: (fw as u32, fh as u32) }.rotulo();
     s.edit(&format!("Reposicionar só no {rotulo}"), |p, _| {
-        let Some(c) = p.sequence_mut(formato).and_then(|q| q.item_mut(copia)) else { return Ok(()) };
+        let Some(c) = p.sequence_mut(formato).and_then(|q| q.find_item_mut(copia)).map(|(_, c)| c) else { return Ok(()) };
         if let Some(m) = c.effects.iter_mut().find(|e| e.effect == "motion") {
             // o centro da caixa vai para `novo`; a escala diminui em volta da posição
             let nova_pos = [novo[0] + (pos.x - centro[0]) * caber, novo[1] + (pos.y - centro[1]) * caber];
@@ -301,7 +303,7 @@ pub fn ajustar_motion_no_formato(s: &mut Session, formato: ItemId, clip: ClipId,
     let principal = ItemId(d.principal);
     let item = s.project.sequence(principal).and_then(|q| q.find_item(clip)).map(|(_, c)| c.item).ok_or("clipe não encontrado")?;
     let arquivo = match s.project.item(item).map(|i| &i.kind) {
-        Some(ItemKind::Media(m)) => m.path.clone(),
+        Some(ItemKind::Media(filmcraft_project::MediaClip { media: filmcraft_project::MediaRef::File { path }, .. })) => path.clone(),
         _ => return Err("só dá para ajustar motions (legendas, textos, tarjas)".into()),
     };
     let bytes = std::fs::read(&arquivo).map_err(|e| format!("Não consegui ler o motion: {e}"))?;
@@ -317,6 +319,10 @@ pub fn ajustar_motion_no_formato(s: &mut Session, formato: ItemId, clip: ClipId,
             if h > w {
                 dl.estilo.palavras_por_bloco = dl.estilo.palavras_por_bloco.min(2);
             }
+            // o mesmo tamanho na tela que a legenda tinha no formato antes do ajuste (o recorte
+            // ampliava pela escala do formato); o tamanho é fração do lado menor do vídeo
+            let (pw, ph) = tamanho(&s.project, principal).unwrap_or((fw, fh));
+            dl.estilo.tamanho *= d.escala * pw.min(ph) / fw.min(fh);
             let (proj, comp, _) = oz_ponte::legendas::motion_legendas(w, h, fps, &dl.palavras, &dl.estilo).ok_or("legenda vazia")?;
             oz_ponte::escrever_arquivo_com(&proj, comp, Some(json!({ oz_ponte::legendas::CHAVE_EXTRA: dl })))
         }
@@ -336,7 +342,7 @@ pub fn ajustar_motion_no_formato(s: &mut Session, formato: ItemId, clip: ClipId,
         let r = s.execute("file.import", json!({"paths": [novo_arq.to_string_lossy()]}))?;
         let novo = r["items"].as_array().and_then(|a| a.first()).and_then(serde_json::Value::as_u64).map(ItemId).ok_or_else(|| filmcraft_engine::EngineError::Other("o motion novo não entrou no projeto".into()))?;
         s.edit("Ajustar só no formato", |p, _| {
-            if let Some(c) = p.sequence_mut(formato).and_then(|q| q.item_mut(copia)) {
+            if let Some(c) = p.sequence_mut(formato).and_then(|q| q.find_item_mut(copia)).map(|(_, c)| c) {
                 c.item = novo;
                 c.scale_to_frame = false;
                 // o motion novo já tem o tamanho do formato: no meio, sem escala
@@ -344,6 +350,8 @@ pub fn ajustar_motion_no_formato(s: &mut Session, formato: ItemId, clip: ClipId,
                     m.params.insert("position".into(), Param::new(ParamValue::Vec2(filmcraft_geom::Vec2::new(fw / 2.0, fh / 2.0))));
                     m.params.insert("scale".into(), Param::new(ParamValue::Float(100.0)));
                     m.params.remove("scale_width");
+                    // a âncora do motion antigo era o meio dele; sem ela, vale o meio do novo
+                    m.params.remove("anchor");
                 }
             }
             if let Some(e) = d.copias.get_mut(&clip.0) {
@@ -813,11 +821,14 @@ mod tests {
         let (_, c) = fq.find_item(copia).unwrap();
         let orig = s.active_sequence().unwrap().find_item(legenda).unwrap().1.item;
         assert_ne!(c.item, orig, "a cópia mostra o motion novo");
-        let ItemKind::Media(m) = &s.project.item(c.item).unwrap().kind else { panic!() };
-        let (p2, c2) = oz_ponte::ler_arquivo(&std::fs::read(&m.path).unwrap()).unwrap();
+        let ItemKind::Media(filmcraft_project::MediaClip { media: filmcraft_project::MediaRef::File { path }, .. }) = &s.project.item(c.item).unwrap().kind else { panic!() };
+        let (p2, c2) = oz_ponte::ler_arquivo(&std::fs::read(path).unwrap()).unwrap();
         let comp2 = p2.comp(c2).unwrap();
         assert_eq!((comp2.width, comp2.height), (1080, 1920));
         assert!(comp2.layers.len() >= 3, "em pé, blocos de no máximo 2 palavras: {}", comp2.layers.len());
+        let m = filmcraft_engine::render::motion_matrix(fq, c, (1080, 1920), None, c.effect_time_at(c.start));
+        let (o, f) = (m.apply(filmcraft_geom::Vec2::new(0.0, 0.0)), m.apply(filmcraft_geom::Vec2::new(1080.0, 1920.0)));
+        assert!(o.x.abs() < 1.0 && o.y.abs() < 1.0 && (f.x - 1080.0).abs() < 1.0 && (f.y - 1920.0).abs() < 1.0, "o motion novo cobre o quadro: {o:?} {f:?}");
         // mexer na legenda da principal não desfaz o ajuste do formato
         crate::edicao::mover(&mut s, legenda, tick(1.5), None).unwrap();
         sincronizar(&mut s);

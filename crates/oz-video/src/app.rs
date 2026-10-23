@@ -138,6 +138,8 @@ pub struct OzVideo {
     ia: Option<JanelaIa>,
     /// "Seguir rosto" em andamento (o formato e a análise, ou o download do detector).
     seguir: Option<SeguirRosto>,
+    /// Versão do projeto com os formatos já sincronizados.
+    rev_formatos: u64,
     roda: Option<Roda>,
     /// Pontos da Caneta ainda não terminados (espaço do motion).
     caneta: Vec<[f64; 2]>,
@@ -300,6 +302,7 @@ impl OzVideo {
             analise: None,
             ia: None,
             seguir: None,
+            rev_formatos: u64::MAX,
             roda: None,
             caneta: Vec::new(),
             transicoes_tela: Vec::new(),
@@ -630,6 +633,18 @@ Fecha com a cidade à noite e o convite para seguir o canal.".into();
                 }
             }
         }
+        // `--ajustar-legenda` (com `--legendas-demo --formato-9-16`): a legenda refeita só no 9:16
+        if args.iter().any(|a| a == "--ajustar-legenda") {
+            formatos::sincronizar(&mut app.sessao);
+            let legenda = app.trilhas.iter().flat_map(|t| &t.clipes).find(|c| c.arquivo_motion.as_ref().is_some_and(|a| app.palavras_legenda.contains_key(a))).map(|c| c.id);
+            if let (Some(id), Some(f)) = (legenda, app.formatos_derivados().into_iter().next()) {
+                let pasta = app.pasta_de_motions_novos();
+                if let Err(e) = formatos::ajustar_motion_no_formato(&mut app.sessao, f.seq, id, &pasta) {
+                    app.aviso = Some(e);
+                }
+                app.recarregar();
+            }
+        }
         app
     }
 
@@ -916,6 +931,7 @@ Fecha com a cidade à noite e o convite para seguir o canal.".into();
 impl eframe::App for OzVideo {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.sincronizar_formatos();
         self.acompanhar_quadros(&ctx);
         self.cuidar_do_fechamento(&ctx);
         self.atalhos_de_arquivo(&ctx);
@@ -1292,7 +1308,7 @@ impl OzVideo {
             self.vista = v;
         } else {
             self.abas_de_formato(&mut b);
-            let principal_aberta = self.sessao.state.active_sequence.is_some_and(|a| formatos::clipe_aninhado(&self.sessao, a).is_none());
+            let principal_aberta = self.sessao.state.active_sequence.is_some_and(|a| formatos::principal_de(&self.sessao, a).is_none());
             if principal_aberta && let Some(f) = self.formatos_derivados().into_iter().next() {
                 b.add_space(12.0);
                 if aba(&mut b, &format!("Janela {}", f.rotulo()), self.janela_formato).on_hover_text("Mostra onde o formato corta; arraste a janela para enquadrar").clicked() {
@@ -1313,7 +1329,7 @@ impl OzVideo {
         // com a janela do formato à mostra, o canto direito vira "Fora do quadro" (protótipo)
         let janela_visivel = self.janela_formato
             && self.motion.is_none()
-            && self.sessao.state.active_sequence.is_some_and(|a| formatos::clipe_aninhado(&self.sessao, a).is_none())
+            && self.sessao.state.active_sequence.is_some_and(|a| formatos::principal_de(&self.sessao, a).is_none())
             && !self.formatos_derivados().is_empty();
         if janela_visivel {
             let mut fq = self.fora_do_quadro;
@@ -4533,13 +4549,13 @@ impl OzVideo {
     /// um formato derivado.
     fn principal(&self) -> Option<filmcraft_project::ItemId> {
         let ativa = self.sessao.state.active_sequence?;
-        Some(formatos::clipe_aninhado(&self.sessao, ativa).map_or(ativa, |(_, p)| p))
+        Some(formatos::principal_de(&self.sessao, ativa).unwrap_or(ativa))
     }
 
     /// Formatos derivados da principal (os que a contêm aninhada).
     fn formatos_derivados(&self) -> Vec<formatos::InfoFormato> {
         let Some(p) = self.principal() else { return Vec::new() };
-        formatos::formatos(&self.sessao).into_iter().filter(|f| formatos::clipe_aninhado(&self.sessao, f.seq).is_some_and(|(_, q)| q == p)).collect()
+        formatos::formatos(&self.sessao).into_iter().filter(|f| formatos::principal_de(&self.sessao, f.seq) == Some(p)).collect()
     }
 
     fn abrir_formato(&mut self, seq: filmcraft_project::ItemId) {
@@ -4605,7 +4621,7 @@ impl OzVideo {
             return false;
         }
         let Some(ativa) = self.sessao.state.active_sequence else { return false };
-        if formatos::clipe_aninhado(&self.sessao, ativa).is_some() {
+        if formatos::principal_de(&self.sessao, ativa).is_some() {
             return false; // já está num formato derivado
         }
         let Some(f) = self.formatos_derivados().into_iter().next() else { return false };
@@ -4646,7 +4662,7 @@ impl OzVideo {
             v
         });
         // avisos em cartões (protótipo): bolinha âmbar, o que acontece e uma ação
-        let mut mostrar: Option<ClipId> = None;
+        let mut ajustar: Option<ClipId> = None;
         let mut reposicionar: Option<ClipId> = None;
         for (k, a) in avisos.iter().take(3).enumerate() {
             let largura = (r.width() - 24.0).min(620.0);
@@ -4656,7 +4672,7 @@ impl OzVideo {
             pinta.circle_filled(caixa.left_center() + vec2(18.0, 0.0), 4.0, Color32::from_rgb(0xE8, 0xA8, 0x3A));
             let texto = if a.inteiro { format!("{} fica fora do {}.", a.texto, f.rotulo()) } else { format!("{} passa da janela do {}.", a.texto, f.rotulo()) };
             pinta.text(caixa.left_center() + vec2(32.0, 0.0), Align2::LEFT_CENTER, texto, egui::FontId::proportional(12.5), TEXTO);
-            let rotulo_botao = if a.inteiro { format!("Reposicionar só no {}", f.rotulo()) } else { "Mostrar".to_string() };
+            let rotulo_botao = if a.inteiro { format!("Reposicionar só no {}", f.rotulo()) } else { format!("Ajustar só no {}", f.rotulo()) };
             let gb = ui.fonts_mut(|fo| fo.layout_no_wrap(rotulo_botao, tema::forte(12.0), FUNDO));
             let b = Rect::from_min_max(caixa.right_center() + vec2(-gb.size().x - 32.0, -14.0), caixa.right_center() + vec2(-8.0, 14.0));
             let rb = ui.interact(b, ui.id().with(("aviso-formato", k)), Sense::click());
@@ -4666,13 +4682,20 @@ impl OzVideo {
             if rb.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
-            let dica = if a.inteiro { "Põe uma cópia dentro do formato, só nele; a principal não muda" } else { "Escolhe o elemento para ajustar" };
+            let dica = if a.inteiro { "Traz para dentro do formato, só nele; a principal não muda" } else { "Refaz a legenda ou o texto para o formato (quebra as linhas), só nele; a principal não muda" };
             if rb.on_hover_text(dica).clicked() {
-                if a.inteiro { reposicionar = Some(a.clip) } else { mostrar = Some(a.clip) }
+                if a.inteiro { reposicionar = Some(a.clip) } else { ajustar = Some(a.clip) }
             }
         }
-        if let Some(id) = mostrar {
-            self.selecionar(id);
+        if let Some(id) = ajustar {
+            let pasta = self.pasta_de_motions_novos();
+            match formatos::ajustar_motion_no_formato(&mut self.sessao, f.seq, id, &pasta) {
+                Ok(_) => {
+                    self.recarregar();
+                    self.aviso = Some(format!("Ajustado só no {} (Ctrl+Z desfaz). A principal não mudou.", f.rotulo()));
+                }
+                Err(e) => self.aviso = Some(format!("Não consegui ajustar: {e}")),
+            }
         }
         if let Some(id) = reposicionar {
             let r = formatos::reposicionar_no_formato(&mut self.sessao, f.seq, id, t).map(|_| serde_json::Value::Null).map_err(|e| e.to_string());
@@ -4731,6 +4754,8 @@ impl OzVideo {
             for c in tr.clipes.iter().filter(|c| c.inicio <= t && t < c.fim) {
                 match &c.arquivo_motion {
                     // motion: confere cada camada (o clipe em si ocupa o quadro todo, transparente)
+                    // motion já ajustado só no formato: resolvido
+                    Some(_) if formato.is_some_and(|f| formatos::tem_ajuste(&self.sessao, f, c.id)) => {}
                     Some(arquivo) => {
                         let Some((mat, _)) = alcas::matriz_do_clipe(&self.sessao, c.id, t) else { continue };
                         let Ok(bytes) = std::fs::read(arquivo) else { continue };
@@ -4750,7 +4775,7 @@ impl OzVideo {
                     None => {
                         // um vídeo inteiro fora (uma webcam no canto) também avisa; com ajuste só
                         // no formato, já está resolvido
-                        let ajustado = formato.zip(seq.and_then(|q| q.find_item(c.id))).is_some_and(|(f, (_, it))| formatos::tem_ajuste(&self.sessao, f, it));
+                        let ajustado = formato.zip(seq.and_then(|q| q.find_item(c.id))).is_some_and(|(f, (_, it))| formatos::tem_ajuste(&self.sessao, f, it.id));
                         if !ajustado
                             && let Some(cx) = alcas::caixas(&self.sessao, &self.trilhas, t).into_iter().find(|k| k.clip == c.id)
                             && cortada(&cx.cantos).1
@@ -8304,7 +8329,7 @@ impl OzVideo {
             },
             SeguirRosto::Analisando(f, mut a) => {
                 // trocou de sequência no meio: para (a análise olha a principal)
-                if formatos::clipe_aninhado(&self.sessao, self.sessao.state.active_sequence.unwrap_or(f)).is_some() {
+                if formatos::principal_de(&self.sessao, self.sessao.state.active_sequence.unwrap_or(f)).is_some() {
                     self.aviso = Some("Seguir rosto parou: volte para a principal para analisar.".into());
                     return;
                 }
@@ -8332,5 +8357,22 @@ impl OzVideo {
                 }
             }
         }
+    }
+}
+
+impl OzVideo {
+    /// Depois de cada mudança no projeto, as cópias dos formatos acompanham a principal (sem
+    /// passo novo no desfazer: o passo da edição já guarda o projeto sincronizado).
+    fn sincronizar_formatos(&mut self) {
+        if self.sessao.revision == self.rev_formatos {
+            return;
+        }
+        if formatos::sincronizar(&mut self.sessao) {
+            // com um formato aberto, a timeline mostra as cópias: relê
+            if self.sessao.state.active_sequence.is_some_and(|a| formatos::principal_de(&self.sessao, a).is_some()) {
+                self.recarregar();
+            }
+        }
+        self.rev_formatos = self.sessao.revision;
     }
 }

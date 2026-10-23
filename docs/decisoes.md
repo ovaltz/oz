@@ -3,6 +3,18 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Formato duplo: cópias sincronizadas (no lugar do espelho)
+
+### Produto (o dono decidiu)
+- Opção "completa": cada formato pode ter ajuste próprio por elemento. O dono vai descobrir no uso do dia a dia como prefere; dá para mudar depois.
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Formato = cópia de cada clipe da principal**, na mesma trilha e tempo, posicionada onde o original aparece dentro da janela: `posição' = (posição - centro da janela)·k + meio do formato`, `escala' = escala·k`. A janela (centro no tempo, k) e o vínculo cópia↔original ficam nos metadados da sequência (`oz.formato`), que vão no arquivo do projeto.
+- **Sincronização fora do histórico**: depois de cada mudança (revisão nova), o app reconstrói os formatos e troca o projeto atual no lugar (`bump_view`, sem passo novo). Como cada passo do desfazer guarda o projeto inteiro já sincronizado, Ctrl+Z/Ctrl+Y voltam principal e formatos juntos. Sem mudança, nada é trocado (comparação da sequência inteira).
+- **Ajustes só do formato**: posição/tamanho mexidos na cópia (detectados comparando o Motion com o último que a sincronização escreveu) e motion refeito para o formato ("Ajustar só no 9:16": legenda refeita em pé, no máximo 2 palavras por vez, mesmo tamanho na tela). O tempo continua seguindo a principal.
+- Formatos do jeito antigo (principal aninhada) são convertidos sozinhos, com a mesma janela.
+- Limites: cortar/mover uma cópia dentro do formato volta ao tempo da principal na próxima sincronização; o motion ajustado não acompanha mudanças de estilo feitas depois na legenda da principal (refazer o ajuste).
+
 ## 2026-10-22 — IA: roteiro → vídeo
 
 ### Produto (o dono decidiu)
