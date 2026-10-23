@@ -3,6 +3,7 @@
 
 use egui::{Key, Modifiers, Pos2, vec2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 
 use super::*;
 
@@ -239,4 +240,91 @@ fn novo_documento_com_formato_pronto() {
     assert_eq!(app.doc.prancheta(), [0.0, 0.0, 1080.0, 1920.0]);
     let (topo, base) = (na_tela(&h, 0.0, 0.0), na_tela(&h, 1080.0, 1920.0));
     assert!(app.area_visor.contains(topo) && app.area_visor.contains(base), "a vista se ajusta ao formato novo");
+}
+
+/// Dois retângulos que se cruzam, os dois selecionados.
+fn dois_retangulos(h: &mut Harness<'_, OzDesign>) -> (u64, u64) {
+    let app = h.state_mut();
+    let a = app.executar("shape.rectangle", json!({"x": 100, "y": 100, "width": 300, "height": 200})).unwrap()["id"].as_u64().unwrap();
+    let b = app.executar("shape.rectangle", json!({"x": 250, "y": 400, "width": 200, "height": 150})).unwrap()["id"].as_u64().unwrap();
+    app.executar("select.set", json!({"ids": [a, b]}));
+    h.run_steps(2);
+    (a, b)
+}
+
+fn caixa_de(h: &mut Harness<'_, OzDesign>, id: u64) -> [f64; 4] {
+    let app = h.state_mut();
+    app.executar("select.set", json!({"ids": [id]}));
+    app.doc.selecao().caixa.unwrap()
+}
+
+#[test]
+fn alinhar_a_esquerda_e_centralizar_na_prancheta() {
+    let mut h = abrir();
+    let (a, b) = dois_retangulos(&mut h);
+    h.get_by_label("Alinhar à esquerda").click();
+    h.run_steps(2);
+    assert!((caixa_de(&mut h, a)[0] - caixa_de(&mut h, b)[0]).abs() < 0.01, "as duas formas na mesma esquerda");
+    // um objeto sozinho alinha na prancheta (1080 de largura)
+    h.state_mut().executar("select.set", json!({"ids": [b]}));
+    h.run_steps(2);
+    h.get_by_label("Centralizar na horizontal").click();
+    h.run_steps(2);
+    let [x, _, l, _] = caixa_de(&mut h, b);
+    assert!((x + l / 2.0 - 540.0).abs() < 0.01, "centro da forma no centro da prancheta: x {x}, l {l}");
+}
+
+#[test]
+fn unir_junta_duas_formas_numa_so() {
+    let mut h = abrir();
+    let app = h.state_mut();
+    let a = app.executar("shape.rectangle", json!({"x": 100, "y": 100, "width": 300, "height": 200})).unwrap()["id"].as_u64().unwrap();
+    let b = app.executar("shape.ellipse", json!({"x": 300, "y": 150, "width": 200, "height": 200})).unwrap()["id"].as_u64().unwrap();
+    app.executar("select.set", json!({"ids": [a, b]}));
+    h.run_steps(2);
+    h.get_by_label("Unir").click();
+    h.run_steps(2);
+    let obj = objetos(&h);
+    assert_eq!(obj.len(), 1, "virou uma forma só: {obj:?}");
+    let [x, _, l, _] = h.state().doc.selecao().caixa.unwrap();
+    assert!((x - 100.0).abs() < 0.5 && (x + l - 500.0).abs() < 0.5, "a forma unida cobre as duas");
+}
+
+#[test]
+fn gradiente_liga_muda_para_radial_e_volta_para_cor() {
+    let mut h = abrir();
+    desenhar_retangulo(&mut h);
+    h.get_by_label("Gradiente").click();
+    h.run_steps(2);
+    let g = h.state().doc.selecao().gradiente.clone().expect("preenchimento em gradiente");
+    assert!(!g.radial);
+    assert_eq!(g.paradas.len(), 2);
+    assert_eq!(g.paradas[1].1, "#000000");
+    h.get_by_label("Radial").click();
+    h.run_steps(2);
+    assert!(h.state().doc.selecao().gradiente.as_ref().unwrap().radial);
+    h.get_by_label("Cor").click();
+    h.run_steps(2);
+    let sel = h.state().doc.selecao().clone();
+    assert!(sel.gradiente.is_none());
+    assert_eq!(sel.preenchimento.as_deref(), Some(g.paradas[0].1.as_str()), "volta para a primeira cor do gradiente");
+}
+
+#[test]
+fn texto_mostra_fonte_e_tamanho_e_muda_pelo_painel() {
+    let mut h = abrir();
+    let app = h.state_mut();
+    let t = app.executar("text.create", json!({"x": 100, "y": 200, "text": "Olá", "size": 40})).unwrap()["id"].clone();
+    app.executar("select.set", json!({"ids": [t]}));
+    let estilo = app.doc.selecao().texto.clone().expect("estilo do texto");
+    assert_eq!(estilo.tamanho, 40.0);
+    assert!(!estilo.fonte.is_empty());
+    let fontes = app.doc.fontes();
+    assert!(fontes.len() > 3, "fontes do motor: {fontes:?}");
+    let outra = fontes.iter().find(|f| **f != estilo.fonte).unwrap().clone();
+    // o que o painel manda ao escolher fonte e tamanho
+    app.executar("text.setStyle", json!({"font": outra, "size": 72}));
+    let novo = app.doc.selecao().texto.clone().unwrap();
+    assert_eq!((novo.fonte.as_str(), novo.tamanho), (outra.as_str(), 72.0));
+    h.run_steps(2);
 }

@@ -17,7 +17,7 @@ use vectorcraft_geom::Point;
 use vectorcraft_tools::{Mods, PointerEvent, PointerKind, ScreenFrame, ToolKey};
 
 use crate::arquivo;
-use crate::documento::{Documento, No, tipo_pt};
+use crate::documento::{Documento, EstiloTexto, Gradiente, No, tipo_pt};
 use crate::visor::{self, Desenhista, Vista};
 
 /// Uma ferramenta da faixa (id do VectorCraft, ou "mao", que é nossa).
@@ -93,6 +93,9 @@ pub struct OzDesign {
     /// Roda aberta: centro na tela.
     pub roda: Option<Pos2>,
     renomeando: Option<(u64, String)>,
+    /// Fontes do motor (lidas na primeira vez que o painel de texto aparece) e a busca.
+    fontes: Option<Vec<String>>,
+    busca_fonte: String,
     pode_fechar: bool,
     titulo: String,
 }
@@ -114,6 +117,8 @@ impl OzDesign {
             ultimo_ponteiro: None,
             roda: None,
             renomeando: None,
+            fontes: None,
+            busca_fonte: String::new(),
             pode_fechar: false,
             titulo: String::new(),
         };
@@ -581,6 +586,13 @@ impl OzDesign {
                 }
             }
         });
+        ui.menu_button("Combinar", |ui| {
+            for (nome, comando, _) in PATHFINDER {
+                if ui.button(nome).clicked() {
+                    self.executar(comando, json!({}));
+                }
+            }
+        });
         ui.menu_button("Exibir", |ui| {
             if ui.add(egui::Button::new("Ajustar à tela").shortcut_text("Ctrl+0")).clicked() {
                 self.vista = Some(Vista::ajustar(self.area_visor, self.doc.prancheta()));
@@ -612,7 +624,7 @@ impl OzDesign {
                 }
                 icones::ferramenta(ui.painter(), r.shrink(9.0), f.icone, if ativa { tema::FUNDO } else { tema::TEXTO_FRACO });
                 let dica = if f.atalho.is_empty() { f.nome.to_string() } else { format!("{} ({})", f.nome, f.atalho) };
-                if resp.on_hover_text(dica).clicked() {
+                if nomear(resp, f.nome).on_hover_text(dica).clicked() {
                     self.escolher_ferramenta(f.id);
                 }
                 ui.add_space(2.0);
@@ -734,13 +746,24 @@ impl OzDesign {
             ui.add_space(12.0);
         }
 
+        if let Some(t) = &sel.texto {
+            self.secao_texto(ui, t);
+        }
+
         rotulo(ui, "Cores");
         for (nome, comando, atual) in [("Preenchimento", "paint.setFill", sel.preenchimento.clone()), ("Contorno", "paint.setStroke", sel.contorno.clone())] {
+            let gradiente = if comando == "paint.setFill" { sel.gradiente.clone() } else { None };
             ui.horizontal(|ui| {
                 let mut rgb = atual.as_deref().and_then(hex).unwrap_or([255, 255, 255]);
                 let antes = rgb;
-                let r = ui.color_edit_button_srgb(&mut rgb);
-                if atual.is_none() {
+                let r = ui.add_enabled_ui(gradiente.is_none(), |ui| ui.color_edit_button_srgb(&mut rgb)).inner;
+                let r = match (&atual, &gradiente) {
+                    (Some(h), None) => r.on_hover_text(h.to_uppercase()),
+                    _ => r,
+                };
+                if let Some(g) = &gradiente {
+                    faixa_gradiente(ui.painter(), r.rect.shrink(1.0), g);
+                } else if atual.is_none() {
                     let q = r.rect.shrink(1.0);
                     ui.painter().rect_filled(q, 2.0, tema::SUPERFICIE_2);
                     ui.painter().line_segment([q.left_bottom(), q.right_top()], Stroke::new(1.5, tema::ERRO));
@@ -751,15 +774,31 @@ impl OzDesign {
                 }
                 ui.label(nome);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let nenhum = atual.is_none();
+                    let nenhum = atual.is_none() && gradiente.is_none();
                     if ui.selectable_label(nenhum, RichText::new("NENHUM").font(mono(9.5))).on_hover_text("Sem cor").clicked() && !nenhum {
                         self.executar(comando, json!({"none": true}));
                     }
-                    if let Some(h) = &atual {
-                        ui.label(RichText::new(h.to_uppercase()).font(mono(10.5)).color(tema::TEXTO_FRACO));
-                    }
                 });
             });
+            if comando == "paint.setFill" && !sel.ids.is_empty() {
+                ui.indent("tipo_preenchimento", |ui| {
+                    ui.horizontal(|ui| {
+                        let tem = gradiente.is_some();
+                        if ui.selectable_label(!tem, "Cor").clicked() && tem {
+                            let cor = gradiente.as_ref().and_then(|g| g.paradas.first().map(|p| p.1.clone())).unwrap_or("#ffffff".into());
+                            self.executar(comando, json!({"color": cor}));
+                        }
+                        if ui.selectable_label(tem, "Gradiente").on_hover_text("Preencher com gradiente").clicked() && !tem {
+                            let inicio = atual.clone().unwrap_or("#ffffff".into());
+                            let g = Gradiente { radial: false, angulo: 0.0, paradas: vec![(0.0, inicio), (1.0, "#000000".into())] };
+                            self.executar(comando, json!({"gradient": g.params()}));
+                        }
+                    });
+                });
+            }
+            if let Some(g) = &gradiente {
+                self.secao_gradiente(ui, g);
+            }
         }
         ui.add_space(12.0);
         rotulo(ui, "Contorno");
@@ -780,6 +819,12 @@ impl OzDesign {
                 self.executar("transparency.set", json!({"opacity": o}));
             }
             ui.add_space(12.0);
+            self.secao_alinhar(ui, sel.ids.len());
+            if sel.ids.len() >= 2 {
+                ui.add_space(12.0);
+                self.secao_pathfinder(ui);
+            }
+            ui.add_space(12.0);
             rotulo(ui, "Organizar");
             ui.horizontal_wrapped(|ui| {
                 for (nome, comando) in [("Frente", "object.arrange.bringToFront"), ("Trás", "object.arrange.sendToBack"), ("Agrupar", "object.group"), ("Desagrupar", "object.ungroup")] {
@@ -789,6 +834,183 @@ impl OzDesign {
                 }
             });
         }
+    }
+
+    fn secao_texto(&mut self, ui: &mut egui::Ui, t: &EstiloTexto) {
+        rotulo(ui, "Texto");
+        let fontes = self.fontes.get_or_insert_with(|| self.doc.fontes()).clone();
+        let mut escolhida = None;
+        egui::ComboBox::from_id_salt("fonte").width(ui.available_width() - 4.0).selected_text(&t.fonte).show_ui(ui, |ui| {
+            ui.add(egui::TextEdit::singleline(&mut self.busca_fonte).hint_text("Buscar fonte"));
+            let busca = self.busca_fonte.to_lowercase();
+            egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
+                for f in fontes.iter().filter(|f| busca.is_empty() || f.to_lowercase().contains(&busca)) {
+                    if ui.selectable_label(*f == t.fonte, f).clicked() {
+                        escolhida = Some(f.clone());
+                    }
+                }
+            });
+        });
+        if let Some(f) = escolhida {
+            self.executar("text.setStyle", json!({"font": f}));
+        }
+        ui.horizontal(|ui| {
+            let mut estilo = None;
+            egui::ComboBox::from_id_salt("estilo").width(110.0).selected_text(&t.estilo).show_ui(ui, |ui| {
+                for e in ["Regular", "Light", "Medium", "SemiBold", "Bold", "Black", "Italic", "Bold Italic"] {
+                    if ui.selectable_label(e == t.estilo, e).clicked() {
+                        estilo = Some(e);
+                    }
+                }
+            });
+            if let Some(e) = estilo {
+                self.executar("text.setStyle", json!({"style": e}));
+            }
+            let mut tamanho = t.tamanho;
+            if ui.add(egui::DragValue::new(&mut tamanho).speed(0.5).range(1.0..=2000.0).max_decimals(1).suffix(" px")).on_hover_text("Tamanho").changed() && (tamanho - t.tamanho).abs() > 1e-9 {
+                self.comecar_grupo("Tamanho do texto");
+                self.executar("text.setStyle", json!({"size": tamanho}));
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Espaçamento").color(tema::TEXTO_FRACO));
+            let mut e = t.espacamento;
+            if ui.add(egui::DragValue::new(&mut e).speed(1.0).range(-1000.0..=10000.0).max_decimals(0)).changed() && (e - t.espacamento).abs() > 1e-9 {
+                self.comecar_grupo("Espaçamento");
+                self.executar("text.setStyle", json!({"tracking": e}));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                for (jeito, dica) in [("right", "À direita"), ("center", "Centralizado"), ("left", "À esquerda")] {
+                    let (r, resp) = ui.allocate_exact_size(vec2(24.0, 20.0), Sense::click());
+                    if resp.hovered() {
+                        ui.painter().rect_filled(r, 4.0, tema::SELECIONADO);
+                    }
+                    icone_texto(ui.painter(), r.shrink2(vec2(5.0, 4.0)), jeito, tema::TEXTO_FRACO);
+                    if nomear(resp, dica).on_hover_text(dica).clicked() {
+                        self.executar("text.setStyle", json!({"justify": jeito}));
+                    }
+                }
+            });
+        });
+        ui.add_space(12.0);
+    }
+
+    fn secao_gradiente(&mut self, ui: &mut egui::Ui, g: &Gradiente) {
+        ui.indent("gradiente", |ui| {
+            ui.horizontal(|ui| {
+                for (radial, nome) in [(false, "Linear"), (true, "Radial")] {
+                    if ui.selectable_label(g.radial == radial, nome).clicked() && g.radial != radial {
+                        let novo = Gradiente { radial, ..g.clone() };
+                        self.executar("paint.setFill", json!({"gradient": novo.params()}));
+                    }
+                }
+                if !g.radial {
+                    let mut a = g.angulo;
+                    if ui.add(egui::DragValue::new(&mut a).speed(1.0).range(-180.0..=180.0).max_decimals(0).suffix("°")).on_hover_text("Ângulo").changed() && (a - g.angulo).abs() > 1e-9 {
+                        self.comecar_grupo("Ângulo do gradiente");
+                        let novo = Gradiente { angulo: a, ..g.clone() };
+                        self.executar("paint.setFill", json!({"gradient": novo.params()}));
+                    }
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                let mut novo = g.clone();
+                let mut mudou = false;
+                let mut tirar = None;
+                for (i, (_, cor)) in novo.paradas.iter_mut().enumerate() {
+                    let mut rgb = hex(cor).unwrap_or([0, 0, 0]);
+                    let r = ui.color_edit_button_srgb(&mut rgb);
+                    if r.changed() {
+                        *cor = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
+                        mudou = true;
+                    }
+                    if r.secondary_clicked() {
+                        tirar = Some(i);
+                    }
+                }
+                if let Some(i) = tirar.filter(|_| novo.paradas.len() > 2) {
+                    novo.paradas.remove(i);
+                    self.executar("paint.setFill", json!({"gradient": novo.params()}));
+                } else if mudou {
+                    self.comecar_grupo("Cores do gradiente");
+                    self.executar("paint.setFill", json!({"gradient": novo.params()}));
+                }
+                if ui.small_button("+").on_hover_text("Mais uma cor (botão direito numa cor tira ela)").clicked() {
+                    let mut novo = g.clone();
+                    let ultima = novo.paradas.last().map(|p| p.1.clone()).unwrap_or("#000000".into());
+                    let n = novo.paradas.len() as f32;
+                    for (i, p) in novo.paradas.iter_mut().enumerate() {
+                        p.0 = i as f32 / n;
+                    }
+                    novo.paradas.push((1.0, ultima));
+                    self.executar("paint.setFill", json!({"gradient": novo.params()}));
+                }
+            });
+        });
+    }
+
+    /// Alinha a seleção; um objeto sozinho alinha na prancheta.
+    pub fn alinhar(&mut self, horizontal: Option<&str>, vertical: Option<&str>) {
+        let alvo = if self.doc.selecao().ids.len() > 1 { "selection" } else { "artboard" };
+        let mut p = json!({"to": alvo});
+        if let Some(h) = horizontal {
+            p["horizontal"] = json!(h);
+        }
+        if let Some(v) = vertical {
+            p["vertical"] = json!(v);
+        }
+        self.executar("object.align", p);
+    }
+
+    fn secao_alinhar(&mut self, ui: &mut egui::Ui, n: usize) {
+        rotulo(ui, if n > 1 { "Alinhar" } else { "Alinhar na prancheta" });
+        ui.horizontal(|ui| {
+            for op in ALINHAR {
+                let (r, resp) = ui.allocate_exact_size(vec2(28.0, 24.0), Sense::click());
+                if resp.hovered() {
+                    ui.painter().rect_filled(r, 5.0, tema::SELECIONADO);
+                }
+                icone_alinhar(ui.painter(), r.shrink(5.0), op.0, tema::TEXTO_FRACO);
+                if nomear(resp, op.1).on_hover_text(op.1).clicked() {
+                    match op.0 {
+                        "esq" => self.alinhar(Some("left"), None),
+                        "centroH" => self.alinhar(Some("center"), None),
+                        "dir" => self.alinhar(Some("right"), None),
+                        "topo" => self.alinhar(None, Some("top")),
+                        "meioV" => self.alinhar(None, Some("center")),
+                        _ => self.alinhar(None, Some("bottom")),
+                    }
+                }
+            }
+        });
+        if n >= 3 {
+            ui.horizontal(|ui| {
+                for (op, dica, params) in [("distH", "Distribuir na horizontal", json!({"horizontal": "center"})), ("distV", "Distribuir na vertical", json!({"vertical": "center"}))] {
+                    let (r, resp) = ui.allocate_exact_size(vec2(28.0, 24.0), Sense::click());
+                    if resp.hovered() {
+                        ui.painter().rect_filled(r, 5.0, tema::SELECIONADO);
+                    }
+                    icone_alinhar(ui.painter(), r.shrink(5.0), op, tema::TEXTO_FRACO);
+                    if nomear(resp, dica).on_hover_text(dica).clicked() {
+                        self.executar("object.distribute", params);
+                    }
+                }
+            });
+        }
+    }
+
+    fn secao_pathfinder(&mut self, ui: &mut egui::Ui) {
+        rotulo(ui, "Combinar formas");
+        egui::Grid::new("pathfinder").num_columns(2).spacing(vec2(6.0, 6.0)).show(ui, |ui| {
+            for (i, (nome, comando, dica)) in PATHFINDER.iter().enumerate() {
+                if ui.add_sized(vec2(118.0, 22.0), egui::Button::new(*nome)).on_hover_text(*dica).clicked() {
+                    self.executar(comando, json!({}));
+                }
+                if i % 2 == 1 {
+                    ui.end_row();
+                }
+            }
+        });
     }
 
     fn barra_status(&mut self, ui: &mut egui::Ui) {
@@ -1016,6 +1238,118 @@ fn tecla_do_motor(k: Key) -> Option<ToolKey> {
         Key::End => ToolKey::End,
         _ => return None,
     })
+}
+
+/// Dá nome a um botão desenhado só com ícone (leitor de tela e testes acham pelo nome).
+fn nomear(resp: egui::Response, nome: &str) -> egui::Response {
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, nome));
+    resp
+}
+
+/// Botões de alinhar: (código do ícone, dica).
+const ALINHAR: [(&str, &str); 6] = [
+    ("esq", "Alinhar à esquerda"),
+    ("centroH", "Centralizar na horizontal"),
+    ("dir", "Alinhar à direita"),
+    ("topo", "Alinhar no topo"),
+    ("meioV", "Centralizar na vertical"),
+    ("base", "Alinhar na base"),
+];
+
+/// O Pathfinder do Illustrator: (nome, comando, dica).
+pub const PATHFINDER: [(&str, &str, &str); 10] = [
+    ("Unir", "object.pathfinder.unite", "Junta as formas numa só"),
+    ("Subtrair frente", "object.pathfinder.minusFront", "A forma de cima recorta a de baixo"),
+    ("Interseção", "object.pathfinder.intersect", "Fica só onde as formas se cruzam"),
+    ("Excluir", "object.pathfinder.exclude", "Tira onde as formas se cruzam"),
+    ("Dividir", "object.pathfinder.divide", "Corta em pedaços em todo cruzamento"),
+    ("Aparar", "object.pathfinder.trim", "Tira as partes escondidas"),
+    ("Mesclar", "object.pathfinder.merge", "Aparar e juntar as da mesma cor"),
+    ("Cortar", "object.pathfinder.crop", "A forma de cima corta as de baixo"),
+    ("Contorno", "object.pathfinder.outline", "Vira só as linhas"),
+    ("Subtrair fundo", "object.pathfinder.minusBack", "As de baixo recortam a de cima"),
+];
+
+/// Ícones de alinhar e distribuir, desenhados na hora.
+fn icone_alinhar(p: &egui::Painter, r: Rect, op: &str, cor: Color32) {
+    let s = Stroke::new(1.3, cor);
+    let (w, h) = (r.width(), r.height());
+    let barra = |x0: f32, y0: f32, x1: f32, y1: f32| Rect::from_min_max(r.min + vec2(x0 * w, y0 * h), r.min + vec2(x1 * w, y1 * h));
+    match op {
+        "esq" | "centroH" | "dir" => {
+            let x = match op {
+                "esq" => 0.0,
+                "centroH" => 0.5,
+                _ => 1.0,
+            };
+            p.line_segment([r.min + vec2(x * w, 0.0), r.min + vec2(x * w, h)], s);
+            let (a, b) = match op {
+                "esq" => ((0.12, 0.85), (0.12, 0.6)),
+                "centroH" => ((0.1, 0.9), (0.25, 0.75)),
+                _ => ((0.15, 0.88), (0.4, 0.88)),
+            };
+            p.rect_filled(barra(a.0, 0.12, a.1, 0.42), 1.0, cor);
+            p.rect_filled(barra(b.0, 0.58, b.1, 0.88), 1.0, cor);
+        }
+        "topo" | "meioV" | "base" => {
+            let y = match op {
+                "topo" => 0.0,
+                "meioV" => 0.5,
+                _ => 1.0,
+            };
+            p.line_segment([r.min + vec2(0.0, y * h), r.min + vec2(w, y * h)], s);
+            let (a, b) = match op {
+                "topo" => ((0.12, 0.85), (0.12, 0.6)),
+                "meioV" => ((0.1, 0.9), (0.25, 0.75)),
+                _ => ((0.15, 0.88), (0.4, 0.88)),
+            };
+            p.rect_filled(barra(0.12, a.0, 0.42, a.1), 1.0, cor);
+            p.rect_filled(barra(0.58, b.0, 0.88, b.1), 1.0, cor);
+        }
+        "distH" => {
+            for x in [0.1, 0.45, 0.8] {
+                p.rect_filled(barra(x, 0.2, x + 0.12, 0.8), 1.0, cor);
+            }
+        }
+        _ => {
+            for y in [0.1, 0.45, 0.8] {
+                p.rect_filled(barra(0.2, y, 0.8, y + 0.12), 1.0, cor);
+            }
+        }
+    }
+}
+
+/// Linhas de texto alinhadas à esquerda, ao centro ou à direita.
+fn icone_texto(p: &egui::Painter, r: Rect, jeito: &str, cor: Color32) {
+    let s = Stroke::new(1.3, cor);
+    for (i, frac) in [1.0, 0.6, 0.85, 0.5].iter().enumerate() {
+        let y = r.top() + r.height() * i as f32 / 3.0;
+        let l = r.width() * frac;
+        let x0 = match jeito {
+            "left" => r.left(),
+            "center" => r.center().x - l / 2.0,
+            _ => r.right() - l,
+        };
+        p.line_segment([Pos2::new(x0, y), Pos2::new(x0 + l, y)], s);
+    }
+}
+
+/// O gradiente desenhado numa faixa (amostra do painel).
+fn faixa_gradiente(p: &egui::Painter, r: Rect, g: &Gradiente) {
+    let mut malha = egui::Mesh::default();
+    for (o, cor) in &g.paradas {
+        let [cr, cg, cb] = hex(cor).unwrap_or([0, 0, 0]);
+        let c = Color32::from_rgb(cr, cg, cb);
+        let x = r.left() + r.width() * o.clamp(0.0, 1.0);
+        let i = malha.vertices.len() as u32;
+        malha.colored_vertex(Pos2::new(x, r.top()), c);
+        malha.colored_vertex(Pos2::new(x, r.bottom()), c);
+        if i >= 2 {
+            malha.add_triangle(i - 2, i - 1, i);
+            malha.add_triangle(i - 1, i, i + 1);
+        }
+    }
+    p.add(malha);
 }
 
 /// `#rrggbb` → RGB.

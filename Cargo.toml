@@ -44,6 +44,7 @@ vectorcraft-render = { git = "https://github.com/storytold/vectorcraft", rev = "
 vectorcraft-tools = { git = "https://github.com/storytold/vectorcraft", rev = "4a7cba0dd32e4ac249e4dc50af486b89531481aa" }
 vectorcraft-geom = { git = "https://github.com/storytold/vectorcraft", rev = "4a7cba0dd32e4ac249e4dc50af486b89531481aa" }
 vectorcraft-doc = { git = "https://github.com/storytold/vectorcraft", rev = "4a7cba0dd32e4ac249e4dc50af486b89531481aa" }
+vectorcraft-color = { git = "https://github.com/storytold/vectorcraft", rev = "4a7cba0dd32e4ac249e4dc50af486b89531481aa" }
 # DesignCraft e74208dd (2026-10-22)
 designcraft-engine = { git = "https://github.com/storytold/designcraft", rev = "e74208dd7e0c801d15dfdf926d64cfe5e3b346d3" }
 designcraft-render = { git = "https://github.com/storytold/designcraft", rev = "e74208dd7e0c801d15dfdf926d64cfe5e3b346d3" }

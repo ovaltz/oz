@@ -79,6 +79,39 @@ pub struct Selecao {
     pub espessura: f64,
     pub opacidade: f64,
     pub tipo: String,
+    /// Preenchimento em gradiente do primeiro selecionado.
+    pub gradiente: Option<Gradiente>,
+    /// Estilo do texto, quando o primeiro selecionado é texto.
+    pub texto: Option<EstiloTexto>,
+}
+
+/// Um gradiente do jeito que o painel edita: tipo, ângulo e as cores ao longo dele.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gradiente {
+    pub radial: bool,
+    pub angulo: f64,
+    /// (posição 0..1, cor `#rrggbb`)
+    pub paradas: Vec<(f32, String)>,
+}
+
+impl Gradiente {
+    /// Parâmetros de `paint.setFill {gradient}`.
+    pub fn params(&self) -> Value {
+        json!({
+            "kind": if self.radial { "radial" } else { "linear" },
+            "angle": self.angulo,
+            "stops": self.paradas.iter().map(|(o, c)| json!({"offset": o, "color": c})).collect::<Vec<_>>(),
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EstiloTexto {
+    pub fonte: String,
+    pub estilo: String,
+    pub tamanho: f64,
+    /// Espaçamento entre letras (milésimos de em).
+    pub espacamento: f64,
 }
 
 /// Estado lido do motor numa revisão.
@@ -183,6 +216,20 @@ impl Documento {
             selecao.opacidade = p["opacity"].as_f64().map_or(100.0, |o| o * 100.0);
             selecao.tipo = p["kind"].as_str().unwrap_or_default().to_string();
         }
+        if let Some(id) = ids.first() {
+            selecao.gradiente = self.gradiente_de(*id);
+            if selecao.tipo == "Type"
+                && let Ok(r) = self.sessao.execute("text.getRange", &json!({"id": id, "effective": true}))
+            {
+                let e = &r["runs"][0]["style"];
+                selecao.texto = Some(EstiloTexto {
+                    fonte: e["font_family"].as_str().unwrap_or_default().to_string(),
+                    estilo: e["font_style"].as_str().unwrap_or("Regular").to_string(),
+                    tamanho: e["size"].as_f64().unwrap_or(12.0),
+                    espacamento: e["tracking"].as_f64().unwrap_or(0.0),
+                });
+            }
+        }
         selecao.ids = ids;
         self.estado = Estado {
             revisao: rev,
@@ -191,6 +238,29 @@ impl Documento {
             titulo: v["title"].as_str().unwrap_or("Sem título").to_string(),
             objetos: v["objects"].as_u64().unwrap_or(0),
         };
+    }
+
+    /// O gradiente do preenchimento do objeto `id`, se ele tiver um (linear ou radial).
+    fn gradiente_de(&self, id: u64) -> Option<Gradiente> {
+        let st = self.sessao.doc().ok()?;
+        let no = st.doc.node(vectorcraft_doc::NodeId(id))?;
+        let vectorcraft_color::Paint::Gradient(g) = no.appearance.fill_paint() else { return None };
+        let radial = match g.gradient.kind {
+            vectorcraft_color::GradientKind::Linear => false,
+            vectorcraft_color::GradientKind::Radial => true,
+            vectorcraft_color::GradientKind::Freeform => return None,
+        };
+        let paradas = g.gradient.stops.iter().map(|p| (p.offset, p.color.to_hex().to_lowercase())).collect();
+        Some(Gradiente { radial, angulo: g.angle, paradas })
+    }
+
+    /// As famílias de fonte que o motor conhece (as que vêm com ele e as do Windows).
+    pub fn fontes(&mut self) -> Vec<String> {
+        self.sessao
+            .execute("text.fontList", &json!({}))
+            .ok()
+            .and_then(|r| r["families"].as_array().map(|f| f.iter().filter_map(|n| n.as_str().map(str::to_string)).collect()))
+            .unwrap_or_default()
     }
 
     pub fn estado(&self) -> &Estado {

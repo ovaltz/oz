@@ -17,3 +17,6 @@ deckcraft-model = { workspace = true }
 designcraft-render = { workspace = true }
 base64 = "0.22"
 png = "0.18"
+
+[dev-dependencies]
+vectorcraft-tools = { workspace = true }
