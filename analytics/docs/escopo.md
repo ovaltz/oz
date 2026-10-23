@@ -45,11 +45,13 @@ Meta (Instagram/Facebook + Ads), TikTok (+ Ads), YouTube / Google Ads, Google An
    destaques.
 3. **Ranking de criativos:** cartões com miniatura, posição e etiqueta (Oportunidade, Saudável,
    Cansou, Poucos cliques); escolha da métrica que ordena.
-4. **Relatórios (agência):** histórico dos relatórios mensais enviados por cliente.
+4. **Relatórios (agência):** histórico dos relatórios mensais enviados por cliente, com
+   "Baixar PDF" de cada mês (para mandar ao cliente quando ele pedir um anterior).
 5. **Relatório do cliente (OnePage)** — a única coisa que o cliente vê. Uma por mês, enviada pela
    agência. Intro (dois logos, período, comentário da agência) → criativos em destaque do mês →
-   números interpretados e frase de resumo → galeria dos criativos rodados no mês. Link secreto,
-   senha opcional, seletor dos meses anteriores, "Baixar PDF".
+   números interpretados e frase de resumo → galeria dos criativos rodados no mês. **Um link fixo
+   por cliente** (secreto, senha opcional, trocável) que mostra sempre o último relatório enviado;
+   "Baixar PDF". Mês anterior: a agência manda o PDF.
 6. **Enviar relatório** (agência, uma vez por mês): cliente e mês → prévia da OnePage → comentário
    da agência → Enviar; aviso por e-mail ou WhatsApp com o link.
 7. **Calendário de campanhas:** entregas por cliente (Planejado, Feito, Atrasado) e andamento

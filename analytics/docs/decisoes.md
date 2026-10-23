@@ -10,9 +10,11 @@ Decisão de produto é do dono; a IA registra.
   2. **Criativos em destaque:** os campeões do mês, grandes, com o motivo do destaque.
   3. **Relatório:** números do mês já interpretados (meta, mês anterior, lucro) e a frase de resumo.
   4. **Criativos rodados no mês:** galeria de todos os anúncios do período.
-- **Uma vez por mês**, a agência envia (manualmente, pela tela "Enviar relatório"). Cada mês tem
-  o seu link; a página tem um seletor discreto para os meses anteriores já enviados.
-- Botão "Baixar PDF" na OnePage.
+- **Uma vez por mês**, a agência envia (manualmente, pela tela "Enviar relatório").
+- **Um link fixo por cliente**, que mostra sempre o último relatório enviado. Sem seletor de
+  meses: se o cliente quiser um mês anterior, a agência manda o PDF (o histórico e o "Baixar PDF"
+  de cada mês ficam do lado da agência).
+- Botão "Baixar PDF" na OnePage do mês atual.
 - Substitui a ideia anterior de uma página com "criativos no ar" separada.
 
 ## 2026-10-23 — Cliente não tem painel: página do cliente por link + envio de relatório
