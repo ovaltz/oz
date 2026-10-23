@@ -1,0 +1,10 @@
+{
+  "name": "@oz/analytics-core",
+  "private": true,
+  "type": "module",
+  "description": "OZ Analytics: importação de planilhas, números, ranking, alertas e resumo. Sem interface.",
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "analisar": "node src/cli.ts"
+  }
+}
