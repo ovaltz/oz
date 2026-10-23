@@ -103,7 +103,16 @@ async function abrirPglite(pasta?: string): Promise<Banco> {
 
 async function abrirPostgres(url: string): Promise<Banco> {
   const { default: postgres } = await import("postgres");
-  const sql = postgres(url, { max: 5, onnotice: () => {} });
+  const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
+  const sql = postgres(url, {
+    max: 5,
+    // O "Transaction pooler" do Supabase (porta 6543) e o pooler do Neon não aceitam
+    // comandos preparados guardados na conexão: sem isto, o app trava na hospedagem.
+    prepare: false,
+    // Banco hospedado sempre por conexão criptografada.
+    ssl: local ? false : "require",
+    onnotice: () => {},
+  });
   return {
     async query<T>(texto: string, params: unknown[] = []) {
       return (await sql.unsafe(texto, params as never[])) as unknown as T[];
@@ -132,6 +141,10 @@ export async function criarBanco(opcoes: { url?: string; pasta?: string } = {}):
 // Um banco por processo do servidor (guardado no globalThis para sobreviver ao recarregar do Next).
 const global = globalThis as unknown as { __ozBanco?: Promise<Banco> };
 export function banco(): Promise<Banco> {
+  // Na hospedagem não existe "banco do PC": sem o endereço do banco, avisa claramente.
+  if (!process.env.DATABASE_URL && process.env.VERCEL) {
+    throw new Error("DATABASE_URL não configurado na Vercel (Settings → Environment Variables).");
+  }
   global.__ozBanco ??= criarBanco(
     process.env.DATABASE_URL
       ? { url: process.env.DATABASE_URL }

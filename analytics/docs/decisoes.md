@@ -3,6 +3,16 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Hospedagem: como o app conversa com o Supabase e a Vercel
+
+- O dono criou um projeto novo no Supabase (só do OZ Analytics) e a conta na Vercel.
+- Técnico (IA): conexão pelo **Transaction pooler** do Supabase (porta 6543), que aguenta muitas
+  conexões curtas da Vercel; para isso, comandos preparados desligados (`prepare: false`) e conexão
+  sempre criptografada (SSL). Na Vercel, sem `DATABASE_URL` o app mostra um erro claro em vez de
+  tentar usar o banco do PC.
+- Vercel com pasta raiz `analytics/app/web`; a instalação roda na pasta `analytics/app` (núcleo + site juntos).
+- Passo a passo para o dono em `no-ar.md`.
+
 ## 2026-10-23 — Login da agência e da equipe (como foi feito)
 
 - **Quem tem login:** só agência e equipe (decisão do dono). Cliente continua só com o link do relatório.

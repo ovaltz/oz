@@ -47,7 +47,7 @@ Fase 1 (painel + relatórios) começada. O projeto mora na pasta `analytics/` do
 
 - Nada no código. Do protótipo, ainda não viraram tela: ranking de criativos, relatório PDF,
   calendário de campanhas, funil, público, anotações. Importar XLSX.
-- Ainda não está no ar (hospedagem aprovada, contas ainda não criadas).
+- Ainda não está no ar (contas criadas; falta importar o projeto na Vercel).
 
 ## Limites conhecidos
 
@@ -56,8 +56,9 @@ Fase 1 (painel + relatórios) começada. O projeto mora na pasta `analytics/` do
 
 ## Próximo passo
 
-1. **Pôr no ar** na Vercel + Supabase ou Neon. O dono cria as contas (a IA passa o passo a passo);
-   a IA configura e testa.
+1. **Pôr no ar:** contas do Supabase (projeto novo) e da Vercel criadas pelo dono. Código pronto
+   para a hospedagem. Falta o dono seguir `no-ar.md` (importar o projeto na Vercel com
+   `DATABASE_URL`). Para a IA testar daqui, o dono pode pôr `DATABASE_URL` nos segredos do ambiente.
 2. Ranking de criativos, calendário de campanhas.
 3. Fase 2: envio automático por e-mail/WhatsApp (e recuperação de senha por e-mail).
 
