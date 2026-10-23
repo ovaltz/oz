@@ -28,7 +28,7 @@ O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
   Clientes, Financeiro e a página de aprovação que o cliente vê (com a marca da agência).
 - **Supabase no ar:** projeto `oz-agencia` (São Paulo) com o banco `0001_base.sql` aplicado
   pelo dono em 23/10. Conferido de fora, só com a chave pública (`banco/conferir-supabase.sh`,
-  28 verificações): visitante não lê nenhuma tabela, não cria nada, não chama funções internas,
+  27 verificações): visitante não lê nenhuma tabela, não cria nada, não chama funções internas,
   e link inventado dá "Link inválido".
 - **Site** (`app/`, Next.js 16.4.2, mesma estrutura do OZ Analytics):
   - `app/core`: prazos, esteira, "o que fazer agora", prazos do mês por culpa, calculadora de
