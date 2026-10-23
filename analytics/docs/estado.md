@@ -42,7 +42,9 @@ planilha pela tela. Depois: ranking de criativos, relatório PDF, calendário, l
 
 ## Dúvidas para o dono
 
-- Criar as contas de desenvolvedor (Meta, TikTok, Google Ads, Google Cloud) para as
-  aprovações irem correndo. Só o dono pode fazer.
+- Contas de desenvolvedor (Meta, TikTok, Google Ads, Google Cloud): **ainda não**. As
+  plataformas só aprovam com o site no ar, endereço próprio, login e página de privacidade.
+  A IA avisa o dono quando chegar a hora, com o passo a passo. Opcional agora: criar a conta
+  de desenvolvedor da Meta (grátis, sem compromisso).
 - Hospedagem: a proposta é Vercel (site) + Supabase ou Neon (banco), começando no plano grátis. Aprova?
 - Para alguém da equipe abrir o protótipo, ele precisa ser compartilhado pelo menu Share.
