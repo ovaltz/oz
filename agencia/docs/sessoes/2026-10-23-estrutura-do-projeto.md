@@ -32,3 +32,10 @@
 
 ### Próximo passo
 - Dono responde as dúvidas em `estado.md`; sugestão: protótipo navegável das telas.
+
+---
+
+## Continuação: protótipo
+
+- Protótipo navegável das 6 telas no visual do OZ Analytics: https://claude.ai/artifact/63hyqrrg7Ek8UdLn8kpHhy
+- Aguarda revisão do dono.

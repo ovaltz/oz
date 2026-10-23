@@ -3,6 +3,18 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Protótipo no visual do OZ Analytics
+
+- Pedido do dono: protótipo "alinhado ao OZ Analytics".
+- Mesmo visual: fundo preto, cartões arredondados, abas em pílula, botão branco, Inter e
+  JetBrains Mono, laranja para atraso e azul para "esperando o cliente".
+- Mesmos clientes de exemplo inventados (Loja Verão, Clínica Sorriso, Academia Força,
+  Café Aurora, Moda Rio), para os dois produtos parecerem da mesma família.
+- A página do cliente usa a marca **da agência** (fundo claro, cor da agência), não a da OZ.
+- Ponte com o OZ Analytics mostrada na tela Hoje ("criativo cansou → criar job"), seguindo a
+  decisão do Analytics de que tarefas ficam neste app.
+- Link: https://claude.ai/artifact/63hyqrrg7Ek8UdLn8kpHhy (privado).
+
 ## 2026-10-23 — Banco de dados: Postgres no formato do Supabase (proposta técnica)
 
 ### Técnico (a IA decidiu; impacto registrado — **aguarda o OK do dono para o Supabase**)

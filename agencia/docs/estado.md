@@ -21,6 +21,9 @@ O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
   - arquivos com tipo, tamanho, nome e caminho validados; contratos, cobranças, tabela de serviços, valor/hora.
 - **Os 6 problemas de segurança corrigidos**, cada um com testes que tentam burlar a proteção.
 - **142 verificações automáticas passando** (`banco/testar.sh`).
+- **Protótipo navegável das 6 telas**, no mesmo visual do OZ Analytics (aguarda o OK do dono):
+  https://claude.ai/artifact/63hyqrrg7Ek8UdLn8kpHhy (privado). Telas: Hoje, Esteira, Job,
+  Clientes, Financeiro e a página de aprovação que o cliente vê (com a marca da agência).
 
 ## Pela metade
 
@@ -28,9 +31,8 @@ O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
 
 ## Próximo passo
 
-Sugestão da IA: **protótipo navegável das telas** (Hoje, Esteira, Job, Clientes, Financeiro e as
-páginas do cliente), já em cima deste banco. Depois: criar o projeto no Supabase e as regras do
-armazenamento de arquivos.
+Dono revisa o protótipo. Depois: criar o projeto no Supabase, as regras do armazenamento de
+arquivos e começar as telas de verdade (Next.js, como o OZ Analytics).
 
 ## Dúvidas para o dono
 
@@ -44,3 +46,6 @@ armazenamento de arquivos.
 8. O diagnóstico inicial citava 6 problemas de segurança e o resumo só descreve 4.
    Os itens 5 e 6 do anexo do escopo foram deduzidos. Confirmar.
 9. Nome do produto e tipo de agência para o teste (por projeto ou recorrente).
+   No protótipo o nome provisório é "oz agência".
+10. Mesma pilha do OZ Analytics (Next.js + TypeScript, Vercel + Supabase), para os dois
+    produtos dividirem visual, login e, no futuro, o conector entre eles. Aprova?
