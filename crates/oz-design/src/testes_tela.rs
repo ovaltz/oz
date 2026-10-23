@@ -797,3 +797,38 @@ fn cantos_arredondados_pelo_painel() {
     h.state_mut().desfazer();
     assert_eq!(h.state().doc.selecao().cantos, Some((0.0, "round".to_string())), "dois Ctrl+Z: tipo e o arraste inteiro do raio");
 }
+
+#[test]
+fn hex_digitado_aceita_com_e_sem_cerquilha_e_tres_digitos() {
+    assert_eq!(super::ler_hex("#3366CC"), Some([0x33, 0x66, 0xcc]));
+    assert_eq!(super::ler_hex(" 3366cc "), Some([0x33, 0x66, 0xcc]));
+    assert_eq!(super::ler_hex("#f80"), Some([0xff, 0x88, 0x00]));
+    assert_eq!(super::ler_hex("#12345"), None);
+    assert_eq!(super::ler_hex("azul"), None);
+}
+
+#[test]
+fn cor_pelo_hex_e_pelo_cmyk() {
+    let mut h = abrir();
+    desenhar_retangulo(&mut h);
+    apertar(&mut h, "Cor do preenchimento");
+    h.run_steps(2);
+    h.get_by_role_and_label(egui::accesskit::Role::TextInput, "HEX").click();
+    h.run_steps(1);
+    h.get_by_role_and_label(egui::accesskit::Role::TextInput, "HEX").type_text("#3366CC");
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(2);
+    let sel = h.state().doc.selecao().clone();
+    assert_eq!(sel.preenchimento.as_deref().map(str::to_lowercase), Some("#3366cc".into()), "o HEX digitado pinta o preenchimento");
+    assert!(!sel.preenchimento_cmyk.unwrap().1, "feita em RGB");
+    let (tinta, _) = sel.preenchimento_cmyk.unwrap();
+    assert!(tinta[0] > 40.0 && tinta[0] <= 100.0, "azul em CMYK, de 0 a 100: {tinta:?}");
+    // CMYK de verdade: a cor fica guardada em tintas, e o painel mostra os mesmos números
+    h.state_mut().executar("paint.setFill", json!({"color": {"c": 0, "m": 100, "y": 100, "k": 0}}));
+    h.run_steps(2);
+    let (tinta, em_cmyk) = h.state().doc.selecao().preenchimento_cmyk.unwrap();
+    assert!(em_cmyk, "cor feita em CMYK");
+    assert_eq!(tinta, [0.0, 100.0, 100.0, 0.0]);
+    assert!(!h.state().doc.estado().cmyk, "documento novo é RGB");
+}

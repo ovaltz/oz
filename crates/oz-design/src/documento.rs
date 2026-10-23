@@ -76,6 +76,9 @@ pub struct Selecao {
     /// Do primeiro objeto selecionado (ou das cores padrão de arte nova, sem seleção).
     pub preenchimento: Option<String>,
     pub contorno: Option<String>,
+    /// As mesmas cores em CMYK (0 a 100), e se a cor foi feita em CMYK (senão é RGB convertida).
+    pub preenchimento_cmyk: Option<([f64; 4], bool)>,
+    pub contorno_cmyk: Option<([f64; 4], bool)>,
     pub espessura: f64,
     pub opacidade: f64,
     pub tipo: String,
@@ -142,6 +145,8 @@ pub struct Estado {
     pub amostras: Vec<Amostra>,
     /// Símbolos do documento: (nome, quantas cópias estão no desenho).
     pub simbolos: Vec<(String, u64)>,
+    /// Documento em CMYK (gráfica) em vez de RGB (tela).
+    pub cmyk: bool,
 }
 
 pub struct Documento {
@@ -243,6 +248,8 @@ impl Documento {
         let cor = |v: &Value| v.as_str().filter(|c| c.starts_with('#')).map(str::to_string);
         selecao.preenchimento = cor(&pintura["fill"]);
         selecao.contorno = cor(&pintura["stroke"]);
+        selecao.preenchimento_cmyk = self.cmyk_de(ids.first().copied(), false, selecao.preenchimento.as_deref());
+        selecao.contorno_cmyk = self.cmyk_de(ids.first().copied(), true, selecao.contorno.as_deref());
         selecao.espessura = pintura["strokeWidth"].as_f64().unwrap_or(1.0);
         if let Some(p) = primeiro {
             selecao.opacidade = p["opacity"].as_f64().map_or(100.0, |o| o * 100.0);
@@ -307,7 +314,30 @@ impl Documento {
             selecao,
             titulo: v["title"].as_str().unwrap_or("Sem título").to_string(),
             objetos: v["objects"].as_u64().unwrap_or(0),
+            cmyk: self.em_cmyk(),
         };
+    }
+
+    /// A cor sólida do preenchimento (ou do contorno) de `id` em CMYK: a do objeto quando ela foi
+    /// feita em CMYK; senão a conversão do motor (pelo perfil de cor ativo) da cor `hex`.
+    fn cmyk_de(&mut self, id: Option<u64>, contorno: bool, hex: Option<&str>) -> Option<([f64; 4], bool)> {
+        let hex = hex?;
+        if let Some(st) = id.and_then(|_| self.sessao.doc().ok()) {
+            let no = st.doc.node(vectorcraft_doc::NodeId(id?));
+            let pintura = no.map(|n| if contorno { n.appearance.stroke_paint() } else { n.appearance.fill_paint() });
+            if let Some(vectorcraft_color::Paint::Solid { color: vectorcraft_color::Color::Cmyk { c, m, y, k }, .. }) = pintura {
+                return Some(([c, m, y, k].map(|v| (v as f64 * 100.0 * 10.0).round() / 10.0), true));
+            }
+        }
+        let r = self.sessao.execute("color.convert", &json!({"color": hex, "to": "cmyk"})).ok()?;
+        // o motor devolve as tintas de 0 a 1
+        let v = |i: usize| r["values"][i].as_f64().map(|v| (v * 1000.0).round() / 10.0);
+        Some(([v(0)?, v(1)?, v(2)?, v(3)?], false))
+    }
+
+    /// Documento em CMYK?
+    fn em_cmyk(&self) -> bool {
+        self.sessao.doc().is_ok_and(|st| st.doc.color_mode == vectorcraft_doc::ColorMode::Cmyk)
     }
 
     /// Raio e tipo do primeiro canto do objeto `id` (os Cantos dinâmicos do motor).

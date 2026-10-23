@@ -213,6 +213,13 @@ pub struct OzDesign {
     /// Fontes do motor (lidas na primeira vez que o painel de texto aparece) e a busca.
     fontes: Option<Vec<String>>,
     busca_fonte: String,
+    /// Editor de cor aberto embaixo de "Preenchimento" ou "Contorno", o texto do campo HEX e a
+    /// cor de que esse texto saiu (o campo só é refeito quando a cor muda por fora).
+    cor_aberta: Option<&'static str>,
+    texto_hex: String,
+    hex_de: String,
+    /// Matiz do seletor (guardado: no branco, no preto e nos cinzas a cor não diz a matiz).
+    matiz: f32,
     pode_fechar: bool,
     titulo: String,
 }
@@ -246,6 +253,10 @@ impl OzDesign {
             medidas: vec![],
             ultimas_pontas: 5,
             efeito_aberto: None,
+            cor_aberta: None,
+            texto_hex: String::new(),
+            hex_de: String::new(),
+            matiz: 0.0,
             catalogo_efeitos: None,
             fontes: None,
             busca_fonte: String::new(),
@@ -1270,26 +1281,32 @@ impl OzDesign {
         }
 
         rotulo(ui, "Cores");
-        for (nome, comando, atual) in [("Preenchimento", "paint.setFill", sel.preenchimento.clone()), ("Contorno", "paint.setStroke", sel.contorno.clone())] {
+        let cores = [
+            ("Preenchimento", "paint.setFill", sel.preenchimento.clone(), sel.preenchimento_cmyk),
+            ("Contorno", "paint.setStroke", sel.contorno.clone(), sel.contorno_cmyk),
+        ];
+        for (nome, comando, atual, cmyk) in cores {
             let gradiente = if comando == "paint.setFill" { sel.gradiente.clone() } else { None };
+            let aberto = self.cor_aberta == Some(nome) && gradiente.is_none();
             ui.horizontal(|ui| {
-                let mut rgb = atual.as_deref().and_then(hex).unwrap_or([255, 255, 255]);
-                let antes = rgb;
-                let r = ui.add_enabled_ui(gradiente.is_none(), |ui| ui.color_edit_button_srgb(&mut rgb)).inner;
+                let rgb = atual.as_deref().and_then(hex).unwrap_or([255, 255, 255]);
+                let borda = if aberto { tema::DESTAQUE } else { tema::BORDA_FORTE };
+                let amostra = egui::Button::new("").fill(Color32::from_rgb(rgb[0], rgb[1], rgb[2])).stroke(Stroke::new(1.0, borda)).corner_radius(4.0).min_size(vec2(36.0, 20.0));
+                let r = ui.add_enabled_ui(gradiente.is_none(), |ui| ui.add(amostra)).inner;
+                let r = nomear(r, if comando == "paint.setFill" { "Cor do preenchimento" } else { "Cor do contorno" });
                 let r = match (&atual, &gradiente) {
-                    (Some(h), None) => r.on_hover_text(h.to_uppercase()),
+                    (Some(h), None) => r.on_hover_text(format!("{} (clique para editar)", h.to_uppercase())),
                     _ => r,
                 };
+                if r.clicked() {
+                    self.cor_aberta = if aberto { None } else { Some(nome) };
+                }
                 if let Some(g) = &gradiente {
                     faixa_gradiente(ui.painter(), r.rect.shrink(1.0), g);
                 } else if atual.is_none() {
                     let q = r.rect.shrink(1.0);
                     ui.painter().rect_filled(q, 2.0, tema::SUPERFICIE_2);
                     ui.painter().line_segment([q.left_bottom(), q.right_top()], Stroke::new(1.5, tema::ERRO));
-                }
-                if r.changed() && rgb != antes {
-                    self.comecar_grupo(nome);
-                    self.executar(comando, json!({"color": format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2])}));
                 }
                 ui.label(nome);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1314,6 +1331,9 @@ impl OzDesign {
                         }
                     });
                 });
+            }
+            if aberto {
+                self.editor_cor(ui, nome, comando, atual.as_deref(), cmyk);
             }
             if let Some(g) = &gradiente {
                 self.secao_gradiente(ui, g);
@@ -1521,6 +1541,76 @@ impl OzDesign {
                 });
             }
         }
+    }
+
+    /// Editor de uma cor: o seletor, e os campos HEX, RGB e CMYK (arrastar = um passo do desfazer).
+    fn editor_cor(&mut self, ui: &mut egui::Ui, nome: &'static str, comando: &str, atual: Option<&str>, cmyk: Option<([f64; 4], bool)>) {
+        let rgb = atual.and_then(hex).unwrap_or([255, 255, 255]);
+        let hex_atual = texto_hex(rgb);
+        if self.hex_de != hex_atual {
+            self.hex_de = hex_atual.clone();
+            self.texto_hex = hex_atual.clone();
+        }
+        let titulo = |ui: &mut egui::Ui, t: &str| ui.label(RichText::new(t).font(mono(10.0)).color(tema::ROTULO));
+        ui.add_space(4.0);
+        egui::Frame::new().fill(tema::SUPERFICIE_2).corner_radius(6.0).inner_margin(10.0).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            if let Some(novo) = seletor_cor(ui, rgb, &mut self.matiz) {
+                self.comecar_grupo(nome);
+                self.executar(comando, json!({"color": texto_hex(novo)}));
+            }
+            egui::Grid::new(("editor_cor", nome)).num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                let l = titulo(ui, "HEX");
+                let t = ui.add(egui::TextEdit::singleline(&mut self.texto_hex).desired_width(90.0).font(mono(12.0))).labelled_by(l.id);
+                if t.gained_focus() {
+                    // clicou no campo: o código inteiro fica escolhido, para digitar por cima
+                    if let Some(mut estado) = egui::TextEdit::load_state(ui.ctx(), t.id) {
+                        let fim = egui::text::CCursor::new(self.texto_hex.chars().count());
+                        estado.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), fim)));
+                        estado.store(ui.ctx(), t.id);
+                    }
+                }
+                if t.lost_focus() {
+                    match ler_hex(&self.texto_hex) {
+                        Some(novo) if novo != rgb => {
+                            self.executar(comando, json!({"color": texto_hex(novo)}));
+                        }
+                        _ => self.texto_hex = hex_atual.clone(),
+                    }
+                }
+                ui.end_row();
+
+                titulo(ui, "RGB");
+                ui.horizontal(|ui| {
+                    let mut v = rgb;
+                    for (i, letra) in ["R", "G", "B"].into_iter().enumerate() {
+                        ui.add(egui::DragValue::new(&mut v[i]).range(0..=255).prefix(format!("{letra} ")));
+                    }
+                    if v != rgb {
+                        self.comecar_grupo(nome);
+                        self.executar(comando, json!({"color": texto_hex(v)}));
+                    }
+                });
+                ui.end_row();
+
+                titulo(ui, "CMYK");
+                let tinta = cmyk.map_or([0.0; 4], |c| c.0);
+                ui.horizontal_wrapped(|ui| {
+                    let mut v = tinta;
+                    for (i, letra) in ["C", "M", "Y", "K"].into_iter().enumerate() {
+                        ui.add(egui::DragValue::new(&mut v[i]).range(0.0..=100.0).speed(0.5).max_decimals(1).prefix(format!("{letra} ")).suffix("%"));
+                    }
+                    if v.iter().zip(tinta).any(|(a, b)| (a - b).abs() > 1e-9) {
+                        self.comecar_grupo(nome);
+                        self.executar(comando, json!({"color": {"c": v[0], "m": v[1], "y": v[2], "k": v[3]}}));
+                    }
+                });
+                ui.end_row();
+            });
+            let nota = if cmyk.is_some_and(|c| c.1) { "Cor em CMYK (tintas de gráfica)" } else { "Cor em RGB (tela)" };
+            ui.label(RichText::new(nota).small().color(tema::TEXTO_FRACO));
+        });
+        ui.add_space(4.0);
     }
 
     /// As amostras do documento: clique pinta o preenchimento, Shift+clique o contorno, botão
@@ -2371,6 +2461,97 @@ fn faixa_gradiente(p: &egui::Painter, r: Rect, g: &Gradiente) {
         }
     }
     p.add(malha);
+}
+
+/// O seletor de cor: quadrado de saturação (para a direita) e brilho (para cima), e a faixa de
+/// matiz embaixo. Devolve a cor nova quando a pessoa clica ou arrasta.
+fn seletor_cor(ui: &mut egui::Ui, rgb: [u8; 3], matiz: &mut f32) -> Option<[u8; 3]> {
+    use egui::ecolor::Hsva;
+    let hsva = Hsva::from(Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
+    // no cinza a matiz não existe: fica a última escolhida
+    if hsva.s > 0.001 && hsva.v > 0.001 {
+        *matiz = hsva.h;
+    }
+    let (s, v) = (hsva.s, hsva.v);
+    let largura = ui.available_width().clamp(160.0, 320.0);
+    let mut nova = None;
+
+    let (quadro, r) = ui.allocate_exact_size(vec2(largura, largura * 0.62), Sense::click_and_drag());
+    let r = nomear(r, "Saturação e brilho");
+    let p = ui.painter_at(quadro);
+    let mut malha = egui::Mesh::default();
+    const N: usize = 16;
+    for j in 0..=N {
+        for i in 0..=N {
+            let (fs, fv) = (i as f32 / N as f32, 1.0 - j as f32 / N as f32);
+            let pos = quadro.min + vec2(fs * quadro.width(), (1.0 - fv) * quadro.height());
+            malha.colored_vertex(pos, Hsva::new(*matiz, fs, fv, 1.0).into());
+        }
+    }
+    for j in 0..N as u32 {
+        for i in 0..N as u32 {
+            let a = j * (N as u32 + 1) + i;
+            let b = a + N as u32 + 1;
+            malha.add_triangle(a, a + 1, b);
+            malha.add_triangle(a + 1, b + 1, b);
+        }
+    }
+    p.add(malha);
+    p.rect_stroke(quadro, 4.0, Stroke::new(1.0, tema::BORDA), egui::StrokeKind::Inside);
+    let marca = quadro.min + vec2(s * quadro.width(), (1.0 - v) * quadro.height());
+    p.circle_stroke(marca, 6.0, Stroke::new(2.0, Color32::WHITE));
+    p.circle_stroke(marca, 7.5, Stroke::new(1.0, Color32::from_black_alpha(160)));
+    if let Some(pos) = r.interact_pointer_pos().filter(|_| r.clicked() || r.dragged()) {
+        let fs = ((pos.x - quadro.min.x) / quadro.width()).clamp(0.0, 1.0);
+        let fv = 1.0 - ((pos.y - quadro.min.y) / quadro.height()).clamp(0.0, 1.0);
+        nova = Some(Hsva::new(*matiz, fs, fv, 1.0));
+    }
+
+    let (faixa, r) = ui.allocate_exact_size(vec2(largura, 14.0), Sense::click_and_drag());
+    let r = nomear(r, "Matiz");
+    let p = ui.painter_at(faixa);
+    let mut malha = egui::Mesh::default();
+    for i in 0..=36u32 {
+        let f = i as f32 / 36.0;
+        let x = faixa.min.x + f * faixa.width();
+        let c: Color32 = Hsva::new(f, 1.0, 1.0, 1.0).into();
+        malha.colored_vertex(egui::pos2(x, faixa.min.y), c);
+        malha.colored_vertex(egui::pos2(x, faixa.max.y), c);
+        if i > 0 {
+            malha.add_triangle(2 * i - 2, 2 * i - 1, 2 * i);
+            malha.add_triangle(2 * i - 1, 2 * i + 1, 2 * i);
+        }
+    }
+    p.add(malha);
+    let x = faixa.min.x + *matiz * faixa.width();
+    p.rect_stroke(Rect::from_center_size(egui::pos2(x, faixa.center().y), vec2(6.0, faixa.height() + 4.0)), 2.0, Stroke::new(2.0, Color32::WHITE), egui::StrokeKind::Middle);
+    if let Some(pos) = r.interact_pointer_pos().filter(|_| r.clicked() || r.dragged()) {
+        *matiz = ((pos.x - faixa.min.x) / faixa.width()).clamp(0.0, 0.9999);
+        // cinza escolhendo matiz: ganha cor (senão a faixa não muda nada)
+        let (s, v) = if s < 0.001 || v < 0.001 { (1.0, 1.0) } else { (s, v) };
+        nova = Some(Hsva::new(*matiz, s, v, 1.0));
+    }
+    nova.map(|h| {
+        let c = Color32::from(h);
+        [c.r(), c.g(), c.b()]
+    })
+    .filter(|c| *c != rgb)
+}
+
+/// RGB → `#RRGGBB`.
+fn texto_hex(c: [u8; 3]) -> String {
+    format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])
+}
+
+/// O que a pessoa digitou no campo HEX → RGB: com ou sem `#`, 6 dígitos ou 3 (`#f80` = `#ff8800`).
+fn ler_hex(s: &str) -> Option<[u8; 3]> {
+    let s = s.trim();
+    let s = s.strip_prefix('#').unwrap_or(s);
+    match s.len() {
+        6 => hex(&format!("#{s}")),
+        3 if s.chars().all(|c| c.is_ascii_hexdigit()) => hex(&format!("#{}", s.chars().flat_map(|c| [c, c]).collect::<String>())),
+        _ => None,
+    }
 }
 
 /// `#rrggbb` → RGB.
