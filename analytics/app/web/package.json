@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "0.5.9",
+    "@neon/config": "^1.9.3",
+    "@neon/env": "^1.6.4",
     "@oz/analytics-core": "*",
     "next": "16.4.2",
     "postgres": "3.4.9",
