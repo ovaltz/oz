@@ -1246,3 +1246,19 @@ fn ia_pelo_site_cola_a_resposta_e_monta_na_timeline() {
     assert!(depois >= antes + 4, "cartão, vídeo + áudio, legenda: {antes} -> {depois}");
     let _ = h.get_by_label("Copiar pedido");
 }
+
+#[test]
+fn projeto_novo_personalizado_com_tamanho_livre() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = abrir();
+    h.state_mut().tela = Tela::Entrada;
+    h.run_steps(2);
+    h.get_by_label("Personalizado").click();
+    h.run_steps(2);
+    h.get_by_label("21:9 · 2560×1080").click();
+    h.run_steps(2);
+    h.get_by_label("Criar projeto").click();
+    h.run_steps(3);
+    let q = h.state().sessao.active_sequence().expect("projeto criado");
+    assert_eq!((q.settings.width, q.settings.height), (2560, 1080));
+}

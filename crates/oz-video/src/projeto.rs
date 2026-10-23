@@ -18,16 +18,25 @@ pub enum Formato {
     Horizontal,
     Vertical,
     Quadrado,
+    /// Largura × altura escolhidas pela pessoa (sempre pares, de 16 a 8192).
+    Personalizado(u32, u32),
 }
 
 impl Formato {
     pub const TODOS: [Formato; 3] = [Formato::Horizontal, Formato::Vertical, Formato::Quadrado];
+
+    /// Tamanho livre, ajustado ao que os codificadores aceitam (pares, de 16 a 8192).
+    pub fn personalizado(largura: u32, altura: u32) -> Self {
+        let ajusta = |v: u32| (v.clamp(16, 8192) / 2) * 2;
+        Formato::Personalizado(ajusta(largura), ajusta(altura))
+    }
 
     pub fn tamanho(self) -> (u32, u32) {
         match self {
             Formato::Horizontal => (1920, 1080),
             Formato::Vertical => (1080, 1920),
             Formato::Quadrado => (1080, 1080),
+            Formato::Personalizado(w, h) => (w, h),
         }
     }
 
@@ -36,6 +45,7 @@ impl Formato {
             Formato::Horizontal => "Horizontal 16:9",
             Formato::Vertical => "Vertical 9:16",
             Formato::Quadrado => "Quadrado 1:1",
+            Formato::Personalizado(..) => "Personalizado",
         }
     }
 
@@ -44,6 +54,7 @@ impl Formato {
             Formato::Horizontal => "YouTube, vídeo longo",
             Formato::Vertical => "Shorts, Reels, TikTok",
             Formato::Quadrado => "Feed",
+            Formato::Personalizado(..) => "Você escolhe",
         }
     }
 }
@@ -240,5 +251,19 @@ mod tests {
         std::fs::write(pasta.join("t.ozmotion"), b"x").unwrap();
         assert_eq!(livre(&pasta.join("t.ozmotion")), pasta.join("t 2.ozmotion"));
         let _ = std::fs::remove_dir_all(pasta);
+    }
+}
+
+#[cfg(test)]
+mod tests_personalizado {
+    use super::*;
+
+    #[test]
+    fn personalizado_fica_par_e_dentro_do_limite_e_o_projeto_tem_esse_tamanho() {
+        assert_eq!(Formato::personalizado(1081, 1351).tamanho(), (1080, 1350));
+        assert_eq!(Formato::personalizado(3, 99_999).tamanho(), (16, 8192));
+        let s = novo("Livre", Formato::personalizado(2560, 1080), 30.0).unwrap();
+        let q = s.active_sequence().unwrap();
+        assert_eq!((q.settings.width, q.settings.height), (2560, 1080));
     }
 }

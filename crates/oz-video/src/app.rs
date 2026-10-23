@@ -2815,11 +2815,13 @@ struct EscolhaNovo {
     nome: String,
     formato: projeto::Formato,
     fps: f64,
+    /// Tamanho do "Personalizado" (fica guardado ao trocar para outro formato e voltar).
+    livre: (u32, u32),
 }
 
 impl Default for EscolhaNovo {
     fn default() -> Self {
-        Self { nome: "Meu vídeo".into(), formato: projeto::Formato::Horizontal, fps: 30.0 }
+        Self { nome: "Meu vídeo".into(), formato: projeto::Formato::Horizontal, fps: 30.0, livre: (1080, 1350) }
     }
 }
 
@@ -3079,7 +3081,36 @@ impl OzVideo {
                     self.escolha.formato = f;
                 }
             }
+            let livre = projeto::Formato::personalizado(self.escolha.livre.0, self.escolha.livre.1);
+            let escolhido = matches!(self.escolha.formato, projeto::Formato::Personalizado(..));
+            if cartao_formato(ui, livre, escolhido).clicked() {
+                self.escolha.formato = livre;
+            }
         });
+        // personalizado: largura × altura e tamanhos comuns
+        if matches!(self.escolha.formato, projeto::Formato::Personalizado(..)) {
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                let (mut w, mut h) = self.escolha.livre;
+                ui.label(egui::RichText::new("Largura").color(TEXTO_FRACO));
+                let a = ui.add(egui::DragValue::new(&mut w).range(16..=8192).speed(2.0).suffix(" px"));
+                ui.label(egui::RichText::new("×").color(ROTULO));
+                ui.label(egui::RichText::new("Altura").color(TEXTO_FRACO));
+                let b = ui.add(egui::DragValue::new(&mut h).range(16..=8192).speed(2.0).suffix(" px"));
+                if a.changed() || b.changed() {
+                    self.escolha.livre = (w, h);
+                }
+                ui.add_space(12.0);
+                for (nome, tam) in [("4:5 · 1080×1350", (1080, 1350)), ("21:9 · 2560×1080", (2560, 1080)), ("4K · 3840×2160", (3840, 2160)), ("2K vertical · 1440×2560", (1440, 2560))] {
+                    if aba(ui, nome, self.escolha.livre == tam).clicked() {
+                        self.escolha.livre = tam;
+                    }
+                }
+                let f = projeto::Formato::personalizado(self.escolha.livre.0, self.escolha.livre.1);
+                self.escolha.formato = f;
+                self.escolha.livre = f.tamanho();
+            });
+        }
         ui.add_space(12.0);
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Nome").color(TEXTO_FRACO));
@@ -3142,6 +3173,10 @@ fn cartao_formato(ui: &mut Ui, f: projeto::Formato, escolhido: bool) -> egui::Re
     p.rect_stroke(forma, 4.0, Stroke::new(1.5, if escolhido { DESTAQUE } else { TEXTO_FRACO }), StrokeKind::Inside);
     p.text(Pos2::new(r.center().x, r.top() + 100.0), Align2::CENTER_CENTER, f.nome(), tema::forte(13.0), TEXTO);
     p.text(Pos2::new(r.center().x, r.top() + 120.0), Align2::CENTER_CENTER, format!("{w}×{h} · {}", f.uso()), egui::FontId::proportional(10.5), TEXTO_FRACO);
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, f.nome()));
     resp
 }
 
