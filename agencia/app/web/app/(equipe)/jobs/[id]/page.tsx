@@ -5,6 +5,7 @@ import { margem, total } from "@oz/agencia-core/preco";
 import * as pode from "@oz/agencia-core/permissoes";
 import type { Pasta } from "@oz/agencia-core/modelo";
 import { MudarData } from "@/componentes/MudarData.tsx";
+import { MudarStatus } from "@/componentes/Formularios.tsx";
 import { cliente, codigo, codigoOrc, textoPrazo } from "@/lib/ajudantes.ts";
 import { sessao } from "@/lib/sessao.ts";
 
@@ -20,7 +21,8 @@ const PASTAS: { id: Pasta; nome: string }[] = [
 
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { e, eu, hoje } = await sessao();
+  const s = await sessao();
+  const { e, eu, hoje } = s;
   const j = e.jobs.find((x) => x.id === id);
   if (!j) notFound();
   if (!pode.verJob(eu, j, hoje)) {
@@ -52,7 +54,11 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           <span className="suave" style={{ fontSize: 14 }}>O nome pode mudar; o número {codigo(e, j)} é para sempre.</span>
         </div>
         <div className="linha">
-          <span className={j.status === "aprovacao" ? "pilula azul-texto" : "pilula"}>{NOME_STATUS[j.status]}</span>
+          {s.modo === "real" && pode.moverJob(eu, j, hoje) ? (
+            <MudarStatus jobId={j.id} atual={j.status} />
+          ) : (
+            <span className={j.status === "aprovacao" ? "pilula azul-texto" : "pilula"}>{NOME_STATUS[j.status]}</span>
+          )}
           <span className={`pilula ${tp.classe}`}>{tp.texto}</span>
           {pode.criarLinkCliente(eu.perfil) && <button className="pilula" disabled title="Chega junto com o banco de dados">Link para o cliente</button>}
           {rodada && <Link className="botao" href={`/a/${rodada.token}`}>Ver como o cliente vê</Link>}
@@ -143,7 +149,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                     {ev.data ? (
                       <>
                         {ev.autor} mudou a <strong>entrega prevista</strong> de {dataCurta(ev.data.antes)} para {dataCurta(ev.data.depois)} ·{" "}
-                        <span className="ruim">culpa: {NOME_CULPA[ev.data.culpa]}</span> · cliente vê: <strong>{NOME_ETIQUETA[ev.data.etiqueta]}</strong> · “{ev.data.motivo}”
+                        <span className="ruim">culpa: {NOME_CULPA[ev.data.culpa]}</span> {ev.data.etiqueta && <> · cliente vê: <strong>{NOME_ETIQUETA[ev.data.etiqueta]}</strong></>} · “{ev.data.motivo}”
                       </>
                     ) : (
                       ev.texto
@@ -158,7 +164,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 
         <div className="lateral">
           {pode.mudarDatas(eu.perfil) && (
-            <MudarData datas={{ chegada: j.chegada, inicioPrevisto: j.inicioPrevisto, inicioReal: j.inicioReal, entregaPrevista: j.entregaPrevista, entregaReal: j.entregaReal }} />
+            <MudarData jobId={s.modo === "real" ? j.id : undefined} datas={{ chegada: j.chegada, inicioPrevisto: j.inicioPrevisto, inicioReal: j.inicioReal, entregaPrevista: j.entregaPrevista, entregaReal: j.entregaReal }} />
           )}
 
           {pode.verValores(eu.perfil) && orc && (

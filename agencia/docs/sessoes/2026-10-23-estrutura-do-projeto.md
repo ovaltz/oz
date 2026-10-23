@@ -62,3 +62,12 @@
 - Achado na conferência: a Esteira cortava a última coluna e as datas quebravam linha nos
   cards; corrigido. Um erro 500 durante o teste era de um servidor antigo ainda rodando, não do código.
 - Próximo: Supabase (precisa do dono criar a conta).
+
+---
+
+## Continuação: Supabase
+
+- Projeto `oz-agencia` criado pelo dono; banco aplicado e conferido de fora (27 verificações).
+- Site ligado: login por e-mail, criar agência, clientes, jobs, mudar data e etapa no banco.
+- A chave secreta foi colada no chat; pedido ao dono para apagá-la.
+- Próximo: publicar na Vercel para testar o login de verdade.

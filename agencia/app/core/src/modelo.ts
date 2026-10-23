@@ -57,8 +57,8 @@ export interface Evento {
   quando: string;
   autor: string;
   texto: string;
-  /** Só para mudança de data. */
-  data?: { campo: CampoData; antes: string; depois: string; motivo: string; culpa: Culpa; etiqueta: Etiqueta };
+  /** Só para mudança de data. A etiqueta falta na chegada, que o cliente não vê. */
+  data?: { campo: CampoData; antes: string; depois: string; motivo: string; culpa: Culpa; etiqueta?: Etiqueta };
   visivelCliente: boolean;
 }
 

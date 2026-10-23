@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { codigoCliente, porcento } from "@oz/agencia-core/formato";
 import { ativo, prazo } from "@oz/agencia-core/prazos";
-import { verJob, verValores } from "@oz/agencia-core/permissoes";
+import { criarJob, verJob, verValores } from "@oz/agencia-core/permissoes";
+import { NovoCliente } from "@/componentes/Formularios.tsx";
 import type { Culpa } from "@oz/agencia-core/modelo";
 import { sessao } from "@/lib/sessao.ts";
 
 export const dynamic = "force-dynamic";
 
 export default async function Clientes() {
-  const { e, eu, hoje } = await sessao();
+  const s = await sessao();
+  const { e, eu, hoje } = s;
   const visiveis = e.jobs.filter((j) => verJob(eu, j, hoje));
 
   const linhas = e.clientes
@@ -75,11 +77,15 @@ export default async function Clientes() {
         })}
       </section>
 
+      {s.modo === "real" && criarJob(eu.perfil) && (
+        <NovoCliente agenciaId={s.agenciaId} proximo={codigoCliente({ numero: Math.max(0, ...e.clientes.map((c) => c.numero)) + 1 })} />
+      )}
+
       <section className="grade" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
         <div className="cartao">
           <span className="rotulo">Novo cliente</span>
           <span style={{ color: "#d8d8d8", fontSize: 14, lineHeight: 1.5 }}>
-            Recebe o próximo número ({codigoCliente({ numero: e.clientes.length + 1 })}) e o app cria a pasta dele no Drive da
+            Recebe o próximo número ({codigoCliente({ numero: Math.max(0, ...e.clientes.map((c) => c.numero)) + 1 })}) e o app cria a pasta dele no Drive da
             agência, com as subpastas de cada job.
           </span>
         </div>

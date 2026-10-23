@@ -91,7 +91,7 @@ export default async function Aprovacao({ params }: { params: Promise<{ token: s
                     {ev.data ? (
                       <>
                         {NOME_CAMPO[ev.data.campo][0].toUpperCase() + NOME_CAMPO[ev.data.campo].slice(1)} mudou para {dataCurta(ev.data.depois)}
-                        <span className="etiqueta-clara">{NOME_ETIQUETA[ev.data.etiqueta]}</span>
+                        {ev.data.etiqueta && <span className="etiqueta-clara">{NOME_ETIQUETA[ev.data.etiqueta]}</span>}
                       </>
                     ) : (
                       ev.texto

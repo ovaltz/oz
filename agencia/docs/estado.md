@@ -4,8 +4,9 @@
 
 ## Onde estamos
 
-**Site funcionando com dados de exemplo** (`app/`), em cima do banco já pronto e testado (`banco/`).
-Ainda não está ligado ao Supabase: nada é gravado e não há login.
+**Site ligado ao Supabase** (`app/`): entrar pelo e-mail, criar a agência, clientes e jobs, mudar
+data e etapa gravando no banco. A agência de exemplo continua disponível sem login.
+Falta publicar na internet (Vercel) para o dono testar o login de verdade.
 O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
 
 ## Pronto
@@ -37,6 +38,12 @@ O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
     formulário de mudar data com motivo, culpa e etiqueta; página de aprovação do cliente.
   - 15 testes (11 núcleo + 4 site), build sem erros, `npm audit` limpo; conferido no navegador
     (computador e celular). Roteiro manual: `docs/testes/roteiro-site-fase1.md`.
+- **Site + Supabase** (23/10): login por link no e-mail (`/entrar`), criar agência (`/comecar`),
+  novo cliente, novo job (`/jobs/novo`), mudar data (motivo, culpa, etiqueta) e etapa gravando
+  pelas funções do banco. `proxy.ts` renova a sessão e manda quem não entrou para `/entrar`.
+  Leitura real de clientes, jobs, equipe e histórico (a Criação recebe só os jobs dela, pelo banco).
+  19 testes; conferido no navegador o que dá sem e-mail (redirecionamentos, exemplo, link falso).
+  **Não testado ainda:** receber o e-mail e entrar de verdade (precisa do site publicado).
 
 ## Pela metade
 
@@ -45,8 +52,10 @@ O projeto mora provisoriamente na pasta `agencia/` do repositório `ovaltz/oz`.
 
 ## Próximo passo
 
-Ligar o site ao Supabase: login (e-mail com link, depois Google), criar a agência, e ler e
-gravar os dados de verdade (clientes, jobs, mudança de data, status, aprovação). Depois:
+1. Publicar na Vercel (o dono cria a conta; a IA passa o passo a passo) e ajustar no Supabase
+   o endereço do site em Authentication → URL Configuration.
+2. Dono testa: entrar pelo e-mail, criar a agência, um cliente, um job, mudar uma data.
+3. Depois: convidar a equipe, orçamentos e aprovações reais, Google Drive. Depois:
 regras do armazenamento de arquivos e conexão com o Google Drive.
 
 ## Dúvidas para o dono

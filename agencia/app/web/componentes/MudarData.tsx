@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { alterarData } from "@/app/acoes.ts";
 import { NOME_CAMPO, NOME_CULPA, NOME_ETIQUETA, dataCurta } from "@oz/agencia-core/formato";
 import { validarMudancaData } from "@oz/agencia-core/prazos";
 import type { CampoData, Culpa, Etiqueta } from "@oz/agencia-core/modelo";
@@ -8,7 +10,11 @@ import type { CampoData, Culpa, Etiqueta } from "@oz/agencia-core/modelo";
 const CULPAS: Culpa[] = ["cliente", "agencia", "externo"];
 const ETIQUETAS: Etiqueta[] = ["briefing", "ajustes", "aprovacao", "material", "producao", "terceiros"];
 
-export function MudarData({ datas }: { datas: Partial<Record<CampoData, string>> }) {
+/** Com jobId grava no banco; sem ele (agência de exemplo) só mostra o resultado. */
+export function MudarData({ datas, jobId }: { datas: Partial<Record<CampoData, string>>; jobId?: string }) {
+  const router = useRouter();
+  const [salvando, iniciar] = useTransition();
+  const [erroBanco, setErroBanco] = useState<string>();
   const [campo, setCampo] = useState<CampoData>("entregaPrevista");
   const [depois, setDepois] = useState("");
   const [motivo, setMotivo] = useState("");
@@ -27,9 +33,18 @@ export function MudarData({ datas }: { datas: Partial<Record<CampoData, string>>
       onSubmit={(ev) => {
         ev.preventDefault();
         setTentou(true);
-        if (erros.length === 0) {
-          setSalvo(`${NOME_CAMPO[campo]} → ${dataCurta(depois)}`);
-        }
+        if (erros.length > 0) return;
+        const feito = `${NOME_CAMPO[campo]} → ${dataCurta(depois)}`;
+        if (!jobId) return setSalvo(`${feito}. (Exemplo: não grava no banco.)`);
+        iniciar(async () => {
+          const r = await alterarData({ jobId, campo, antes, depois, motivo, culpa, etiqueta });
+          setErroBanco(r.erro);
+          if (r.ok) {
+            setSalvo(`${feito}. Salvo no histórico.`);
+            setDepois(""); setMotivo(""); setCulpa(undefined); setEtiqueta(undefined); setTentou(false);
+            router.refresh();
+          }
+        });
       }}
     >
       <span className="rotulo ruim">Mudar uma data</span>
@@ -87,8 +102,9 @@ export function MudarData({ datas }: { datas: Partial<Record<CampoData, string>>
           {erros.map((x) => <li key={x}>{x}</li>)}
         </ul>
       )}
-      {salvo && <span className="bom" style={{ fontSize: 14 }}>Pronto: {salvo}. (Exemplo: ainda não grava no banco.)</span>}
-      <button className="botao">Salvar no histórico</button>
+      {erroBanco && <p className="erro" role="alert">{erroBanco}</p>}
+      {salvo && <span className="bom" style={{ fontSize: 14 }}>Pronto: {salvo}</span>}
+      <button className="botao" disabled={salvando}>{salvando ? "Salvando…" : "Salvar no histórico"}</button>
     </form>
   );
 }

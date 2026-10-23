@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { NOME_PERFIL } from "@oz/agencia-core/formato";
 import { criarJob, verValores } from "@oz/agencia-core/permissoes";
+import { sair, sairDoExemplo } from "@/app/acoes.ts";
 import { Abas } from "@/componentes/Abas.tsx";
 import { VerComo } from "@/componentes/VerComo.tsx";
 import { sessao } from "@/lib/sessao.ts";
 
 export default async function LayoutEquipe({ children }: { children: React.ReactNode }) {
-  const { e, eu } = await sessao();
+  const s = await sessao();
+  const { e, eu } = s;
   return (
     <>
       <header className="topo">
@@ -20,12 +22,18 @@ export default async function LayoutEquipe({ children }: { children: React.React
         </Link>
         <Abas financeiro={verValores(eu.perfil)} />
         <div className="espaco" />
-        <span className="aviso-exemplo">Exemplo · dados inventados</span>
-        <VerComo atual={eu.id} opcoes={e.membros.map((m) => ({ id: m.id, nome: `${m.nome} · ${NOME_PERFIL[m.perfil]}` }))} />
-        {criarJob(eu.perfil) && (
-          <button className="botao" disabled title="Chega junto com o banco de dados">
-            + Job
-          </button>
+        {s.modo === "exemplo" ? (
+          <>
+            <span className="aviso-exemplo">Exemplo · dados inventados</span>
+            <VerComo atual={eu.id} opcoes={e.membros.map((m) => ({ id: m.id, nome: `${m.nome} · ${NOME_PERFIL[m.perfil]}` }))} />
+            <form action={sairDoExemplo}><button className="pilula">Sair do exemplo</button></form>
+          </>
+        ) : (
+          <>
+            <span className="suave" style={{ fontSize: 14 }}>{e.agencia.nome} · {eu.nome} ({NOME_PERFIL[eu.perfil]})</span>
+            <form action={sair}><button className="pilula">Sair</button></form>
+            {criarJob(eu.perfil) && <Link className="botao" href="/jobs/novo">+ Job</Link>}
+          </>
         )}
       </header>
       {children}
