@@ -832,3 +832,52 @@ fn cor_pelo_hex_e_pelo_cmyk() {
     assert_eq!(tinta, [0.0, 100.0, 100.0, 0.0]);
     assert!(!h.state().doc.estado().cmyk, "documento novo é RGB");
 }
+
+#[test]
+fn novo_documento_de_grafica_tem_cmyk_sangria_e_margens() {
+    let mut h = abrir();
+    h.state_mut().janela = Some(Janela::Novo(NovoDialogo::default()));
+    h.run_steps(2);
+    apertar(&mut h, "A4\n210 × 297 mm");
+    h.run_steps(1);
+    apertar(&mut h, "Criar");
+    h.run_steps(2);
+    let app = h.state();
+    assert!(app.janela.is_none(), "a janela fecha");
+    let estado = app.doc.estado();
+    assert!(estado.cmyk, "A4 é de gráfica: CMYK");
+    let tres_mm = documento::mm(3.0);
+    assert!(estado.sangria.iter().all(|b| (b - tres_mm).abs() < 0.01), "3 mm de sangria: {:?}", estado.sangria);
+    let [_, _, l, a] = app.doc.pranchetas()[0].1;
+    assert!((l - documento::mm(210.0)).abs() < 0.01 && (a - documento::mm(297.0)).abs() < 0.01, "A4 em pontos: {l} × {a}");
+    let guias = h.state_mut().doc.sessao.execute("guide.list", &json!({})).unwrap();
+    let guias = guias.as_array().cloned().unwrap_or_default();
+    assert_eq!(guias.len(), 4, "margens = quatro guias: {guias:?}");
+    assert!(guias.iter().all(|g| g["artboard"].as_u64() == Some(0)), "guias da prancheta");
+    assert!(!h.state().doc.sujo(), "documento novo não tem mudança para salvar");
+}
+
+#[test]
+fn novo_documento_troca_px_e_mm_sem_mudar_o_tamanho() {
+    let mut n = NovoDialogo::do_formato(4);
+    let antes = n.config();
+    n.trocar_unidade(false);
+    assert!((n.largura - 595.3).abs() < 0.1, "A4 em px: {}", n.largura);
+    assert!((n.config().largura - antes.largura).abs() < 0.1);
+    assert!(!NovoDialogo::do_formato(0).config().cmyk, "post é de tela: RGB");
+}
+
+#[test]
+fn pdf_de_documento_com_sangria_sai_maior_que_a_prancheta() {
+    let mut h = abrir();
+    let mut c = documento::NovoDoc::tela(200.0, 100.0);
+    c.sangria = 9.0;
+    h.state_mut().novo_documento_com(c);
+    h.run_steps(1);
+    let pasta = pasta_teste("sangria");
+    let caminho = pasta.join("com sangria.pdf");
+    assert!(h.state_mut().exportar_para(&caminho, "pdf", Alcance::Ativa, 1.0, false));
+    let pdf = std::fs::read(&caminho).unwrap();
+    let texto = String::from_utf8_lossy(&pdf);
+    assert!(texto.contains("/BleedBox") && texto.contains("/TrimBox"), "PDF com caixa de sangria e de corte");
+}

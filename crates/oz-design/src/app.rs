@@ -19,7 +19,7 @@ use vectorcraft_tools::{Mods, PointerEvent, PointerKind, ScreenFrame, ToolKey};
 use crate::arquivo;
 use crate::preferencias::{self, FUNDOS, Preferencias};
 use crate::efeitos;
-use crate::documento::{Documento, EstiloTexto, Gradiente, No, tipo_pt};
+use crate::documento::{self, Documento, EstiloTexto, Gradiente, No, tipo_pt};
 use crate::visor::{self, Desenhista, Vista};
 
 /// Uma ferramenta (id do VectorCraft, ou "mao", que é nossa).
@@ -133,15 +133,64 @@ pub fn ferramenta(id: &str) -> &'static Ferramenta {
     todas_ferramentas().find(|f| f.id == id).unwrap_or(&GRUPOS[0][0])
 }
 
-/// Tamanhos prontos do "Novo documento" (pixels).
-pub const FORMATOS: [(&str, f64, f64); 6] = [
-    ("Post quadrado", 1080.0, 1080.0),
-    ("Post retrato", 1080.0, 1350.0),
-    ("Story / Reels", 1080.0, 1920.0),
-    ("Paisagem 16:9", 1920.0, 1080.0),
-    ("A4", 595.0, 842.0),
-    ("Carta", 612.0, 792.0),
+/// Tamanhos prontos do "Novo documento": (nome, largura, altura, gráfica). Os de tela em pixels;
+/// os de gráfica em milímetros.
+pub const FORMATOS: [(&str, f64, f64, bool); 9] = [
+    ("Post quadrado", 1080.0, 1080.0, false),
+    ("Post retrato", 1080.0, 1350.0, false),
+    ("Story / Reels", 1080.0, 1920.0, false),
+    ("Paisagem 16:9", 1920.0, 1080.0, false),
+    ("A4", 210.0, 297.0, true),
+    ("A5", 148.0, 210.0, true),
+    ("A3", 297.0, 420.0, true),
+    ("Carta", 215.9, 279.4, true),
+    ("Cartão de visita", 90.0, 50.0, true),
 ];
+
+/// O que está escolhido na janela "Novo documento" (medidas na unidade escolhida).
+#[derive(Clone, Debug, PartialEq)]
+pub struct NovoDialogo {
+    pub formato: Option<usize>,
+    pub largura: f64,
+    pub altura: f64,
+    pub mm: bool,
+    pub cmyk: bool,
+    pub sangria: f64,
+    pub margem: f64,
+}
+
+impl Default for NovoDialogo {
+    fn default() -> Self {
+        Self::do_formato(0)
+    }
+}
+
+impl NovoDialogo {
+    /// Escolher um formato pronto: os de gráfica já vêm em mm, CMYK, 3 mm de sangria e margem.
+    pub fn do_formato(i: usize) -> Self {
+        let (_, largura, altura, grafica) = FORMATOS[i];
+        let margem = if !grafica { 0.0 } else if largura.min(altura) < 100.0 { 4.0 } else { 10.0 };
+        Self { formato: Some(i), largura, altura, mm: grafica, cmyk: grafica, sangria: if grafica { 3.0 } else { 0.0 }, margem }
+    }
+
+    /// Em pontos, para o motor.
+    pub fn config(&self) -> documento::NovoDoc {
+        let pt = |v: f64| if self.mm { documento::mm(v) } else { v };
+        documento::NovoDoc { largura: pt(self.largura), altura: pt(self.altura), cmyk: self.cmyk, sangria: pt(self.sangria), margem: pt(self.margem) }
+    }
+
+    /// Trocar px ↔ mm mantendo o tamanho de verdade.
+    fn trocar_unidade(&mut self, mm: bool) {
+        if mm == self.mm {
+            return;
+        }
+        let f = if mm { 25.4 / 72.0 } else { 72.0 / 25.4 };
+        for v in [&mut self.largura, &mut self.altura, &mut self.sangria, &mut self.margem] {
+            *v = (*v * f * 10.0).round() / 10.0;
+        }
+        self.mm = mm;
+    }
+}
 
 /// O que fazer depois de responder "Salvar as mudanças?".
 #[derive(Clone, Debug, PartialEq)]
@@ -162,7 +211,7 @@ pub enum Alcance {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Janela {
-    Novo { largura: f64, altura: f64 },
+    Novo(NovoDialogo),
     /// Clique sem arrastar com uma forma: o tamanho exato. `a`/`b` são largura/altura (retângulo,
     /// elipse), raio de fora/de dentro (estrela) ou comprimento/ângulo (linha).
     Forma { tipo: String, x: f64, y: f64, centro: bool, a: f64, b: f64, pontas: u32 },
@@ -467,8 +516,13 @@ impl OzDesign {
 
     // ---------- arquivos ----------
 
+    #[cfg(test)]
     pub fn novo_documento(&mut self, largura: f64, altura: f64) {
-        match Documento::novo("Sem título", largura, altura) {
+        self.novo_documento_com(documento::NovoDoc::tela(largura, altura));
+    }
+
+    pub fn novo_documento_com(&mut self, c: documento::NovoDoc) {
+        match Documento::novo_com("Sem título", c) {
             Ok(d) => {
                 self.doc = d;
                 self.prancheta = 0;
@@ -558,7 +612,7 @@ impl OzDesign {
 
     fn fazer(&mut self, depois: Depois) {
         match depois {
-            Depois::Novo => self.janela = Some(Janela::Novo { largura: 1080.0, altura: 1080.0 }),
+            Depois::Novo => self.janela = Some(Janela::Novo(NovoDialogo::default())),
             Depois::Abrir(caminho) => {
                 if let Some(c) = caminho.or_else(Self::escolher_para_abrir) {
                     self.abrir_de(&c);
@@ -583,6 +637,11 @@ impl OzDesign {
             Alcance::Todas if raster => p["useArtboards"] = json!(true),
             Alcance::Todas => p["range"] = json!("all"),
             Alcance::Selecao => p["selectedOnly"] = json!(true),
+        }
+        if formato == "pdf" && self.doc.estado().sangria.iter().any(|b| *b > 0.0) {
+            // a página cresce pela sangria do documento, com marcas de corte
+            p["bleed"] = json!({"useDocument": true});
+            p["marks"] = json!({"trim": true});
         }
         if raster {
             p["scale"] = json!(escala);
@@ -791,7 +850,8 @@ impl OzDesign {
         let sujo = if self.doc.sujo() { " •" } else { "" };
         let [_, _, l, a] = self.prancheta_ativa();
         let nome = ui.painter().layout_no_wrap(format!("{}{sujo}", self.doc.nome()), tema::forte(13.0), tema::TEXTO);
-        let medida = ui.painter().layout_no_wrap(format!("{l:.0}×{a:.0}"), mono(10.5), tema::ROTULO);
+        let modo = if self.doc.estado().cmyk { "CMYK" } else { "RGB" };
+        let medida = ui.painter().layout_no_wrap(format!("{l:.0}×{a:.0} · {modo}"), mono(10.5), tema::ROTULO);
         let pilula = Rect::from_center_size(faixa.center(), vec2(nome.size().x + medida.size().x + 40.0, 28.0));
         ui.painter().rect(pilula, 255.0, tema::SUPERFICIE, Stroke::new(1.0, tema::BORDA), egui::StrokeKind::Inside);
         let y = pilula.center().y;
@@ -1995,12 +2055,22 @@ impl OzDesign {
         for r in &bordas {
             p.rect_stroke(*r, 0.0, Stroke::new(1.0, contorno), egui::StrokeKind::Outside);
         }
+        // sangria: linha vermelha em volta de cada prancheta (como no Illustrator)
+        let [cima, baixo, esq, dir] = self.doc.estado().sangria;
+        if cima.max(baixo).max(esq).max(dir) > 0.0 {
+            let z = vista.zoom as f32;
+            for r in &bordas {
+                let fora = Rect::from_min_max(r.min - vec2(esq as f32, cima as f32) * z, r.max + vec2(dir as f32, baixo as f32) * z);
+                p.rect_stroke(fora, 0.0, Stroke::new(1.0, Color32::from_rgb(0xE5, 0x3E, 0x3E)), egui::StrokeKind::Middle);
+            }
+        }
         let info = self.info_vista();
         let guias = self.doc.sessao.overlays(info);
         // com a ferramenta Prancheta o motor já escreve o nome das pranchetas
         let nomes = if self.ferramenta == "artboard" { vec![] } else { self.doc.pranchetas() };
         for (i, (nome, [x, y, _, _])) in nomes.iter().enumerate() {
-            let canto = vista.tela(area, Point::new(*x, *y));
+            // acima da sangria, quando tem
+            let canto = vista.tela(area, Point::new(*x, *y - self.doc.estado().sangria[0]));
             let cor = match (self.preferencias.fundo_claro(), i == self.prancheta) {
                 (true, true) => Color32::from_gray(40),
                 (true, false) => Color32::from_gray(110),
@@ -2136,7 +2206,7 @@ impl OzDesign {
         let Some(janela) = self.janela.clone() else { return };
         let mut fechar = false;
         let titulo = match &janela {
-            Janela::Novo { .. } => "Novo documento",
+            Janela::Novo(_) => "Novo documento",
             Janela::SalvarMudancas(_) => "Salvar as mudanças?",
             Janela::Exportar { .. } => "Exportar",
             Janela::Forma { tipo, .. } => match tipo.as_str() {
@@ -2147,36 +2217,74 @@ impl OzDesign {
             },
             Janela::Erro(_) => "Algo deu errado",
         };
-        egui::Window::new(titulo).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| match janela.clone() {
-            Janela::Novo { mut largura, mut altura } => {
-                rotulo(ui, "Formatos");
-                egui::Grid::new("formatos").num_columns(2).spacing(vec2(8.0, 8.0)).show(ui, |ui| {
-                    for (i, (nome, l, a)) in FORMATOS.iter().enumerate() {
-                        let texto = format!("{nome}\n{l:.0}×{a:.0}");
-                        if ui.add_sized(vec2(150.0, 44.0), egui::Button::new(texto).corner_radius(10)).clicked() {
-                            self.novo_documento(*l, *a);
-                            fechar = true;
-                        }
-                        if i % 2 == 1 {
-                            ui.end_row();
-                        }
+        let moldura = egui::Frame::window(&ctx.global_style()).inner_margin(egui::Margin::same(20));
+        egui::Window::new(titulo).frame(moldura).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| match janela.clone() {
+            Janela::Novo(mut n) => {
+                ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
+                ui.set_width(520.0);
+                let cartao = |ui: &mut egui::Ui, n: &mut NovoDialogo, i: usize| {
+                    let (nome, l, a, grafica) = FORMATOS[i];
+                    let medida = if grafica { format!("{l} × {a} mm") } else { format!("{l:.0} × {a:.0} px") };
+                    let texto = RichText::new(format!("{nome}\n{medida}"));
+                    let escolhido = n.formato == Some(i);
+                    let borda = if escolhido { Stroke::new(1.5, tema::DESTAQUE) } else { Stroke::new(1.0, tema::BORDA) };
+                    if ui.add_sized(vec2(160.0, 48.0), egui::Button::new(texto).selected(escolhido).stroke(borda).corner_radius(10)).clicked() {
+                        *n = NovoDialogo::do_formato(i);
                     }
+                };
+                rotulo(ui, "Para tela");
+                ui.horizontal_wrapped(|ui| (0..4).for_each(|i| cartao(ui, &mut n, i)));
+                ui.add_space(6.0);
+                rotulo(ui, "Para gráfica");
+                ui.horizontal_wrapped(|ui| (4..FORMATOS.len()).for_each(|i| cartao(ui, &mut n, i)));
+                ui.add_space(14.0);
+
+                let unidade = if n.mm { " mm" } else { " px" };
+                let antes = n.clone();
+                egui::Grid::new("novo_medidas").num_columns(2).spacing(vec2(16.0, 12.0)).show(ui, |ui| {
+                    rotulo(ui, "Tamanho");
+                    ui.horizontal(|ui| {
+                        ui.add(egui::DragValue::new(&mut n.largura).range(1.0..=20000.0).max_decimals(1).prefix("L ").suffix(unidade));
+                        ui.add(egui::DragValue::new(&mut n.altura).range(1.0..=20000.0).max_decimals(1).prefix("A ").suffix(unidade));
+                        ui.add_space(8.0);
+                        let mut mm = n.mm;
+                        ui.selectable_value(&mut mm, false, "px");
+                        ui.selectable_value(&mut mm, true, "mm");
+                        n.trocar_unidade(mm);
+                    });
+                    ui.end_row();
+                    rotulo(ui, "Cor");
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut n.cmyk, false, "RGB · tela").on_hover_text("Para telas: redes, vídeo, site");
+                        ui.selectable_value(&mut n.cmyk, true, "CMYK · gráfica").on_hover_text("Para imprimir: as cores ficam em tintas");
+                    });
+                    ui.end_row();
+                    rotulo(ui, "Sangria");
+                    let maximo = if n.mm { 25.4 } else { 72.0 };
+                    ui.add(egui::DragValue::new(&mut n.sangria).range(0.0..=maximo).max_decimals(1).suffix(unidade))
+                        .on_hover_text("Quanto o desenho passa da borda para a gráfica cortar sem filete branco (3 mm é o comum). Aparece como uma linha vermelha.");
+                    ui.end_row();
+                    rotulo(ui, "Margens");
+                    ui.add(egui::DragValue::new(&mut n.margem).range(0.0..=10000.0).max_decimals(1).suffix(unidade))
+                        .on_hover_text("Área de segurança: guias dentro da prancheta para textos e logos não ficarem perto do corte.");
+                    ui.end_row();
                 });
-                ui.add_space(8.0);
-                rotulo(ui, "Personalizado (px)");
-                ui.horizontal(|ui| {
-                    ui.add(egui::DragValue::new(&mut largura).range(1.0..=20000.0).prefix("L "));
-                    ui.add(egui::DragValue::new(&mut altura).range(1.0..=20000.0).prefix("A "));
-                    if ui.button("Criar").clicked() {
-                        self.novo_documento(largura, altura);
+                if (n.largura, n.altura) != (antes.largura, antes.altura) && n.mm == antes.mm {
+                    n.formato = None;
+                }
+                ui.add_space(16.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let criar = egui::Button::new(RichText::new("Criar").color(tema::FUNDO).strong()).fill(tema::DESTAQUE).min_size(vec2(96.0, 30.0));
+                    if ui.add(criar).clicked() {
+                        self.novo_documento_com(n.config());
                         fechar = true;
                     }
-                    if ui.button("Cancelar").clicked() {
+                    if ui.add(egui::Button::new("Cancelar").min_size(vec2(96.0, 30.0))).clicked() {
                         fechar = true;
                     }
                 });
                 if !fechar {
-                    self.janela = Some(Janela::Novo { largura, altura });
+                    self.janela = Some(Janela::Novo(n));
                 }
             }
             Janela::SalvarMudancas(depois) => {

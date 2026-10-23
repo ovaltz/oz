@@ -95,5 +95,16 @@ Se algo der errado, anote o número do passo e o que aconteceu: vira um arquivo 
   símbolo para pôr cópias. Mude a cor de uma cópia pela edição do símbolo (dois cliques numa cópia)
   e veja todas mudarem. "Desvincular do símbolo" solta uma cópia.
 
+- [ ] 40. **Abrir arquivo de fora**: Ctrl+O e escolha um `.ai`, SVG, PDF ou EPS: abre editável.
+- [ ] 41. **Texto**: editando um texto, Ctrl+A escolhe tudo; Ctrl+C / Ctrl+V copiam e colam.
+  Dois cliques na bolinha ao lado da caixa do texto trocam texto de linha ↔ caixa de texto.
+- [ ] 42. **Cantos**: selecione um retângulo; em Cantos, arraste o raio ou escolha Redondo,
+  Invertido ou Chanfrado. As bolinhas dentro dos cantos também arredondam.
+- [ ] 43. **Editor de cor**: clique na amostra de Preenchimento: abre o seletor. Digite um HEX
+  (com ou sem #, ex. `f80`) e Enter; mude R, G, B; mude C, M, Y, K. Ctrl+Z desfaz cada mudança.
+- [ ] 44. **Novo documento** (Ctrl+N): escolha A4. Vem em mm, CMYK, 3 mm de sangria e 10 mm de
+  margem. Criar: a linha vermelha é a sangria, as guias azuis são as margens, o topo diz CMYK.
+- [ ] 45. Exporte esse A4 em PDF e abra no Acrobat: a página tem a sangria e as marcas de corte.
+
 O que **ainda não** tem nesta aba: biblioteca de pincéis (o Pincel usa o padrão), estilos gráficos,
 variáveis, perspectiva e gráficos (o motor tem; ficam para quando o dono pedir).

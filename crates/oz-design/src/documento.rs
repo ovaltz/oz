@@ -147,6 +147,33 @@ pub struct Estado {
     pub simbolos: Vec<(String, u64)>,
     /// Documento em CMYK (gráfica) em vez de RGB (tela).
     pub cmyk: bool,
+    /// Sangria em volta das pranchetas (pontos): em cima, embaixo, esquerda, direita.
+    pub sangria: [f64; 4],
+}
+
+/// Como criar um documento novo. Medidas em pontos (1 px = 1 pt; 1 mm = 72/25,4 pt).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NovoDoc {
+    pub largura: f64,
+    pub altura: f64,
+    /// CMYK (gráfica) ou RGB (tela).
+    pub cmyk: bool,
+    /// Sangria dos quatro lados (o motor aceita até 72 pt, 25,4 mm).
+    pub sangria: f64,
+    /// Margem de segurança: vira quatro guias dentro da prancheta.
+    pub margem: f64,
+}
+
+impl NovoDoc {
+    /// Documento de tela: RGB, sem sangria nem margem.
+    pub fn tela(largura: f64, altura: f64) -> Self {
+        Self { largura, altura, cmyk: false, sangria: 0.0, margem: 0.0 }
+    }
+}
+
+/// Milímetros → pontos.
+pub fn mm(v: f64) -> f64 {
+    v * 72.0 / 25.4
 }
 
 pub struct Documento {
@@ -161,14 +188,29 @@ pub struct Documento {
 impl Documento {
     /// Documento novo com uma prancheta de `largura` × `altura` pixels.
     pub fn novo(nome: &str, largura: f64, altura: f64) -> Resultado<Self> {
+        Self::novo_com(nome, NovoDoc::tela(largura, altura))
+    }
+
+    pub fn novo_com(nome: &str, c: NovoDoc) -> Resultado<Self> {
         let mut sessao = Session::new();
-        sessao.execute("file.new", &json!({"name": nome, "width": largura, "height": altura, "units": "Pixels"})).map_err(|e| e.to_string())?;
+        let params = json!({
+            "name": nome,
+            "width": c.largura,
+            "height": c.altura,
+            "units": "Pixels",
+            "colorMode": if c.cmyk { "cmyk" } else { "rgb" },
+            "bleed": c.sangria.clamp(0.0, 72.0),
+        });
+        sessao.execute("file.new", &params).map_err(|e| e.to_string())?;
         let mut d = Self::de_sessao(sessao, None);
         // A primeira camada com nome em português; não entra no desfazer.
         let camada = d.camadas().first().map(|c| c.id);
         if let Some(id) = camada {
             d.executar("layer.setProps", json!({"ids": [id], "name": "Camada 1"}))?;
             d.executar("artboard.setProps", json!({"index": 0, "name": "Prancheta 1"}))?;
+            if c.margem > 0.0 {
+                d.margens(0, c.margem)?;
+            }
             d.executar("edit.clearHistory", json!({}))?;
             d.marcar_salvo();
         }
@@ -225,6 +267,16 @@ impl Documento {
             .doc()
             .map(|d| d.doc.artboards.iter().map(|a| (a.name.clone(), [a.rect.x0, a.rect.y0, a.rect.width(), a.rect.height()])).collect())
             .unwrap_or_default()
+    }
+
+    /// Margens da prancheta `i`: quatro guias da prancheta, a `m` pontos das bordas.
+    pub fn margens(&mut self, i: usize, m: f64) -> Resultado<()> {
+        let Some((_, [x, y, l, a])) = self.pranchetas().get(i).cloned() else { return Err("Prancheta não existe".into()) };
+        let m = m.min(l / 2.0).min(a / 2.0);
+        for (vertical, pos) in [(true, x + m), (true, x + l - m), (false, y + m), (false, y + a - m)] {
+            self.executar("guide.add", json!({"vertical": vertical, "pos": pos, "artboard": i}))?;
+        }
+        Ok(())
     }
 
     /// Relê a árvore e a seleção, se a revisão mudou.
@@ -315,6 +367,7 @@ impl Documento {
             titulo: v["title"].as_str().unwrap_or("Sem título").to_string(),
             objetos: v["objects"].as_u64().unwrap_or(0),
             cmyk: self.em_cmyk(),
+            sangria: self.sessao.doc().map(|st| st.doc.setup.bleed).unwrap_or_default(),
         };
     }
 
