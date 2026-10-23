@@ -9,8 +9,8 @@ português simples, sem jargão desnecessário.
 
 > **Outros projetos neste repositório.** A pasta `agencia/` é um produto separado
 > (app de gestão para agências), com seu próprio `agencia/AGENTS.md` e `agencia/docs/`.
-> O OZ Analytics (análise de tráfego e redes sociais) mudou para o repositório próprio
-> `ovaltz/oz-analytics`; a pasta `analytics/` daqui é uma cópia antiga e não deve ser editada.
+> O OZ Analytics (análise de tráfego e redes sociais) fica no repositório próprio
+> `ovaltz/oz-analytics`; nada dele entra aqui.
 > Ao trabalhar numa delas, siga as regras de lá e não use o `docs/` da raiz.
 
 ## 1. Começo de toda sessão
