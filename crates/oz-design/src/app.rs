@@ -72,6 +72,9 @@ pub enum Depois {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Janela {
     Novo { largura: f64, altura: f64 },
+    /// Clique sem arrastar com uma forma: o tamanho exato. `a`/`b` são largura/altura (retângulo,
+    /// elipse), raio de fora/de dentro (estrela) ou comprimento/ângulo (linha).
+    Forma { tipo: String, x: f64, y: f64, centro: bool, a: f64, b: f64, pontas: u32 },
     SalvarMudancas(Depois),
     Erro(String),
 }
@@ -93,6 +96,9 @@ pub struct OzDesign {
     /// Roda aberta: centro na tela.
     pub roda: Option<Pos2>,
     renomeando: Option<(u64, String)>,
+    /// Últimas medidas da janela de tamanho, por tipo de forma.
+    medidas: Vec<(String, [f64; 2])>,
+    ultimas_pontas: u32,
     /// Fontes do motor (lidas na primeira vez que o painel de texto aparece) e a busca.
     fontes: Option<Vec<String>>,
     busca_fonte: String,
@@ -117,6 +123,8 @@ impl OzDesign {
             ultimo_ponteiro: None,
             roda: None,
             renomeando: None,
+            medidas: vec![],
+            ultimas_pontas: 5,
             fontes: None,
             busca_fonte: String::new(),
             pode_fechar: false,
@@ -179,7 +187,18 @@ impl OzDesign {
                     }
                 }
                 vectorcraft_engine::UiRequest::Status(s) => self.status = s,
-                // Clicar sem arrastar com uma forma pede o tamanho numa janela: ainda não temos.
+                vectorcraft_engine::UiRequest::Dialog(tipo, args) if matches!(tipo.as_str(), "rectangle" | "ellipse" | "star" | "lineSegment") => {
+                    let [a, b] = self.ultimas_medidas(&tipo);
+                    self.janela = Some(Janela::Forma {
+                        x: args["x"].as_f64().unwrap_or(0.0),
+                        y: args["y"].as_f64().unwrap_or(0.0),
+                        centro: args["alt"].as_bool().unwrap_or(false),
+                        a,
+                        b,
+                        pontas: self.ultimas_pontas,
+                        tipo,
+                    });
+                }
                 vectorcraft_engine::UiRequest::Dialog(..) | vectorcraft_engine::UiRequest::Place(_) => {}
             }
         }
@@ -203,6 +222,38 @@ impl OzDesign {
                 true
             }
             Err(_) => false,
+        }
+    }
+
+    /// Medidas da última forma criada pela janela (cada tipo lembra as suas).
+    fn ultimas_medidas(&self, tipo: &str) -> [f64; 2] {
+        self.medidas.iter().find(|(t, _)| t == tipo).map(|(_, m)| *m).unwrap_or(match tipo {
+            "star" => [100.0, 40.0],
+            "lineSegment" => [200.0, 0.0],
+            _ => [200.0, 200.0],
+        })
+    }
+
+    /// Cria a forma da janela de tamanho e deixa ela selecionada.
+    pub fn criar_forma(&mut self, tipo: &str, x: f64, y: f64, centro: bool, a: f64, b: f64, pontas: u32) {
+        let (comando, params) = match tipo {
+            "rectangle" | "ellipse" => {
+                let (x0, y0) = if centro { (x - a / 2.0, y - b / 2.0) } else { (x, y) };
+                (format!("shape.{tipo}"), json!({"x": x0, "y": y0, "width": a, "height": b}))
+            }
+            "star" => ("shape.star".to_string(), json!({"cx": x, "cy": y, "radius1": a, "radius2": b, "points": pontas})),
+            _ => {
+                let rad = b.to_radians();
+                ("shape.line".to_string(), json!({"x1": x, "y1": y, "x2": x + a * rad.cos(), "y2": y - a * rad.sin()}))
+            }
+        };
+        if let Some(r) = self.executar(&comando, params) {
+            self.executar("select.set", json!({"ids": [r["id"].clone()]}));
+        }
+        self.medidas.retain(|(t, _)| t != tipo);
+        self.medidas.push((tipo.to_string(), [a, b]));
+        if tipo == "star" {
+            self.ultimas_pontas = pontas;
         }
     }
 
@@ -1154,6 +1205,12 @@ impl OzDesign {
         let titulo = match &janela {
             Janela::Novo { .. } => "Novo documento",
             Janela::SalvarMudancas(_) => "Salvar as mudanças?",
+            Janela::Forma { tipo, .. } => match tipo.as_str() {
+                "rectangle" => "Retângulo",
+                "ellipse" => "Elipse",
+                "star" => "Estrela",
+                _ => "Linha",
+            },
             Janela::Erro(_) => "Algo deu errado",
         };
         egui::Window::new(titulo).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| match janela.clone() {
@@ -1208,6 +1265,41 @@ impl OzDesign {
                         fechar = true;
                     }
                 });
+            }
+            Janela::Forma { tipo, x, y, centro, mut a, mut b, mut pontas } => {
+                let (rotulo_a, rotulo_b, sufixo_b) = match tipo.as_str() {
+                    "star" => ("Raio de fora", "Raio de dentro", " px"),
+                    "lineSegment" => ("Comprimento", "Ângulo", "°"),
+                    _ => ("Largura", "Altura", " px"),
+                };
+                egui::Grid::new("medidas").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+                    ui.label(rotulo_a);
+                    ui.add(egui::DragValue::new(&mut a).range(0.1..=100000.0).max_decimals(2).suffix(" px"));
+                    ui.end_row();
+                    ui.label(rotulo_b);
+                    let faixa = if tipo == "lineSegment" { -360.0..=360.0 } else { 0.1..=100000.0 };
+                    ui.add(egui::DragValue::new(&mut b).range(faixa).max_decimals(2).suffix(sufixo_b));
+                    ui.end_row();
+                    if tipo == "star" {
+                        ui.label("Pontas");
+                        ui.add(egui::DragValue::new(&mut pontas).range(3..=100));
+                        ui.end_row();
+                    }
+                });
+                ui.add_space(8.0);
+                let enter = ui.input(|i| i.key_pressed(Key::Enter));
+                ui.horizontal(|ui| {
+                    if ui.button("OK").clicked() || enter {
+                        fechar = true;
+                        self.criar_forma(&tipo, x, y, centro, a, b, pontas);
+                    }
+                    if ui.button("Cancelar").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                        fechar = true;
+                    }
+                });
+                if !fechar {
+                    self.janela = Some(Janela::Forma { tipo: tipo.clone(), x, y, centro, a, b, pontas });
+                }
             }
             Janela::Erro(texto) => {
                 ui.label(texto);

@@ -328,3 +328,28 @@ fn texto_mostra_fonte_e_tamanho_e_muda_pelo_painel() {
     assert_eq!((novo.fonte.as_str(), novo.tamanho), (outra.as_str(), 72.0));
     h.run_steps(2);
 }
+
+#[test]
+fn clicar_sem_arrastar_com_uma_forma_pede_o_tamanho() {
+    let mut h = abrir();
+    tecla(&mut h, Key::M);
+    let p = na_tela(&h, 300.0, 200.0);
+    clicar(&mut h, p);
+    match &h.state().janela {
+        Some(Janela::Forma { tipo, x, y, .. }) => {
+            assert_eq!(tipo, "rectangle");
+            assert!((x - 300.0).abs() < 2.0 && (y - 200.0).abs() < 2.0);
+        }
+        outra => panic!("esperava a janela de tamanho, veio {outra:?}"),
+    }
+    h.get_by_label("OK").click();
+    h.run_steps(2);
+    assert!(h.state().janela.is_none());
+    let [x, y, l, a] = h.state().doc.selecao().caixa.expect("forma criada e selecionada");
+    assert!((x - 300.0).abs() < 2.0 && (y - 200.0).abs() < 2.0 && (l - 200.0).abs() < 0.01 && (a - 200.0).abs() < 0.01);
+    // estrela com Alt: centrada no clique, com as pontas pedidas
+    h.state_mut().criar_forma("star", 500.0, 500.0, false, 100.0, 40.0, 7);
+    assert_eq!(objetos(&h).len(), 2);
+    let [x, y, l, a] = h.state().doc.selecao().caixa.unwrap();
+    assert!((x + l / 2.0 - 500.0).abs() < 15.0 && (y + a / 2.0 - 500.0).abs() < 15.0, "estrela em volta do ponto");
+}
