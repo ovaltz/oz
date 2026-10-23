@@ -57,16 +57,13 @@ Fase 1 (painel + relatórios) começada. O projeto mora na pasta `analytics/` do
 
 ## Próximo passo
 
-1. **Pôr no ar — banco no Neon** (decisão em `decisoes.md`). Feito: `neon init` (arquivo
-   `web/neon.ts`; projeto `bold-tooth-95135412`, ramo `production`). `neon login` pelo navegador
-   não funciona na máquina da nuvem (volta para 127.0.0.1 e expira em 60 s). **Retomar assim:**
-   com `NEON_API_KEY` nos segredos do ambiente (o dono criou uma chave Project-scoped), na pasta
-   `analytics/app/web`: `neon deploy` (puxa as variáveis para `.env.local`, fora do repositório),
-   ligar o banco pelo `DATABASE_URL` (driver `postgres` já usado; conferir na skill neon-postgres
-   se o endereço com pooler é o indicado para a Vercel), aplicar a migração
-   `banco/migracoes/0001_oz_analytics.sql`, rodar a conferência `0001_teste_visitante.sql`,
-   `npm run build`, subir o app e testar de ponta a ponta (criar conta, cliente, importar,
-   relatório, link do cliente). Depois: Vercel com `DATABASE_URL` (`no-ar.md`, atualizar para Neon).
+1. **Pôr no ar — banco no Neon** (decisão em `decisoes.md`). `neon init` feito (`web/neon.ts`;
+   projeto `bold-tooth-95135412`, ramo `production`). Sem chave de API no chat: o dono não consegue
+   pôr segredos no ambiente, então o caminho é manual. **Feito pelo dono:** migração
+   `0001_oz_analytics.sql` aplicada no SQL Editor do Neon. **Falta:** confirmar a conferência
+   `0001_teste_visitante.sql`; copiar o endereço com pooler (Connect) e pôr como `DATABASE_URL` na
+   Vercel (Root Directory `analytics/app/web`, Production Branch `ccr-fcb91e2f-q8inlc`); o dono
+   manda só o endereço do site e a IA testa de ponta a ponta pelo navegador.
 2. Ranking de criativos, calendário de campanhas.
 3. Fase 2: envio automático por e-mail/WhatsApp (e recuperação de senha por e-mail).
 
