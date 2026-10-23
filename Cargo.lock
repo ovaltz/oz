@@ -6226,6 +6226,7 @@ dependencies = [
  "eframe",
  "egui",
  "egui_kittest",
+ "embed-resource",
  "oz-nucleo",
  "png",
  "rfd",

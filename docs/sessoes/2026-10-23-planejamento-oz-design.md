@@ -46,3 +46,4 @@ Fase 0 (teste de junção). Dúvidas abertas no fim do plano.
 - BUG-0006 (painel alargava e o desenho pulava no meio do arraste): achado por teste, corrigido; a primeira tentativa (posição ao soltar) não era a causa e ficou anotada.
 - Testes de tela passaram a simular o relógio em 1/60 s (o padrão de 0,25 s do simulador tornava impossível um duplo clique).
 - 43 testes no app. Aba Vetor ~90%; OZ Design ~27%.
+- Publicação: instalador e ícone; setup 0.1.0 gerado e testado no Wine; caminho gráfico de reserva (DX12 → Vulkan → OpenGL); release no oz-suite fica para o dono (sessão não pode criar releases).

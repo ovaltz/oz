@@ -27,6 +27,10 @@ base64 = "0.22"
 zip = { version = "2.6", default-features = false, features = ["deflate"] }
 rfd = "0.17"
 
+[build-dependencies]
+# ícone do app dentro do .exe
+embed-resource = "3"
+
 [dev-dependencies]
 egui_kittest = { version = "0.36", features = ["eframe"] }
 png = "0.18"

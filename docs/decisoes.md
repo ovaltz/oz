@@ -3,6 +3,16 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — OZ Design publicado no OZ Suite (Dark), versão 0.1.0
+
+### Produto (o dono decidiu)
+- **Subir o OZ Design no OZ Suite como app Dark, igual ao OZ Vídeo.**
+
+### Técnico (a IA decidiu; impacto registrado)
+- Instalador `oz-design.iss` no modelo do OZ Vídeo: AppId `OZSuite_ozdesign`, `Programs\OZ Design`, `ozdesign_setup.exe`; ícone próprio dentro do .exe (ponta de caneta, mesmo estilo do ícone do OZ Vídeo).
+- **Caminho gráfico de reserva:** se a placa de vídeo não iniciar pelo caminho padrão (DirectX 12 no Windows), o app se reabre pelo Vulkan e depois pelo OpenGL, em vez de fechar. Achado ao testar o .exe no Wine.
+- A 0.1.0 foi compilada para Windows na nuvem (mingw + Inno Setup no Wine) e testada no Wine. Passo a passo em `docs/testes/publicar-oz-design.md`.
+
 ## 2026-10-23 — OZ Design: fundo da mesa branco e editável
 
 ### Produto (o dono decidiu)
