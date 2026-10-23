@@ -3,6 +3,18 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Novo app: OZ Tráfego (nome provisório)
+
+### Produto (o dono decidiu)
+- App novo de análise e tráfego: analisar dados e criativos, ranquear, agendar e publicar, gerar relatórios, estratégia de conteúdo.
+- **Web** (navegador), para publicar agendado com o PC desligado e abrir no celular.
+- Plataformas: Meta (Instagram/Facebook + Ads), TikTok (+ Ads), YouTube / Google Ads, Google Analytics.
+- Para uso próprio **e** agência com clientes.
+- Fase 1: painel + relatórios. Plano em `docs/plano-trafego.md`.
+
+### Técnico (proposta da IA, aguardando o dono)
+- Next.js + TypeScript, PostgreSQL, fila de tarefas; pasta `apps/trafego/`. Fase 1 começa importando planilhas (CSV/XLSX) porque as APIs das plataformas exigem aprovação demorada.
+
 ## 2026-10-23 — Formato duplo: cópias sincronizadas (no lugar do espelho)
 
 ### Produto (o dono decidiu)

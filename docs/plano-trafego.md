@@ -1,0 +1,76 @@
+# Plano do OZ Tráfego (nome provisório)
+
+> Criado em 2026-10-23. Primeira versão, para o dono revisar.
+
+## Visão
+
+Um app só para **analisar, ranquear, planejar, publicar e reportar** tudo de redes
+sociais e tráfego pago. Em vez de abrir Gerenciador de Anúncios, TikTok Ads, Google
+Ads, YouTube Studio e Analytics separados, a pessoa abre o OZ e vê tudo junto, sabe
+**o que está funcionando, o que não está e o que fazer agora**.
+
+Princípios: **prático** (a resposta em 1 clique), **rápido** (painel abre em menos de
+1 segundo com dados em cache), **intuitivo** (fala "este criativo cansou", não "CTR
+caiu 23% em 7d"), **completo** (orgânico + pago + site + conteúdo).
+
+## Decisões do dono (2026-10-23)
+
+- **Web**, no navegador (PC e celular). Publicação agendada roda no servidor, com o PC desligado.
+- **Plataformas:** Meta (Instagram/Facebook + Ads), TikTok (+ Ads), YouTube / Google Ads, Google Analytics.
+- **Público:** uso próprio **e** agência com clientes (várias contas, relatórios por cliente).
+- **Fase 1:** painel + relatórios.
+
+## Módulos
+
+1. **Contas e clientes** — espaço de trabalho → clientes → contas conectadas de cada plataforma. Permissões: dono, equipe, cliente (só vê).
+2. **Painel** — números do período (investimento, alcance, cliques, CTR, CPC, CPM, conversões, CPA, ROAS, seguidores, engajamento) com comparação ao período anterior; tudo junto ou por plataforma.
+3. **Ranking** — posts, anúncios, criativos e campanhas ordenados pelo que importa (escolhe a métrica); "melhores", "piores", "cansando" (queda ao longo dos dias).
+4. **Alertas e recomendações** — regras simples primeiro (CPA subiu X%, frequência alta, orçamento acabando, criativo cansado), depois sugestões por IA.
+5. **Relatórios** — modelo por cliente, gera PDF e link, com a marca do cliente/agência; envio automático semanal/mensal por e-mail.
+6. **Análise de criativos (IA)** — sobe imagem/vídeo (ou puxa do anúncio): nota de gancho (primeiros 3 s), legibilidade do texto, área segura, ritmo, chamada para ação, comparação com os criativos que mais venderam da conta. Reaproveita a "Análise" do OZ Vídeo.
+7. **Estratégia e conteúdo** — temas e formatos que mais performam, melhores horários, frequência ideal, ideias de próximos posts a partir do histórico.
+8. **Calendário e publicação** — agendar posts (Instagram, Facebook, TikTok, YouTube), arrastar no calendário, aprovação do cliente antes de publicar.
+
+## Fases
+
+| Fase | Entrega |
+| --- | --- |
+| **1. Painel + relatórios** | Contas/clientes, importação de dados, painel, ranking, relatório em PDF/link. |
+| 2. Alertas | Regras de alerta + resumo semanal automático. |
+| 3. Criativos com IA | Nota e sugestões por criativo; ranking visual. |
+| 4. Publicação | Calendário, agendamento, aprovação do cliente. |
+| 5. Estratégia | Recomendações de conteúdo, horário e orçamento. |
+
+### Fase 1 em detalhe
+
+1. **Entrada de dados em dois caminhos:**
+   - **Importar planilha (CSV/XLSX)** exportada do Gerenciador de Anúncios, TikTok Ads, Google Ads e YouTube. Funciona no primeiro dia, sem esperar aprovação das plataformas.
+   - **Conexão direta pelas APIs** (Meta Marketing/Graph, TikTok Business, Google Ads, YouTube Analytics, GA4), entrando plataforma por plataforma conforme as aprovações saem.
+2. Todos os dados viram um **formato único** (data, plataforma, conta, campanha, conjunto, anúncio/post, criativo, métricas). Painel, ranking e relatório só leem esse formato — assim cada parte é testável sozinha, por linha de comando.
+3. Painel com filtro por cliente, plataforma e período.
+4. Ranking com escolha de métrica e mínimo de gasto/impressões (para um anúncio com 10 impressões não "ganhar").
+5. Relatório: escolher cliente + período → PDF e link público com senha opcional.
+
+## Proposta técnica (decisão com impacto; o dono aprova)
+
+- **Interface:** Next.js (React) + TypeScript; gráficos leves; funciona bem no celular.
+- **Servidor e banco:** Node/TypeScript + PostgreSQL; fila de tarefas para sincronizar dados e publicar posts fora da tela (a tela nunca trava).
+- **Hospedagem:** Vercel (tela) + Supabase ou Neon (banco), custo inicial perto de zero.
+- **Pasta:** `apps/trafego/` neste repositório, separado dos apps desktop em Rust.
+- **Testes:** cada importador e cada cálculo com teste automático usando planilhas de exemplo inventadas (sem dados reais de clientes no repositório).
+
+## O que depende do dono (contas que só ele pode criar)
+
+- App de desenvolvedor na **Meta** (e revisão do app para publicar e ler anúncios de clientes).
+- Conta **TikTok for Business** / developer.
+- **Google Ads developer token** (aprovação do Google) e projeto no Google Cloud (YouTube, GA4).
+- Domínio do app.
+
+Essas aprovações levam dias ou semanas; por isso a Fase 1 começa pela importação de planilhas.
+
+## Dúvidas para o dono
+
+1. Nome do app (provisório: OZ Tráfego).
+2. Aprova a proposta técnica acima?
+3. Quais métricas são as "principais" no painel para você (ex.: ROAS ou CPA)?
+4. Relatório com marca da agência, do cliente, ou escolhível?
