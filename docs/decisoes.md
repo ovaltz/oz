@@ -3,6 +3,23 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Começo do OZ Design (conversa no Claude Code)
+
+### Produto (o dono decidiu)
+- **Público: todo tipo de trabalho com o mesmo peso** (redes/lives, identidade, ilustração, livro/revista, apresentação, telas).
+- **Cria-se no Vetor; as outras abas fazem o que cada programa tem de melhor.** Ex.: diagramação de livro/revista nas Páginas, protótipo nas Telas. · A pessoa foca no que a aba faz bem, sem refazer a arte em cada uma.
+- **Peças do Vetor entram nas outras abas como Smart Object** (vinculado, não cópia), também para imagens e vetores de fora. · Para não pesar e facilitar a importação.
+- **PowerPoint junto com a parte de InDesign**: a mesma aba, com animações de entrada, saída, transição e animação simples de texto. Condição do dono: exportar `.pptx`; senão, descartar. · Conferido: o motor DeckCraft abre e salva `.pptx` com animações e transições (alfa; testar com apresentações reais).
+- **Figma do mesmo jeito**: o visual complexo vem do Vetor; nas Telas, o que o Figma faz de melhor.
+- **Um documento só** (`.ozdesign`) para todas as abas.
+- **Formatos na primeira versão:** EPS, PDF, SVG, PNG, JPG, `.ai`, `.pptx`, `.idml` e `.fig`.
+- Isso substitui a ordem anotada em 20/10 ("Illustrator + InDesign, depois slides e camada tipo Figma"): agora as quatro partes fazem parte do plano, com o Vetor no centro.
+
+### Técnico (a IA decidiu; impacto registrado)
+- **Motores do ArtCraft como bibliotecas, interface nossa:** VectorCraft (Illustrator), DesignCraft (InDesign), DeckCraft (repositório `slidecraft`, PowerPoint) e FigCraft (Figma), todos MIT OU Apache-2.0, mesma base do OZ Vídeo (Rust 1.95, egui 0.36). Versões olhadas em 23/10: vectorcraft `4a7cba0d`, designcraft `e74208dd`, slidecraft `b47195fe`, figcraft `80f91632` (ainda não presas no `Cargo.toml`; isso acontece na Fase 0).
+- **"Um documento só" na prática:** um arquivo com uma biblioteca de peças compartilhada; o conteúdo de cada aba fica no modelo do seu motor. A ponte entre eles é o Smart Object (imagem em cache na tela, vetor na exportação). · Fundir os quatro modelos num modelo novo custaria meses e jogaria fora o que os motores já fazem.
+- **Fase 0 = teste de junção** antes de qualquer interface, como no OZ Vídeo. Plano em `docs/plano-design.md`.
+
 ## 2026-10-23 — Formato duplo: cópias sincronizadas (no lugar do espelho)
 
 ### Produto (o dono decidiu)

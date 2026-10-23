@@ -1,6 +1,15 @@
 # Estado do projeto
 
-> Atualizado em: 2026-10-20 (noite) · por: Claude Code (sessão longa, dono acompanhando pelo celular)
+> Atualizado em: 2026-10-23 · por: Claude Code (começo do OZ Design)
+
+## OZ Design (começou em 23/10)
+
+- **Plano escrito:** `docs/plano-design.md`. Cria-se no Vetor; Páginas (InDesign, com Apresentação/PowerPoint dentro) e Telas (Figma) recebem as peças como Smart Object. Um arquivo `.ozdesign`. Decisões do dono em `docs/decisoes.md` (23/10).
+- **Motores achados:** VectorCraft, DesignCraft, DeckCraft e FigCraft (ArtCraft, MIT/Apache, mesma base do OZ Vídeo). DeckCraft salva `.pptx` com animações, então a parte de PowerPoint fica.
+- **Nenhum código ainda.** Próximo passo: Fase 0, teste de junção (os quatro motores compilando juntos; peça do Vetor como Smart Object numa página, num slide e numa tela; exportar PDF, `.pptx`, PNG).
+- **Dúvidas para o dono:** nomes das abas; depois da junção, Vetor sozinho ou Vetor + Páginas; presets/packs de design; peça do Design entrar no OZ Vídeo; arquivos reais (`.ai`, `.idml`, `.pptx`, `.fig`) para testar.
+
+# OZ Vídeo
 
 ## Onde estamos
 

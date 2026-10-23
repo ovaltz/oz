@@ -110,6 +110,7 @@ Fluxo obrigatório:
 | --- | --- |
 | `docs/estado.md` | Onde paramos. Lido no início, atualizado a cada marco. |
 | `docs/plano.md` | Visão, funcionalidades e fases do OZ Vídeo. |
+| `docs/plano-design.md` | Visão, abas, motores e fases do OZ Design. |
 | `docs/decisoes.md` | Todas as decisões, com data e motivo. |
 | `docs/sessoes/` | Um resumo por sessão de trabalho. |
 | `docs/bugs/` | Um arquivo por bug, com histórico completo. |

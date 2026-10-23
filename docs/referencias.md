@@ -8,6 +8,8 @@
 - FilmCraft (Premiere): https://github.com/storytold/filmcraft
 - EffectCraft (After Effects): https://github.com/storytold/effectcraft
 - Lacunas conhecidas do EffectCraft: https://github.com/storytold/effectcraft/blob/main/docs/gaps.md
+- OZ Design: VectorCraft (Illustrator) https://github.com/storytold/vectorcraft · DesignCraft (InDesign) https://github.com/storytold/designcraft · DeckCraft (PowerPoint) https://github.com/storytold/slidecraft · FigCraft (Figma) https://github.com/storytold/figcraft
+- OZ Photo (futuro): PhotoCraft https://github.com/storytold/photocraft
 - Requer Rust 1.95 ou mais novo. Interface em egui 0.36; GPU via wgpu.
 - Regras de uso: manter LICENSE, NOTICE e ATTRIBUTION; não usar nome, marca ou logos do ArtCraft.
 
