@@ -50,7 +50,7 @@ create table agencias (
   endereco            text check (length(endereco) <= 300),
   email_contato       text check (length(email_contato) <= 200),
   -- Plano da assinatura: só o sistema de cobrança (service_role) muda.
-  plano               text not null default 'basico' check (plano in ('basico', 'essencial', 'profissional')),
+  plano               text not null default 'basico' check (plano in ('basico', 'essencial', 'pro')),
   plano_valido_ate    timestamptz,
   prox_numero_cliente integer not null default 1,
   criado_em           timestamptz not null default now()

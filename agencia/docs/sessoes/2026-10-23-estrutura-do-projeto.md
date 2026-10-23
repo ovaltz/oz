@@ -50,3 +50,4 @@
 - Cobranças: Atendimento vê; ajustes sensíveis em cobrança emitida só pelo Dono.
 - Planos: básico, essencial, profissional.
 - Banco e testes atualizados (156 verificações); protótipo mostra a etiqueta.
+- Terceiro plano renomeado para PRO.

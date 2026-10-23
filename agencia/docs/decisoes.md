@@ -15,7 +15,7 @@ Decisão de produto é do dono; a IA registra.
   (Dono)**: cancelar, mudar valor ou vencimento, desfazer um pagamento. (Quais ajustes são esses
   foi interpretação da IA; o dono pode mudar a lista.)
 - **Contratos:** segundo contrato do mesmo cliente vira `CTR-0001-02`. Aprovado.
-- **Planos:** básico, essencial e profissional. Agência nova começa no básico.
+- **Planos:** básico, essencial e **PRO** (o dono trocou "profissional" por "PRO"). Agência nova começa no básico.
 
 ## 2026-10-23 — Nome provisório e pilha técnica (o dono aprovou)
 

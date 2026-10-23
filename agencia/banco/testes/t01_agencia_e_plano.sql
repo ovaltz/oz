@@ -3,13 +3,13 @@ begin;
 select teste.semear();
 
 select teste.como('dono_a');
-select teste.erro($$update agencias set plano = 'profissional' where id = teste.ag('a')$$,
+select teste.erro($$update agencias set plano = 'pro' where id = teste.ag('a')$$,
   'permission denied', 'Dono não muda o próprio plano');
 select teste.erro($$update agencias set plano_valido_ate = now() + interval '10 years' where id = teste.ag('a')$$,
   'permission denied', 'Dono não estica a validade do plano');
 select teste.erro($$update agencias set prox_numero_cliente = 1 where id = teste.ag('a')$$,
   'permission denied', 'Dono não mexe na numeração de clientes');
-select teste.erro($$insert into agencias (nome, plano) values ('Nova', 'profissional')$$,
+select teste.erro($$insert into agencias (nome, plano) values ('Nova', 'pro')$$,
   'permission denied', 'ninguém cria agência direto na tabela (com plano escolhido)');
 select teste.ok(teste.linhas($$update agencias set nome = 'Agência A Ltda', cor_primaria = '#000000' where id = teste.ag('a')$$) = 1,
   'Dono muda nome e cor da agência');
@@ -28,7 +28,7 @@ reset role;
 -- Mesmo que alguém dê permissão de coluna por engano no futuro, o gatilho segura.
 grant update (plano) on agencias to authenticated;
 select teste.como('dono_a');
-select teste.erro($$update agencias set plano = 'profissional' where id = teste.ag('a')$$,
+select teste.erro($$update agencias set plano = 'pro' where id = teste.ag('a')$$,
   'só mudam pelo sistema', 'gatilho segura o plano mesmo com permissão dada por engano');
 reset role;
 
@@ -39,4 +39,9 @@ select teste.ok((select plano from agencias where nome = 'Estúdio Novo') = 'bas
   'agência nova começa no plano básico');
 select teste.ok((select perfil from membros where user_id = teste.u('novo')) = 'dono',
   'quem cria a agência vira Dono');
+reset role;
+select teste.erro($$update agencias set plano = 'profissional' where id = teste.ag('a')$$,
+  'agencias_plano_check', 'planos válidos: basico, essencial, pro');
+select teste.ok(teste.linhas($$update agencias set plano = 'pro' where id = teste.ag('a')$$) = 1,
+  'sistema de cobrança muda o plano para PRO');
 rollback;
