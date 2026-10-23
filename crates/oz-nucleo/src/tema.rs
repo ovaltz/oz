@@ -43,6 +43,22 @@ pub fn rotulo(ui: &mut egui::Ui, texto: &str) {
     ui.label(egui::RichText::new(espacado.trim_end()).font(mono(10.5)).color(ROTULO));
 }
 
+/// Começo de uma seção de painel: espaço, uma linha fina e o rótulo.
+pub fn secao(ui: &mut egui::Ui, texto: &str) {
+    divisoria(ui);
+    rotulo(ui, texto);
+    ui.add_space(2.0);
+}
+
+/// Espaço e uma linha fina entre duas seções de painel.
+pub fn divisoria(ui: &mut egui::Ui) {
+    ui.add_space(12.0);
+    let largura = ui.available_width();
+    let (r, _) = ui.allocate_exact_size(egui::vec2(largura, 1.0), egui::Sense::hover());
+    ui.painter().hline(r.x_range(), r.center().y, egui::Stroke::new(1.0, DIVISOR));
+    ui.add_space(10.0);
+}
+
 pub fn aplicar(ctx: &egui::Context) {
     // Ctrl + = / Ctrl + − são do zoom do documento, não da escala da interface
     ctx.options_mut(|o| o.zoom_with_keyboard = false);
@@ -91,8 +107,10 @@ pub fn aplicar(ctx: &egui::Context) {
     v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, BORDA_FORTE);
     v.widgets.active.weak_bg_fill = DESTAQUE;
     v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, DIVISOR);
-    estilo.spacing.button_padding = egui::vec2(10.0, 4.0);
-    estilo.spacing.interact_size = egui::vec2(36.0, 20.0);
+    // respiro: itens e botões um pouco mais afastados e mais altos que o padrão do egui
+    estilo.spacing.item_spacing = egui::vec2(8.0, 7.0);
+    estilo.spacing.button_padding = egui::vec2(10.0, 5.0);
+    estilo.spacing.interact_size = egui::vec2(36.0, 24.0);
     estilo.spacing.icon_width = 12.0;
     estilo.spacing.icon_width_inner = 6.0;
     estilo.spacing.slider_rail_height = 4.0;

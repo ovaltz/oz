@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use egui::{Color32, Key, Pos2, Rect, RichText, Sense, Stroke, Vec2, vec2};
 use oz_nucleo::icones::{self, Ferramenta as Icone};
 use oz_nucleo::roda;
-use oz_nucleo::tema::{self, mono, rotulo};
+use oz_nucleo::tema::{self, mono, rotulo, secao};
 use serde_json::{Value, json};
 use vectorcraft_engine::ViewInfo;
 use vectorcraft_geom::Point;
@@ -1223,7 +1223,7 @@ impl OzDesign {
     }
 
     fn camadas(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(10.0);
+        ui.add_space(4.0);
         rotulo(ui, &format!("Camadas · {}", self.doc.estado().objetos));
         ui.add_space(6.0);
         let camadas = self.doc.camadas().to_vec();
@@ -1303,7 +1303,7 @@ impl OzDesign {
     }
 
     fn propriedades(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(10.0);
+        ui.add_space(4.0);
         rotulo(ui, "Propriedades");
         let sel = self.doc.selecao().clone();
         let titulo = match sel.ids.len() {
@@ -1315,10 +1315,8 @@ impl OzDesign {
         if sel.ids.is_empty() {
             ui.label(RichText::new("As cores abaixo valem para a próxima forma desenhada.").color(tema::TEXTO_FRACO).small());
         }
-        ui.add_space(10.0);
-
         if let Some([x, y, l, a]) = sel.caixa.filter(|_| !sel.ids.is_empty()) {
-            rotulo(ui, "Posição e tamanho");
+            secao(ui, "Posição e tamanho");
             egui::Grid::new("caixa").num_columns(4).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
                 for (linha, campos) in [[("X", "x", x), ("Y", "y", y)], [("L", "width", l), ("A", "height", a)]].iter().enumerate() {
                     for (nome, chave, valor) in campos {
@@ -1333,14 +1331,13 @@ impl OzDesign {
                     ui.end_row();
                 }
             });
-            ui.add_space(12.0);
         }
 
         if let Some(t) = &sel.texto {
             self.secao_texto(ui, t);
         }
 
-        rotulo(ui, "Cores");
+        secao(ui, "Cores");
         let cores = [
             ("Preenchimento", "paint.setFill", sel.preenchimento.clone(), sel.preenchimento_cmyk),
             ("Contorno", "paint.setStroke", sel.contorno.clone(), sel.contorno_cmyk),
@@ -1401,8 +1398,7 @@ impl OzDesign {
         }
         ui.add_space(8.0);
         self.secao_amostras(ui, sel.preenchimento.clone());
-        ui.add_space(12.0);
-        rotulo(ui, "Contorno");
+        secao(ui, "Contorno");
         ui.horizontal(|ui| {
             ui.label("Espessura");
             let mut e = sel.espessura;
@@ -1415,8 +1411,7 @@ impl OzDesign {
             self.opcoes_contorno(ui, &sel.contorno_opcoes);
         }
         if let Some((raio, tipo)) = sel.cantos.clone().filter(|_| !sel.ids.is_empty()) {
-            ui.add_space(12.0);
-            rotulo(ui, "Cantos");
+            secao(ui, "Cantos");
             ui.horizontal_wrapped(|ui| {
                 let mut r = raio;
                 if ui.add(egui::DragValue::new(&mut r).speed(0.5).range(0.0..=10000.0).max_decimals(1).suffix(" px")).on_hover_text("Raio dos cantos (também dá para arrastar as bolinhas dentro dos cantos)").changed() && (r - raio).abs() > 1e-9 {
@@ -1431,8 +1426,7 @@ impl OzDesign {
             });
         }
         if !sel.ids.is_empty() {
-            ui.add_space(12.0);
-            rotulo(ui, "Opacidade");
+            secao(ui, "Opacidade");
             let mut o = sel.opacidade;
             if ui.add(egui::Slider::new(&mut o, 0.0..=100.0).suffix("%").max_decimals(0)).changed() && (o - sel.opacidade).abs() > 1e-9 {
                 self.comecar_grupo("Opacidade");
@@ -1450,16 +1444,13 @@ impl OzDesign {
             if let Some(m) = escolhido {
                 self.executar("transparency.set", json!({"blend": m}));
             }
-            ui.add_space(12.0);
+            tema::divisoria(ui);
             self.secao_efeitos(ui, &sel.efeitos);
-            ui.add_space(12.0);
             self.secao_alinhar(ui, sel.ids.len());
             if sel.ids.len() >= 2 {
-                ui.add_space(12.0);
                 self.secao_pathfinder(ui);
             }
-            ui.add_space(12.0);
-            rotulo(ui, "Organizar");
+            secao(ui, "Organizar");
             ui.horizontal_wrapped(|ui| {
                 let mut botoes = vec![("Frente", "object.arrange.bringToFront"), ("Trás", "object.arrange.sendToBack"), ("Agrupar", "object.group"), ("Desagrupar", "object.ungroup")];
                 if sel.ids.len() >= 2 {
@@ -1750,7 +1741,7 @@ impl OzDesign {
     }
 
     fn secao_texto(&mut self, ui: &mut egui::Ui, t: &EstiloTexto) {
-        rotulo(ui, "Texto");
+        secao(ui, "Texto");
         let fontes = self.fontes.get_or_insert_with(|| self.doc.fontes()).clone();
         let mut escolhida = None;
         egui::ComboBox::from_id_salt("fonte").width(ui.available_width() - 4.0).selected_text(&t.fonte).show_ui(ui, |ui| {
@@ -1876,7 +1867,7 @@ impl OzDesign {
     }
 
     fn secao_alinhar(&mut self, ui: &mut egui::Ui, n: usize) {
-        rotulo(ui, if n > 1 { "Alinhar" } else { "Alinhar na prancheta" });
+        secao(ui, if n > 1 { "Alinhar" } else { "Alinhar na prancheta" });
         ui.horizontal(|ui| {
             for op in ALINHAR {
                 let (r, resp) = ui.allocate_exact_size(vec2(28.0, 24.0), Sense::click());
@@ -1913,7 +1904,7 @@ impl OzDesign {
     }
 
     fn secao_pathfinder(&mut self, ui: &mut egui::Ui) {
-        rotulo(ui, "Combinar formas");
+        secao(ui, "Combinar formas");
         egui::Grid::new("pathfinder").num_columns(2).spacing(vec2(6.0, 6.0)).show(ui, |ui| {
             for (i, (nome, comando, dica)) in PATHFINDER.iter().enumerate() {
                 if ui.add_sized(vec2(118.0, 22.0), egui::Button::new(*nome)).on_hover_text(*dica).clicked() {
@@ -2344,46 +2335,73 @@ impl OzDesign {
                 }
             }
             Janela::Exportar { mut formato, mut alcance, mut escala, mut fundo_branco } => {
+                ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
+                ui.set_width(460.0);
                 rotulo(ui, "Formato");
                 ui.horizontal_wrapped(|ui| {
-                    for (f, nome) in [("png", "PNG"), ("jpg", "JPG"), ("svg", "SVG"), ("pdf", "PDF"), ("eps", "EPS"), ("ai", "Illustrator"), ("webp", "WebP"), ("tiff", "TIFF")] {
-                        if ui.selectable_label(formato == f, nome).clicked() {
+                    let formatos = [
+                        ("png", "PNG", "imagem"),
+                        ("jpg", "JPG", "foto"),
+                        ("svg", "SVG", "site"),
+                        ("pdf", "PDF", "impressão"),
+                        ("eps", "EPS", "vetor"),
+                        ("ai", "Illustrator", ".ai"),
+                        ("webp", "WebP", "site, leve"),
+                        ("tiff", "TIFF", "gráfica"),
+                    ];
+                    for (f, nome, uso) in formatos {
+                        let escolhido = formato == f;
+                        let borda = if escolhido { Stroke::new(1.5, tema::DESTAQUE) } else { Stroke::new(1.0, tema::BORDA) };
+                        let mut texto = egui::text::LayoutJob::default();
+                        texto.append(nome, 0.0, egui::TextFormat { font_id: egui::FontId::proportional(13.0), color: tema::TEXTO, ..Default::default() });
+                        texto.append(&format!("\n{uso}"), 0.0, egui::TextFormat { font_id: egui::FontId::proportional(11.0), color: tema::TEXTO_FRACO, ..Default::default() });
+                        let b = egui::Button::new(texto).selected(escolhido).stroke(borda).corner_radius(10);
+                        if nomear(ui.add_sized(vec2(104.0, 46.0), b), nome).clicked() {
                             formato = f.to_string();
                         }
                     }
                 });
-                ui.add_space(6.0);
+                ui.add_space(12.0);
                 rotulo(ui, "O que exportar");
                 let n = self.doc.pranchetas().len();
                 let nome_ativa = self.doc.pranchetas().get(self.prancheta).map(|p| p.0.clone()).unwrap_or_default();
-                ui.radio_value(&mut alcance, Alcance::Ativa, format!("Prancheta ativa ({nome_ativa})"));
-                ui.add_enabled_ui(n > 1, |ui| ui.radio_value(&mut alcance, Alcance::Todas, format!("Todas as pranchetas ({n})")));
-                ui.add_enabled_ui(!self.doc.selecao().ids.is_empty(), |ui| ui.radio_value(&mut alcance, Alcance::Selecao, "Só o que está selecionado"));
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    ui.radio_value(&mut alcance, Alcance::Ativa, format!("Prancheta ativa ({nome_ativa})"));
+                    ui.add_enabled_ui(n > 1, |ui| ui.radio_value(&mut alcance, Alcance::Todas, format!("Todas as pranchetas ({n})")));
+                    ui.add_enabled_ui(!self.doc.selecao().ids.is_empty(), |ui| ui.radio_value(&mut alcance, Alcance::Selecao, "Só o que está selecionado"));
+                });
                 let raster = matches!(formato.as_str(), "png" | "jpg" | "webp" | "tiff");
                 if raster {
-                    ui.add_space(6.0);
+                    ui.add_space(12.0);
                     rotulo(ui, "Tamanho");
                     ui.horizontal(|ui| {
                         for e in [0.5, 1.0, 2.0, 3.0, 4.0] {
-                            if ui.selectable_label(escala == e, format!("{e}×")).clicked() {
+                            if ui.add(egui::Button::new(format!("{e}×")).selected(escala == e).min_size(vec2(44.0, 28.0))).clicked() {
                                 escala = e;
                             }
                         }
                     });
                     if formato != "jpg" {
+                        ui.add_space(4.0);
                         ui.checkbox(&mut fundo_branco, "Fundo branco (sem transparência)");
                     }
                 }
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if ui.button("Exportar…").clicked() {
+                if formato == "pdf" && self.doc.estado().sangria.iter().any(|b| *b > 0.0) {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("Sai com a sangria do documento e marcas de corte.").color(tema::TEXTO_FRACO));
+                }
+                ui.add_space(16.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let exportar = egui::Button::new(RichText::new("Exportar…").color(tema::FUNDO).strong()).fill(tema::DESTAQUE).min_size(vec2(110.0, 30.0));
+                    if ui.add(exportar).clicked() {
                         fechar = true;
                         let nome = format!("{}.{formato}", self.doc.nome());
                         if let Some(c) = rfd::FileDialog::new().add_filter(formato.to_uppercase(), &[formato.as_str()]).set_file_name(nome).save_file() {
                             self.exportar_para(&c, &formato, alcance, escala, fundo_branco);
                         }
                     }
-                    if ui.button("Cancelar").clicked() {
+                    if ui.add(egui::Button::new("Cancelar").min_size(vec2(96.0, 30.0))).clicked() {
                         fechar = true;
                     }
                 });
@@ -2712,7 +2730,7 @@ impl eframe::App for OzDesign {
         egui::Panel::bottom("status").exact_size(24.0).frame(egui::Frame::new().fill(tema::FUNDO)).show(ui, |ui| self.barra_status(ui));
         egui::Panel::left("camadas")
             .default_size(250.0)
-            .frame(egui::Frame::new().fill(tema::FUNDO).inner_margin(vec2(12.0, 4.0)).stroke(Stroke::new(1.0, tema::DIVISOR)))
+            .frame(egui::Frame::new().fill(tema::FUNDO).inner_margin(vec2(14.0, 8.0)).stroke(Stroke::new(1.0, tema::DIVISOR)))
             .show(ui, |ui| {
                 egui::Panel::bottom("pranchetas")
                     .resizable(true)
@@ -2728,7 +2746,7 @@ impl eframe::App for OzDesign {
             .resizable(true)
             .default_size(300.0)
             .size_range(260.0..=520.0)
-            .frame(egui::Frame::new().fill(tema::FUNDO).inner_margin(vec2(14.0, 4.0)).stroke(Stroke::new(1.0, tema::DIVISOR)))
+            .frame(egui::Frame::new().fill(tema::FUNDO).inner_margin(vec2(16.0, 8.0)).stroke(Stroke::new(1.0, tema::DIVISOR)))
             .show(ui, |ui| {
                 let largura = ui.available_width();
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {

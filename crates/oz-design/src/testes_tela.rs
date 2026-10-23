@@ -881,3 +881,16 @@ fn pdf_de_documento_com_sangria_sai_maior_que_a_prancheta() {
     let texto = String::from_utf8_lossy(&pdf);
     assert!(texto.contains("/BleedBox") && texto.contains("/TrimBox"), "PDF com caixa de sangria e de corte");
 }
+
+#[test]
+fn janela_exportar_escolhe_o_formato_pelo_cartao() {
+    let mut h = abrir();
+    h.state_mut().exportar("png");
+    h.run_steps(2);
+    apertar(&mut h, "PDF");
+    h.run_steps(1);
+    assert!(matches!(&h.state().janela, Some(Janela::Exportar { formato, .. }) if formato == "pdf"), "PDF escolhido");
+    apertar(&mut h, "Cancelar");
+    h.run_steps(1);
+    assert!(h.state().janela.is_none(), "Cancelar fecha");
+}
