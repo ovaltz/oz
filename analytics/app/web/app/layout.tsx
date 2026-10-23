@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -21,20 +20,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         />
       </head>
       <body>
-        <header className="topo">
-          <Link href="/" className="marca">
-            <span className="marca-icone">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0a0a0a" strokeWidth="2.4" aria-hidden="true">
-                <path d="M4 20V12M10 20V6M16 20v-9M22 20H2" />
-              </svg>
-            </span>
-            oz analytics
-          </Link>
-          <nav className="abas">
-            <Link href="/" aria-current="page">Clientes</Link>
-          </nav>
-          <div className="espaco" />
-        </header>
         {children}
       </body>
     </html>

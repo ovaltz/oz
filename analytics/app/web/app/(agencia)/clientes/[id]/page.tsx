@@ -53,6 +53,7 @@ export default async function Painel({ params }: { params: Promise<{ id: string 
       <Link href="/" className="pilula">← Clientes</Link>
       <h1 style={{ flex: "1 1 auto" }}>{c.nome}{c.exemplo && <span className="suave" style={{ fontSize: 16, fontWeight: 400 }}> · exemplo, dados inventados</span>}</h1>
       {periodo && <span className="pilula">{periodo}</span>}
+      <Link href={`/clientes/${id}/relatorio`} className="botao">Relatório do mês</Link>
       <Link href={`/clientes/${id}/importar`} className="pilula">Importar planilha</Link>
       <Link href={`/clientes/${id}/editar`} className="pilula">Editar</Link>
     </div>

@@ -31,3 +31,21 @@ Não coloque planilhas reais no repositório.
 | Lista de clientes | O novo cliente aparece; cliente sem planilha mostra "Importar a primeira planilha →". |
 | No celular (mesma rede) ou estreitando a janela | Tudo em uma coluna, sem rolar para o lado. |
 | Instalar | No Chrome do PC: ícone de instalar na barra de endereço. No celular: "Adicionar à tela inicial". Abre com ícone próprio, sem a barra do navegador. |
+
+## Relatório do mês (o que o cliente recebe)
+
+| Passo | Resultado esperado |
+| --- | --- |
+| Menu "Agência": nome e logo (PNG/JPG/WEBP até 500 KB) | "Salvo." e o logo aparece. |
+| Num cliente, "Editar" → Logo do cliente | "Logo salvo." |
+| No painel do cliente, "Relatório do mês" | Escolhe sozinho o último mês fechado; o mês em andamento aparece marcado "(em andamento)". |
+| Escrever o comentário | A prévia à direita mostra o comentário na hora, com o nome da agência. |
+| Mês com poucos dias de dados | Aviso laranja "Este mês tem dados de só N dias". |
+| "Enviar para o cliente" | Caixa verde com o link, "Copiar link", "Enviar no WhatsApp", "Enviar por e-mail", "Abrir como o cliente vê". |
+| Abrir o link numa janela anônima | OnePage com os dois logos, mês, resumo, comentário, criativos em destaque, resultados e criativos do mês. Sem o menu da agência. |
+| Abrir o link no celular | Tudo em uma coluna, sem rolar para o lado. |
+| "Baixar PDF" na página do cliente | Abre a impressão do navegador; escolher "Salvar como PDF". O botão não aparece no PDF. |
+| Enviar o relatório de outro mês | O link passa a mostrar o novo (só o último). |
+| "Relatórios enviados" → "Abrir / Baixar PDF" | Abre o relatório antigo exatamente como foi enviado. |
+| Reimportar a planilha com outros números | O relatório já enviado não muda. |
+| "Trocar link" | O link antigo mostra "página não encontrada"; o novo funciona. |

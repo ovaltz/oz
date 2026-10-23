@@ -16,6 +16,9 @@
 - Banco de dados, cadastro/edição de cliente, importar planilha pela tela, app instalável.
 - Contas de desenvolvedor das plataformas: só quando o site estiver no ar.
 
+- Cliente sem painel e sem login: recebe só o relatório mensal OnePage por um link fixo.
+- Relatório OnePage, tela "Relatório do mês", página do cliente, logos da agência e do cliente.
+
 ## Decisões
 - Todas em `decisoes.md` (2026-10-23).
 
@@ -27,4 +30,4 @@
 - Next.js 16.4.0 tinha falha de segurança crítica; trocado pela 16.4.2.
 
 ## Próximo passo
-- Login (agência, equipe, cliente), depois pôr no ar.
+- Login da agência e da equipe, depois pôr no ar.

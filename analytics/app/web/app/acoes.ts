@@ -5,7 +5,11 @@ import { revalidatePath } from "next/cache";
 import { importarCsv } from "@oz/analytics-core/importar";
 import type { Objetivo, Plataforma } from "@oz/analytics-core/modelo";
 import { contexto } from "@/lib/contexto.ts";
-import { apagarCliente, atualizarCliente, criarCliente, gravarImportacao, type DadosCliente } from "@/lib/banco.ts";
+import { montarRelatorio } from "@oz/analytics-core/relatorio";
+import {
+  apagarCliente, atualizarCliente, criarCliente, enviarRelatorio, gravarImportacao, linhasDoCliente, obterCliente,
+  renomearAgencia, salvarLogo, trocarLink, LOGO_MAX, LOGO_TIPOS, type DadosCliente,
+} from "@/lib/banco.ts";
 
 const OBJETIVOS: Objetivo[] = ["vender", "contatos", "alcance", "organico"];
 const PLATAFORMAS: Plataforma[] = ["meta", "tiktok", "google_ads", "youtube", "ga4"];
@@ -95,4 +99,64 @@ export async function acaoImportar(clienteId: string, _: ResultadoImportar | nul
     avisos: r.avisos,
     colunas: r.colunasReconhecidas,
   };
+}
+
+// ---------- Relatório, link e logos ----------
+
+
+export async function acaoEnviarRelatorio(clienteId: string, mes: string, f: FormData): Promise<void> {
+  if (!/^\d{4}-\d{2}$/.test(mes)) return;
+  const comentario = String(f.get("comentario") ?? "").slice(0, 1500);
+  const { b, agenciaId } = await contexto();
+  const c = await obterCliente(b, agenciaId, clienteId);
+  if (!c) return;
+  const conteudo = montarRelatorio(c, await linhasDoCliente(b, agenciaId, clienteId), mes);
+  const r = await enviarRelatorio(b, agenciaId, clienteId, conteudo, comentario);
+  revalidatePath(`/clientes/${clienteId}/relatorio`);
+  redirect(`/clientes/${clienteId}/relatorio?mes=${mes}&enviado=${r?.id ?? ""}`);
+}
+
+export async function acaoTrocarLink(clienteId: string): Promise<void> {
+  const { b, agenciaId } = await contexto();
+  await trocarLink(b, agenciaId, clienteId);
+  revalidatePath(`/clientes/${clienteId}/relatorio`);
+  redirect(`/clientes/${clienteId}/relatorio?trocado=1`);
+}
+
+async function lerLogo(f: FormData): Promise<{ dados: Uint8Array; tipo: string } | string | null> {
+  const arq = f.get("logo");
+  if (!(arq instanceof File) || arq.size === 0) return null;
+  if (!LOGO_TIPOS.includes(arq.type)) return "O logo precisa ser PNG, JPG ou WEBP.";
+  if (arq.size > LOGO_MAX) return "O logo precisa ter até 500 KB.";
+  return { dados: new Uint8Array(await arq.arrayBuffer()), tipo: arq.type };
+}
+
+export async function acaoLogoCliente(clienteId: string, _: string | null, f: FormData): Promise<string | null> {
+  const { b, agenciaId } = await contexto();
+  if (f.get("tirar")) {
+    await salvarLogo(b, agenciaId, { cliente: clienteId }, null, null);
+  } else {
+    const l = await lerLogo(f);
+    if (l === null) return "Escolha uma imagem.";
+    if (typeof l === "string") return l;
+    await salvarLogo(b, agenciaId, { cliente: clienteId }, l.dados, l.tipo);
+  }
+  revalidatePath(`/clientes/${clienteId}/editar`);
+  return f.get("tirar") ? "Logo retirado." : "Logo salvo.";
+}
+
+export async function acaoAgencia(_: string | null, f: FormData): Promise<string | null> {
+  const nome = String(f.get("nome") ?? "").trim();
+  if (!nome) return "Escreva o nome da agência.";
+  if (nome.length > 80) return "Nome muito longo (até 80 letras).";
+  const { b, agenciaId } = await contexto();
+  await renomearAgencia(b, agenciaId, nome);
+  if (f.get("tirar")) await salvarLogo(b, agenciaId, "agencia", null, null);
+  else {
+    const l = await lerLogo(f);
+    if (typeof l === "string") return l;
+    if (l) await salvarLogo(b, agenciaId, "agencia", l.dados, l.tipo);
+  }
+  revalidatePath("/agencia");
+  return "Salvo.";
 }

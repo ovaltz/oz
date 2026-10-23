@@ -47,15 +47,20 @@ export function cliente(id: string): ClienteDemo | undefined {
   return CLIENTES.find((c) => c.id === id);
 }
 
-// Últimos 14 dias até `hoje`: 7 do período anterior e 7 do atual.
+// Cerca de 3 meses até `hoje` (para haver meses fechados no relatório). `atual` são os
+// últimos 7 dias e `anterior` os 7 antes deles.
 export function dados(c: ClienteDemo, hoje: string): { atual: Linha[]; anterior: Linha[]; todas: Linha[] } {
   const d = new Date(`${hoje}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 13);
+  d.setUTCDate(d.getUTCDate() - 89);
   const inicio = d.toISOString().slice(0, 10);
-  const todas = gerarExemplo(c.anuncios, { inicio, dias: 14, semente: c.semente });
+  const todas = gerarExemplo(c.anuncios, { inicio, dias: 90, semente: c.semente });
   const datas = [...new Set(todas.map((l) => l.data))].sort();
-  const corte = datas[7];
-  return { todas, anterior: todas.filter((l) => l.data < corte), atual: todas.filter((l) => l.data >= corte) };
+  const corteAtual = datas[datas.length - 7], corteAnterior = datas[datas.length - 14];
+  return {
+    todas,
+    anterior: todas.filter((l) => l.data >= corteAnterior && l.data < corteAtual),
+    atual: todas.filter((l) => l.data >= corteAtual),
+  };
 }
 
 export function hojeIso(): string {

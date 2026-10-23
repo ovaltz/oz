@@ -3,6 +3,22 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-23 — Relatório OnePage: como foi feito
+
+- Técnico (IA): ao enviar, o relatório é guardado como uma "fotografia" (JSON) e não muda mais,
+  mesmo que a agência reimporte planilhas.
+- O mês sugerido é o último mês fechado (o mês corrente aparece como "em andamento").
+- **PDF pela impressão do navegador** ("Baixar PDF" → "Salvar como PDF"), com folha de estilo de
+  impressão. Gerar PDF no servidor exigiria um navegador inteiro na hospedagem (pesado e caro);
+  fica para depois se fizer falta.
+- Logos (PNG/JPG/WEBP até 500 KB) guardados no próprio banco. SVG recusado (pode carregar código).
+- Link do cliente: 24 caracteres aleatórios; página não aparece em buscadores; trocar o link
+  invalida o antigo na hora.
+- Envio ao cliente: botões de copiar, WhatsApp e e-mail (abrem o app da pessoa com a mensagem
+  pronta). Envio automático por e-mail/WhatsApp fica para a Fase 2.
+- Miniaturas dos criativos: por enquanto um quadro com as iniciais (a planilha não traz imagem);
+  com as APIs entram as miniaturas reais.
+
 ## 2026-10-23 — Relatório mensal em formato OnePage (o que o cliente recebe)
 
 - O cliente só acessa o **relatório**, em formato de **apresentação OnePage** (rola de cima para baixo):

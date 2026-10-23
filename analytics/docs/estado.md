@@ -26,8 +26,15 @@ Fase 1 (painel + relatórios) começada. O projeto mora na pasta `analytics/` do
   - painel do cliente (resumo, número principal contra meta e lucro, apoio, gráfico de 14 dias,
     alertas, ranking), no período que termina no último dia com dados;
   - 4 clientes de exemplo (inventados), criados na primeira abertura e atualizados para "hoje".
+- **Relatório mensal OnePage** (o que o cliente recebe): intro com os dois logos, mês, resumo
+  em linguagem de cliente e comentário da agência; criativos em destaque (campeão + 2); resultados
+  do mês contra meta e mês anterior, lucro; galeria dos criativos do mês; "Baixar PDF".
+- **Tela "Relatório do mês"** (agência): escolher o mês, comentário com prévia ao vivo, enviar;
+  link fixo do cliente com copiar / WhatsApp / e-mail / trocar link; histórico com "Abrir / Baixar PDF".
+- **Página do cliente** `/r/<link>`: só o último relatório enviado, sem menu da agência, fora dos buscadores.
+- Menu **Agência** (nome e logo) e logo do cliente em "Editar".
 - **Banco de dados** PostgreSQL: PGlite no PC (pasta `web/.dados/`), driver `postgres` na hospedagem.
-- Testes: 19 no núcleo + 11 no site, os do banco também contra PostgreSQL de verdade
+- Testes: 27 no núcleo + 15 no site, os do banco também contra PostgreSQL de verdade
   (`OZ_TESTE_URL=… npm test`). Fluxo completo testado no navegador (criar, importar, reimportar, painel).
   Roteiro manual: `docs/testes/roteiro-fase1-painel.md`.
 - Bugs: BUG-0001 (importação travava no PostgreSQL de produção) corrigido.
@@ -46,12 +53,14 @@ Fase 1 (painel + relatórios) começada. O projeto mora na pasta `analytics/` do
 ## Próximo passo
 
 1. **Login da agência e da equipe** (o cliente não tem login) — necessário antes de pôr no ar.
-2. **Relatório mensal OnePage** (intro, criativos em destaque, números, criativos do mês;
-   dois logos; PDF) e a tela **Enviar relatório**.
-3. **Pôr no ar** na Vercel + Supabase/Neon (o dono cria as contas; a IA passa o passo a passo).
-4. Ranking de criativos, calendário de campanhas.
+2. **Pôr no ar** na Vercel + Supabase/Neon (o dono cria as contas; a IA passa o passo a passo).
+3. Ranking de criativos, calendário de campanhas.
 
 ## Dúvidas para o dono
+
+- No relatório do cliente, os números de apoio mostram a comparação com o mês anterior
+  (ex.: "▼ 6% vendas" num mês com investimento menor). Mostrar sempre, ou esconder as setas
+  dos números de apoio e deixar só a do número principal, para não preocupar o cliente?
 
 - Contas de desenvolvedor (Meta, TikTok, Google Ads, Google Cloud): **ainda não**. As
   plataformas só aprovam com o site no ar, endereço próprio, login e página de privacidade.

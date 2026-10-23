@@ -117,3 +117,79 @@ test("BUG-0001: importação que falha no meio não deixa nada pela metade", asy
     await b.fechar();
   }
 });
+
+import { montarRelatorio } from "@oz/analytics-core/relatorio";
+import { linkDoCliente, trocarLink, enviarRelatorio, relatoriosDoCliente, relatorioPeloLink, obterRelatorio, salvarLogo, obterLogo } from "../lib/banco.ts";
+
+async function clienteComDados(b: Awaited<ReturnType<typeof novoBanco>>, nome = "Loja") {
+  const ag = await agenciaPadrao(b);
+  const c = await criarCliente(b, ag, { nome, objetivo: "vender", meta: 3 });
+  await gravarImportacao(b, ag, c.id, "x.csv", "meta", gerarExemplo(anuncio, { inicio: "2026-10-01", dias: 31, semente: 5 }));
+  return { ag, c };
+}
+
+test("link do cliente: criado uma vez, secreto, e trocar invalida o antigo", async () => {
+  const b = await novoBanco();
+  const { ag, c } = await clienteComDados(b);
+  const l1 = await linkDoCliente(b, ag, c.id);
+  assert.ok(l1 && l1.length >= 24);
+  assert.equal(await linkDoCliente(b, ag, c.id), l1, "o mesmo link sempre");
+  assert.equal(await relatorioPeloLink(b, l1!), null, "link existe mas ainda sem relatório");
+  const l2 = await trocarLink(b, ag, c.id);
+  assert.notEqual(l2, l1);
+  assert.equal(await relatorioPeloLink(b, l1!), undefined, "link antigo não abre mais");
+  assert.equal(await relatorioPeloLink(b, "x"), undefined);
+  await b.fechar();
+});
+
+test("enviar relatório: o link mostra só o último, e o relatório enviado não muda depois", async () => {
+  const b = await novoBanco();
+  try {
+    const { ag, c } = await clienteComDados(b);
+    const ls = await linhasDoCliente(b, ag, c.id);
+    const r1 = await enviarRelatorio(b, ag, c.id, montarRelatorio(c, ls, "2026-09"), "setembro");
+    const r2 = await enviarRelatorio(b, ag, c.id, montarRelatorio(c, ls, "2026-10"), "  Mês ótimo!  ");
+    assert.ok(r1 && r2);
+    assert.equal(r2.comentario, "Mês ótimo!");
+    const link = (await linkDoCliente(b, ag, c.id))!;
+    const pub = await relatorioPeloLink(b, link);
+    assert.equal(pub?.mes, "2026-10");
+    assert.equal(pub?.conteudo.cliente, "Loja");
+    assert.equal((await relatoriosDoCliente(b, ag, c.id)).length, 2);
+    // Reimportar com outros números não altera o relatório já enviado.
+    const antes = pub!.conteudo.principal.valor;
+    await gravarImportacao(b, ag, c.id, "y.csv", "meta", gerarExemplo([{ ...anuncio[0], roas: 9 }], { inicio: "2026-10-01", dias: 31, semente: 6 }));
+    assert.equal((await relatorioPeloLink(b, link))?.conteudo.principal.valor, antes);
+  } finally { await b.fechar(); }
+});
+
+test("relatórios e logos de uma agência não aparecem para outra", async () => {
+  const b = await novoBanco();
+  try {
+    const { ag, c } = await clienteComDados(b);
+    const [{ id: outra }] = await b.query<{ id: string }>("insert into agencias (nome) values ('Outra') returning id");
+    const r = await enviarRelatorio(b, ag, c.id, montarRelatorio(c, await linhasDoCliente(b, ag, c.id), "2026-10"), "");
+    assert.equal(await enviarRelatorio(b, outra, c.id, r!.conteudo, "hack"), null);
+    assert.equal((await relatoriosDoCliente(b, outra, c.id)).length, 0);
+    assert.equal(await obterRelatorio(b, outra, r!.id), undefined);
+    assert.equal(await linkDoCliente(b, outra, c.id), null);
+    assert.equal(await trocarLink(b, outra, c.id), null);
+    const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
+    assert.ok(await salvarLogo(b, ag, { cliente: c.id }, png, "image/png"));
+    assert.equal(await salvarLogo(b, outra, { cliente: c.id }, png, "image/png"), false);
+    assert.equal(await obterLogo(b, outra, { cliente: c.id }), null);
+    assert.deepEqual([...(await obterLogo(b, ag, { cliente: c.id }))!.dados], [...png]);
+  } finally { await b.fechar(); }
+});
+
+test("logo: recusa arquivo grande ou que não é imagem", async () => {
+  const b = await novoBanco();
+  try {
+    const ag = await agenciaPadrao(b);
+    assert.equal(await salvarLogo(b, ag, "agencia", new Uint8Array(600 * 1024), "image/png"), false);
+    assert.equal(await salvarLogo(b, ag, "agencia", new Uint8Array(10), "image/svg+xml"), false);
+    assert.ok(await salvarLogo(b, ag, "agencia", new Uint8Array(10), "image/webp"));
+    assert.ok(await salvarLogo(b, ag, "agencia", null, null), "tirar o logo");
+    assert.equal(await obterLogo(b, ag, "agencia"), null);
+  } finally { await b.fechar(); }
+});

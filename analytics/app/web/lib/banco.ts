@@ -4,7 +4,9 @@
 //   guardado na pasta `.dados/` (ou só na memória com OZ_BANCO=memoria).
 // Toda leitura e escrita passa pela agência: uma agência nunca enxerga dados de outra.
 
+import { randomBytes } from "node:crypto";
 import type { Linha, Objetivo, Plataforma } from "@oz/analytics-core/modelo";
+import type { ConteudoRelatorio } from "@oz/analytics-core/relatorio";
 
 export interface Banco {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
@@ -60,6 +62,20 @@ create table if not exists linhas (
   seguidores double precision not null default 0
 );
 create index if not exists linhas_cliente_data on linhas(cliente_id, data);
+alter table agencias add column if not exists logo bytea;
+alter table agencias add column if not exists logo_tipo text;
+alter table clientes add column if not exists logo bytea;
+alter table clientes add column if not exists logo_tipo text;
+alter table clientes add column if not exists link text unique;
+create table if not exists relatorios (
+  id uuid primary key default gen_random_uuid(),
+  cliente_id uuid not null references clientes(id) on delete cascade,
+  mes text not null,
+  comentario text not null default '',
+  conteudo jsonb not null,
+  enviado_em timestamptz not null default now()
+);
+create index if not exists relatorios_cliente on relatorios(cliente_id, enviado_em desc);
 `;
 
 async function abrirPglite(pasta?: string): Promise<Banco> {
@@ -130,17 +146,19 @@ export interface ClienteBanco {
   meta?: number;
   margem?: number;
   exemplo: boolean;
+  temLogo: boolean;
 }
 
-interface LinhaCliente { id: string; nome: string; sigla: string; objetivo: Objetivo; meta: number | null; margem: number | null; exemplo: boolean }
+interface LinhaCliente { id: string; nome: string; sigla: string; objetivo: Objetivo; meta: number | null; margem: number | null; exemplo: boolean; tem_logo: boolean }
 const paraCliente = (r: LinhaCliente): ClienteBanco => ({
   id: r.id, nome: r.nome, sigla: r.sigla, objetivo: r.objetivo,
-  meta: r.meta ?? undefined, margem: r.margem ?? undefined, exemplo: r.exemplo,
+  meta: r.meta ?? undefined, margem: r.margem ?? undefined, exemplo: r.exemplo, temLogo: !!r.tem_logo,
 });
+const COLUNAS_CLIENTE = "id, nome, sigla, objetivo, meta, margem, exemplo, logo is not null as tem_logo";
 
 export async function listarClientes(b: Banco, agenciaId: string): Promise<ClienteBanco[]> {
   const rs = await b.query<LinhaCliente>(
-    "select id, nome, sigla, objetivo, meta, margem, exemplo from clientes where agencia_id = $1 order by exemplo, nome",
+    `select ${COLUNAS_CLIENTE} from clientes where agencia_id = $1 order by exemplo, nome`,
     [agenciaId]);
   return rs.map(paraCliente);
 }
@@ -148,7 +166,7 @@ export async function listarClientes(b: Banco, agenciaId: string): Promise<Clien
 export async function obterCliente(b: Banco, agenciaId: string, id: string): Promise<ClienteBanco | undefined> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined;
   const rs = await b.query<LinhaCliente>(
-    "select id, nome, sigla, objetivo, meta, margem, exemplo from clientes where agencia_id = $1 and id = $2",
+    `select ${COLUNAS_CLIENTE} from clientes where agencia_id = $1 and id = $2`,
     [agenciaId, id]);
   return rs[0] ? paraCliente(rs[0]) : undefined;
 }
@@ -165,7 +183,7 @@ export async function criarCliente(b: Banco, agenciaId: string, d: DadosCliente)
   const rs = await b.query<LinhaCliente>(
     `insert into clientes (agencia_id, nome, sigla, objetivo, meta, margem, exemplo)
      values ($1, $2, $3, $4, $5, $6, $7)
-     returning id, nome, sigla, objetivo, meta, margem, exemplo`,
+     returning ${COLUNAS_CLIENTE}`,
     [agenciaId, d.nome.trim(), siglaDe(d.nome), d.objetivo, d.meta ?? null, d.margem ?? null, d.exemplo ?? false]);
   return paraCliente(rs[0]);
 }
@@ -268,4 +286,114 @@ export async function agenciaPadrao(b: Banco): Promise<string> {
   if (rs[0]) return rs[0].id;
   const novo = await b.query<{ id: string }>("insert into agencias (nome) values ('Minha agência') returning id");
   return novo[0].id;
+}
+
+// ---------- Relatórios e link do cliente ----------
+
+
+// 24 caracteres aleatórios: impossível de adivinhar.
+export function novoLink(): string {
+  return randomBytes(18).toString("base64url");
+}
+
+export async function linkDoCliente(b: Banco, agenciaId: string, clienteId: string): Promise<string | null> {
+  const c = await b.query<{ link: string | null }>("select link from clientes where agencia_id = $1 and id = $2", [agenciaId, clienteId]);
+  if (!c[0]) return null;
+  if (c[0].link) return c[0].link;
+  const link = novoLink();
+  await b.query("update clientes set link = $3 where agencia_id = $1 and id = $2", [agenciaId, clienteId, link]);
+  return link;
+}
+
+// O link antigo para de funcionar na hora (para quando vazou).
+export async function trocarLink(b: Banco, agenciaId: string, clienteId: string): Promise<string | null> {
+  const link = novoLink();
+  const rs = await b.query("update clientes set link = $3 where agencia_id = $1 and id = $2 returning id", [agenciaId, clienteId, link]);
+  return rs.length ? link : null;
+}
+
+export interface Relatorio { id: string; mes: string; comentario: string; conteudo: ConteudoRelatorio; enviado_em: string }
+
+// O conteúdo sai do banco como texto (os dois drivers tratam JSON de jeitos diferentes).
+function lerRelatorio<T extends { conteudo: unknown }>(r: T): T & { conteudo: ConteudoRelatorio } {
+  return { ...r, conteudo: typeof r.conteudo === "string" ? JSON.parse(r.conteudo) : r.conteudo } as T & { conteudo: ConteudoRelatorio };
+}
+
+export async function enviarRelatorio(
+  b: Banco, agenciaId: string, clienteId: string, conteudo: ConteudoRelatorio, comentario: string,
+): Promise<Relatorio | null> {
+  if (!(await obterCliente(b, agenciaId, clienteId))) return null;
+  const rs = await b.query<Relatorio>(
+    `insert into relatorios (cliente_id, mes, comentario, conteudo) values ($1, $2, $3, $4::text::jsonb)
+     returning id, mes, comentario, conteudo::text as conteudo, enviado_em::text as enviado_em`,
+    [clienteId, conteudo.mes, comentario.trim(), JSON.stringify(conteudo)]);
+  return lerRelatorio(rs[0]);
+}
+
+export async function relatoriosDoCliente(b: Banco, agenciaId: string, clienteId: string): Promise<Relatorio[]> {
+  const rs = await b.query<Relatorio>(
+    `select r.id, r.mes, r.comentario, r.conteudo::text as conteudo, r.enviado_em::text as enviado_em
+     from relatorios r join clientes c on c.id = r.cliente_id
+     where c.agencia_id = $1 and r.cliente_id = $2 order by r.enviado_em desc`,
+    [agenciaId, clienteId]);
+  return rs.map(lerRelatorio);
+}
+
+export async function obterRelatorio(b: Banco, agenciaId: string, id: string): Promise<(Relatorio & { cliente_id: string }) | undefined> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined;
+  const rs = await b.query<Relatorio & { cliente_id: string }>(
+    `select r.id, r.cliente_id, r.mes, r.comentario, r.conteudo::text as conteudo, r.enviado_em::text as enviado_em
+     from relatorios r join clientes c on c.id = r.cliente_id where c.agencia_id = $1 and r.id = $2`,
+    [agenciaId, id]);
+  return rs[0] && lerRelatorio(rs[0]);
+}
+
+export interface RelatorioPublico extends Relatorio { cliente_id: string; agencia_id: string; agencia: string; tem_logo_agencia: boolean; tem_logo_cliente: boolean }
+
+// O que o cliente vê pelo link: só o último relatório enviado a ele, nada mais.
+export async function relatorioPeloLink(b: Banco, link: string): Promise<RelatorioPublico | null | undefined> {
+  if (!/^[A-Za-z0-9_-]{20,40}$/.test(link)) return undefined;
+  const c = await b.query<{ id: string }>("select id from clientes where link = $1", [link]);
+  if (!c[0]) return undefined; // link não existe (ou foi trocado)
+  const rs = await b.query<RelatorioPublico>(
+    `select r.id, r.cliente_id, c.agencia_id, r.mes, r.comentario, r.conteudo::text as conteudo, r.enviado_em::text as enviado_em,
+            a.nome as agencia, a.logo is not null as tem_logo_agencia, c.logo is not null as tem_logo_cliente
+     from relatorios r join clientes c on c.id = r.cliente_id join agencias a on a.id = c.agencia_id
+     where c.link = $1 order by r.enviado_em desc limit 1`,
+    [link]);
+  return rs[0] ? lerRelatorio(rs[0]) : null; // null: o link existe, mas ainda não há relatório enviado
+}
+
+// ---------- Logos ----------
+
+export const LOGO_MAX = 500 * 1024;
+export const LOGO_TIPOS = ["image/png", "image/jpeg", "image/webp"];
+
+export async function salvarLogo(
+  b: Banco, agenciaId: string, alvo: { cliente: string } | "agencia", dados: Uint8Array | null, tipo: string | null,
+): Promise<boolean> {
+  if (dados && (dados.byteLength > LOGO_MAX || !LOGO_TIPOS.includes(tipo ?? ""))) return false;
+  const rs = alvo === "agencia"
+    ? await b.query("update agencias set logo = $2, logo_tipo = $3 where id = $1 returning id", [agenciaId, dados, tipo])
+    : await b.query("update clientes set logo = $3, logo_tipo = $4 where agencia_id = $1 and id = $2 returning id", [agenciaId, alvo.cliente, dados, tipo]);
+  return rs.length > 0;
+}
+
+export async function obterLogo(
+  b: Banco, agenciaId: string, alvo: { cliente: string } | "agencia",
+): Promise<{ dados: Uint8Array; tipo: string } | null> {
+  const rs = alvo === "agencia"
+    ? await b.query<{ logo: Uint8Array | null; logo_tipo: string | null }>("select logo, logo_tipo from agencias where id = $1", [agenciaId])
+    : await b.query<{ logo: Uint8Array | null; logo_tipo: string | null }>("select logo, logo_tipo from clientes where agencia_id = $1 and id = $2", [agenciaId, alvo.cliente]);
+  const r = rs[0];
+  return r?.logo && r.logo_tipo ? { dados: r.logo, tipo: r.logo_tipo } : null;
+}
+
+export async function nomeAgencia(b: Banco, agenciaId: string): Promise<{ nome: string; temLogo: boolean }> {
+  const rs = await b.query<{ nome: string; tem: boolean }>("select nome, logo is not null as tem from agencias where id = $1", [agenciaId]);
+  return { nome: rs[0]?.nome ?? "", temLogo: !!rs[0]?.tem };
+}
+
+export async function renomearAgencia(b: Banco, agenciaId: string, nome: string): Promise<void> {
+  await b.query("update agencias set nome = $2 where id = $1", [agenciaId, nome.trim()]);
 }
