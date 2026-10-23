@@ -76,15 +76,18 @@ export interface Etapa {
 export interface Rodada {
   id: string;
   jobId: string;
+  orcamentoId?: string;
   objeto: "briefing" | "previa" | "orcamento" | "entrega";
   versao: string;
   status: "aberta" | "aprovada" | "recusada" | "cancelada";
   enviadaEm: string;
+  /** Só existe na agência de exemplo: no banco fica só o hash do link. */
   token: string;
   etapas: Etapa[];
 }
 
 export interface ItemOrcamento {
+  id?: string;
   descricao: string;
   quantidade: number;
   unidade: string;
@@ -94,10 +97,13 @@ export interface ItemOrcamento {
 }
 
 export interface Orcamento {
+  id?: string;
   jobId: string;
   versao: number;
   status: StatusOrcamento;
   itens: ItemOrcamento[];
+  validade?: string;
+  condicoesPagamento?: string;
   enviadoEm?: string;
   aprovadoEm?: string;
 }
@@ -106,6 +112,7 @@ export interface Cobranca {
   id: string;
   clienteId: string;
   jobId?: string;
+  orcamentoId?: string;
   descricao: string;
   valor: number;
   vencimento: string;

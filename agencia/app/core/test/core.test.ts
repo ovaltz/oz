@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codigoContrato, codigoJob, codigoOrcamento, dataCurta, diasEntre, quando, reais, somarDias } from "../src/formato.ts";
+import { codigoContrato, codigoJob, codigoOrcamento, dataCurta, diasEntre, primeiroNome, quando, reais, somarDias } from "../src/formato.ts";
 import { esteira, oQueFazer, prazo, prazosDoMes, validarMudancaData } from "../src/prazos.ts";
 import { faixaHistorico, margem, porHoras, total } from "../src/preco.ts";
 import * as pode from "../src/permissoes.ts";
@@ -30,6 +30,8 @@ test("datas e dinheiro no formato brasileiro", () => {
   assert.equal(quando("2026-10-24", HOJE), "amanhã");
   assert.equal(quando("2026-10-28", HOJE), "qua 28/10");
   assert.equal(reais(12600), "R$ 12.600");
+  assert.equal(primeiroNome("Paula Reis"), "Paula");
+  assert.equal(primeiroNome("Dra. Renata Lima"), "Dra. Renata");
 });
 
 test("prazo: atrasado, hoje, no prazo, entregue com atraso", () => {

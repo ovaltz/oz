@@ -16,7 +16,8 @@ export type Resultado = { erro?: string; ok?: boolean };
 const ERRO_TECNICO = "Não deu para salvar agora. Tente de novo em instantes.";
 function mensagem(e: { message?: string; code?: string } | null): string | undefined {
   if (!e) return undefined;
-  if (e.code === "42501") return "Seu perfil não pode fazer isso.";
+  // Recusas das regras do banco com mensagem própria ("Sem permissão…", "conta mestre…").
+  if (e.code === "42501") return /^Sem permissão|conta mestre/.test(e.message ?? "") ? e.message : "Seu perfil não pode fazer isso.";
   // Erros das regras do banco já vêm em português (código P0001).
   return e.code === "P0001" || e.code === "P0002" ? e.message : ERRO_TECNICO;
 }
@@ -180,5 +181,128 @@ export async function tirarDoJob(jobId: string, userId: string): Promise<Resulta
   const { error } = await sb.from("job_equipe").delete().eq("job_id", jobId).eq("user_id", userId);
   if (error) return { erro: mensagem(error) };
   revalidatePath(`/jobs/${jobId}`);
+  return { ok: true };
+}
+
+// --- Orçamentos -------------------------------------------------------------
+
+export async function criarOrcamento(jobId: string): Promise<Resultado> {
+  const sb = await logado();
+  const { error } = await sb.from("orcamentos").insert({ job_id: jobId });
+  if (error) return { erro: mensagem(error) };
+  revalidatePath(`/jobs/${jobId}/orcamento`);
+  return { ok: true };
+}
+
+export async function salvarCondicoes(orcamentoId: string, jobId: string, validade: string, condicoes: string): Promise<Resultado> {
+  const sb = await logado();
+  const { error } = await sb.from("orcamentos")
+    .update({ validade: validade || null, condicoes_pagamento: condicoes.trim() || null })
+    .eq("id", orcamentoId);
+  if (error) return { erro: mensagem(error) };
+  revalidatePath(`/jobs/${jobId}/orcamento`);
+  return { ok: true };
+}
+
+export type ItemNovo = { descricao: string; quantidade: number; unidade: string; valorUnitario: number; custoUnitario?: number; origem?: "horas" | "tabela" | "historico" | "livre" };
+
+export async function adicionarItens(orcamentoId: string, jobId: string, itens: ItemNovo[]): Promise<Resultado> {
+  const validos = itens.filter((i) => i.descricao.trim() && i.quantidade > 0 && i.valorUnitario >= 0);
+  if (validos.length === 0) return { erro: "Preencha descrição, quantidade e valor." };
+  const sb = await logado();
+  const { data, error } = await sb.from("orcamento_itens")
+    .insert(validos.map((i, n) => ({
+      orcamento_id: orcamentoId, ordem: Date.now() % 1_000_000 + n, descricao: i.descricao.trim(),
+      quantidade: i.quantidade, unidade: i.unidade || "un", valor_unitario: i.valorUnitario, origem: i.origem ?? "livre",
+    })))
+    .select("id");
+  if (error) return { erro: mensagem(error) };
+  const custos = validos
+    .map((i, n) => ({ item_id: data[n].id, custo_unitario: i.custoUnitario }))
+    .filter((c): c is { item_id: string; custo_unitario: number } => c.custo_unitario !== undefined && !Number.isNaN(c.custo_unitario));
+  if (custos.length) {
+    const r = await sb.from("orcamento_itens_custo").insert(custos);
+    if (r.error) return { erro: "Itens salvos, mas o custo interno não: " + (mensagem(r.error) ?? "") };
+  }
+  revalidatePath(`/jobs/${jobId}/orcamento`);
+  return { ok: true };
+}
+
+export async function removerItem(itemId: string, jobId: string): Promise<Resultado> {
+  const sb = await logado();
+  const { error } = await sb.from("orcamento_itens").delete().eq("id", itemId);
+  if (error) return { erro: mensagem(error) };
+  revalidatePath(`/jobs/${jobId}/orcamento`);
+  return { ok: true };
+}
+
+// --- Aprovações -------------------------------------------------------------
+
+export type Aprovador = { nome: string; email: string; ordem: number };
+export type LinkAprovador = { nome: string; email: string; ordem: number; link: string };
+
+/** Devolve o link de cada aprovador. Ele só aparece agora: o banco guarda só o hash. */
+export async function pedirAprovacao(p: {
+  jobId: string; objeto: "briefing" | "previa" | "orcamento" | "entrega"; versao: string; aprovadores: Aprovador[]; orcamentoId?: string;
+}): Promise<Resultado & { links?: LinkAprovador[] }> {
+  const aprovadores = p.aprovadores
+    .map((a) => ({ nome: a.nome.trim(), email: a.email.trim().toLowerCase(), ordem: Math.max(1, Math.round(a.ordem) || 1) }))
+    .filter((a) => a.nome.length > 0);
+  if (aprovadores.length === 0) return { erro: "Coloque pelo menos uma pessoa para aprovar." };
+  if (p.versao.trim().length === 0) return { erro: "Diga qual versão vai para aprovação (ex.: KV v2)." };
+  const sb = await logado();
+  const { data, error } = await sb.rpc("criar_rodada_aprovacao", {
+    p_job: p.jobId, p_objeto: p.objeto, p_versao_ref: p.versao.trim(),
+    p_aprovadores: aprovadores.map((a) => ({ nome: a.nome, email: a.email || null, ordem: a.ordem })),
+    p_orcamento: p.orcamentoId ?? null,
+  });
+  if (error) return { erro: mensagem(error) };
+  const origem = (await headers()).get("origin") ?? "";
+  const linhas = (data ?? []) as { aprovador_nome: string; ordem: number; token: string }[];
+  revalidatePath(`/jobs/${p.jobId}`);
+  revalidatePath(`/jobs/${p.jobId}/orcamento`);
+  return {
+    ok: true,
+    links: linhas.map((l) => ({
+      nome: l.aprovador_nome, ordem: l.ordem, link: `${origem}/a/${l.token}`,
+      email: aprovadores.find((a) => a.nome === l.aprovador_nome)?.email ?? "",
+    })),
+  };
+}
+
+export async function cancelarAprovacao(rodadaId: string, jobId: string): Promise<Resultado> {
+  const sb = await logado();
+  const { error } = await sb.rpc("cancelar_rodada_aprovacao", { p_rodada: rodadaId });
+  if (error) return { erro: mensagem(error) };
+  revalidatePath(`/jobs/${jobId}`);
+  return { ok: true };
+}
+
+// --- Cobranças ----------------------------------------------------------------
+
+export async function registrarCobranca(_: Resultado, form: FormData): Promise<Resultado> {
+  const descricao = String(form.get("descricao") ?? "").trim();
+  const valor = Number(String(form.get("valor") ?? "").replace(/\./g, "").replace(",", "."));
+  const vencimento = String(form.get("vencimento") ?? "");
+  if (descricao.length < 2) return { erro: "Descreva a cobrança." };
+  if (!(valor > 0)) return { erro: "Informe o valor." };
+  if (!vencimento) return { erro: "Informe o vencimento." };
+  const sb = await logado();
+  const job = String(form.get("job") ?? "");
+  const { error } = await sb.from("cobrancas").insert({
+    agencia_id: String(form.get("agencia") ?? ""), job_id: job || null,
+    orcamento_id: String(form.get("orcamento") ?? "") || null, descricao, valor, vencimento, status: "emitida",
+  });
+  if (error) return { erro: mensagem(error) };
+  revalidatePath("/financeiro");
+  return { ok: true };
+}
+
+export async function mudarCobranca(id: string, status: "prevista" | "emitida" | "paga" | "atrasada" | "cancelada"): Promise<Resultado> {
+  const sb = await logado();
+  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const { error } = await sb.from("cobrancas").update({ status, pago_em: status === "paga" ? hoje : null }).eq("id", id);
+  if (error) return { erro: mensagem(error) };
+  revalidatePath("/financeiro");
   return { ok: true };
 }

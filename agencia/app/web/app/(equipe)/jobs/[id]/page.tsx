@@ -7,6 +7,7 @@ import type { Pasta } from "@oz/agencia-core/modelo";
 import { MudarData } from "@/componentes/MudarData.tsx";
 import { MudarStatus } from "@/componentes/Formularios.tsx";
 import { EquipeDoJob } from "@/componentes/Equipe.tsx";
+import { CancelarAprovacao, PedirAprovacao } from "@/componentes/Aprovar.tsx";
 import { cliente, codigo, codigoOrc, textoPrazo } from "@/lib/ajudantes.ts";
 import { sessao } from "@/lib/sessao.ts";
 
@@ -62,7 +63,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           )}
           <span className={`pilula ${tp.classe}`}>{tp.texto}</span>
           {pode.criarLinkCliente(eu.perfil) && <button className="pilula" disabled title="Chega junto com o banco de dados">Link para o cliente</button>}
-          {rodada && <Link className="botao" href={`/a/${rodada.token}`}>Ver como o cliente vê</Link>}
+          {rodada?.token && <Link className="botao" href={`/a/${rodada.token}`}>Ver como o cliente vê</Link>}
         </div>
       </section>
 
@@ -102,7 +103,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
               {rodada.etapas.map((x) => (
                 <div key={x.ordem + x.nome} className={x.status === "pendente" ? "alerta chance" : "alerta ok"}>
                   <span>
-                    <strong style={{ color: "inherit" }}>{x.ordem} · {x.nome}</strong> <span className="suave">· {x.cargo}</span>
+                    <strong style={{ color: "inherit" }}>{x.ordem} · {x.nome}</strong>{x.cargo && <span className="suave"> · {x.cargo}</span>}
                   </span>
                   {x.status === "pendente" ? (
                     <span className="azul-texto" style={{ fontSize: 14 }}>Esperando a resposta.</span>
@@ -111,12 +112,19 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                       <span style={{ fontSize: 14 }} className={x.status === "aprovada" ? "bom" : "ruim"}>
                         {x.status === "aprovada" ? "Aprovou" : "Pediu ajustes"} em {dataCurta(x.decididoEm!)} às {hora(x.decididoEm!)}
                       </span>
-                      <span className="mono suave" style={{ fontSize: 12 }}>IP {x.ip} · {x.navegador} · registro fixo</span>
+                      {x.comentario && <span style={{ fontSize: 14 }}>“{x.comentario}”</span>}
+                      <span className="mono suave" style={{ fontSize: 12 }}>
+                        {[x.ip && `IP ${x.ip}`, x.navegador, "registro fixo"].filter(Boolean).join(" · ")}
+                      </span>
                     </>
                   )}
                 </div>
               ))}
+              {s.modo === "real" && pode.criarLinkCliente(eu.perfil) && <div><CancelarAprovacao rodadaId={rodada.id} jobId={j.id} /></div>}
             </div>
+          )}
+          {!rodada && s.modo === "real" && pode.pedirAprovacao(eu, j, "previa", hoje) && (
+            <PedirAprovacao jobId={j.id} agencia={e.agencia.nome} />
           )}
 
           <div className="cartao">
@@ -185,7 +193,11 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                 </div>
               )}
               {orc.status !== "rascunho" && <span className="suave" style={{ fontSize: 13 }}>Para mudar, crie a versão {orc.versao + 1}.</span>}
+              <Link className="botao-linha pequeno" href={`/jobs/${j.id}/orcamento`} style={{ alignSelf: "flex-start" }}>Abrir orçamento</Link>
             </div>
+          )}
+          {pode.verValores(eu.perfil) && !orc && s.modo === "real" && (
+            <Link className="botao-linha" href={`/jobs/${j.id}/orcamento`}>+ Orçamento</Link>
           )}
 
           <div className="cartao">

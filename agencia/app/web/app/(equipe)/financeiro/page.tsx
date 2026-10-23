@@ -4,7 +4,9 @@ import { margem, total } from "@oz/agencia-core/preco";
 import * as pode from "@oz/agencia-core/permissoes";
 import type { StatusCobranca, StatusContrato, StatusOrcamento } from "@oz/agencia-core/modelo";
 import { Calculadora } from "@/componentes/Calculadora.tsx";
-import { cliente, codigoOrc } from "@/lib/ajudantes.ts";
+import { NovaCobranca, SituacaoCobranca } from "@/componentes/Cobrancas.tsx";
+import { codigo } from "@/lib/ajudantes.ts";
+import { cliente, codigoOrc, nomeCliente } from "@/lib/ajudantes.ts";
 import { sessao } from "@/lib/sessao.ts";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +23,9 @@ const CTR: Record<StatusContrato, [string, string]> = {
 };
 
 export default async function Financeiro() {
-  const { e, eu, hoje } = await sessao();
+  const s = await sessao();
+  const { e, eu, hoje } = s;
+  const real = s.modo === "real";
   if (!pode.verValores(eu.perfil)) {
     return (
       <main className="pagina">
@@ -68,7 +72,7 @@ export default async function Financeiro() {
               <span style={{ fontSize: 34, fontWeight: 700 }}>{reais(atrasadas.reduce((s, c) => s + c.valor, 0))}</span>
               <span className="suave" style={{ fontSize: 14 }}>
                 {atrasadas.length} {atrasadas.length === 1 ? "cobrança" : "cobranças"}
-                {atrasadas.length > 0 && ` · ${[...new Set(atrasadas.map((c) => cliente(e, c.clienteId).nome))].join(", ")}`}
+                {atrasadas.length > 0 && ` · ${[...new Set(atrasadas.map((c) => nomeCliente(e, c.clienteId)))].join(", ")}`}
               </span>
             </div>
           </>
@@ -113,10 +117,14 @@ export default async function Financeiro() {
                 const [nome, classe] = COB[c.status];
                 return (
                   <div key={c.id} className="tabela-linha t-cobrancas">
-                    <span>{c.descricao} <span className="suave">· {cliente(e, c.clienteId).nome}</span></span>
+                    <span>{c.descricao} <span className="suave">· {nomeCliente(e, c.clienteId)}</span></span>
                     <span>{reais(c.valor)}</span>
                     <span>{dataCurta(c.vencimento)}</span>
-                    <span className={classe}>{nome}{c.pagoEm ? ` · ${dataCurta(c.pagoEm)}` : ""}</span>
+                    {real && pode.mexerEmCobrancas(eu.perfil) ? (
+                      <span><SituacaoCobranca id={c.id} atual={c.status} />{c.pagoEm && <span className="suave" style={{ fontSize: 13 }}> {dataCurta(c.pagoEm)}</span>}</span>
+                    ) : (
+                      <span className={classe}>{nome}{c.pagoEm ? ` · ${dataCurta(c.pagoEm)}` : ""}</span>
+                    )}
                   </div>
                 );
               })}
@@ -125,7 +133,20 @@ export default async function Financeiro() {
         </div>
 
         <div className="lateral">
-          <Calculadora valoresHora={e.valoresHora} historico={historico} />
+          {real && pode.mexerEmCobrancas(eu.perfil) && (
+            <NovaCobranca
+              agenciaId={s.agenciaId}
+              jobs={e.jobs.map((j) => ({
+                id: j.id, nome: `${codigo(e, j)} · ${j.campanha}`,
+                orcamentoId: e.orcamentos.find((o) => o.jobId === j.id && o.status === "aprovado")?.id,
+              }))}
+            />
+          )}
+          {e.valoresHora.length > 0 ? (
+            <Calculadora valoresHora={e.valoresHora} historico={historico} />
+          ) : (
+            <div className="cartao"><span className="rotulo">Calcular preço</span><span className="suave" style={{ fontSize: 14 }}>A calculadora por horas fica dentro do orçamento de cada job.</span></div>
+          )}
           <div className="cartao">
             <span className="rotulo">Contratos</span>
             {e.contratos.map((k) => {

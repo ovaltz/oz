@@ -11,6 +11,12 @@ export const codigoOrcamento = (c: Pick<Cliente, "numero">, j: Pick<Job, "numero
 export const codigoContrato = (c: Pick<Cliente, "numero">, k: Pick<Contrato, "numero">) =>
   `CTR-${quatro(c.numero)}${k.numero > 1 ? "-" + String(k.numero).padStart(2, "0") : ""}`;
 
+/** Como chamar a pessoa: "Paula Reis" → "Paula"; "Dra. Renata Lima" → "Dra. Renata". */
+export function primeiroNome(nome: string): string {
+  const p = nome.trim().split(/\s+/);
+  return /^(dr|dra|sr|sra|prof|profa)\.?$/i.test(p[0]) && p[1] ? `${p[0]} ${p[1]}` : p[0];
+}
+
 export function reais(n: number): string {
   return `R$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 }

@@ -2,7 +2,9 @@
 // telas usam (core/src/modelo.ts). Sem acesso ao Supabase: dá para testar sozinho.
 
 import { NOME_CAMPO, NOME_PERFIL, NOME_STATUS, dataCurta } from "@oz/agencia-core/formato";
-import type { CampoData, Culpa, Espaco, Etiqueta, Evento, Perfil, StatusJob } from "@oz/agencia-core/modelo";
+import type {
+  CampoData, Culpa, Espaco, Etiqueta, Evento, Perfil, StatusCobranca, StatusContrato, StatusJob, StatusOrcamento,
+} from "@oz/agencia-core/modelo";
 
 export interface Linhas {
   agencia: { nome: string; cor_primaria: string | null; endereco: string | null; email_contato: string | null; plano: string };
@@ -18,6 +20,31 @@ export interface Linhas {
     antes: string | null; depois: string | null; motivo: string | null; culpa: Culpa | null; etiqueta: Etiqueta | null; visivel_cliente: boolean;
   }[];
   drive: { cliente_id: string | null; tipo: string }[];
+  orcamentos?: {
+    id: string; job_id: string; versao: number; status: StatusOrcamento; validade: string | null;
+    condicoes_pagamento: string | null; enviado_em: string | null; aprovado_em: string | null;
+  }[];
+  itens?: { id: string; orcamento_id: string; ordem: number; descricao: string; quantidade: number; unidade: string; valor_unitario: number }[];
+  custos?: { item_id: string; custo_unitario: number }[];
+  rodadas?: { id: string; job_id: string; objeto: "briefing" | "previa" | "orcamento" | "entrega"; orcamento_id: string | null; versao_ref: string; status: "aberta" | "aprovada" | "recusada" | "cancelada"; criado_em: string }[];
+  etapas?: {
+    rodada_id: string; ordem: number; aprovador_nome: string; status: "pendente" | "aprovada" | "recusada";
+    decidido_em: string | null; decidido_nome: string | null; decidido_ip: string | null; decidido_user_agent: string | null; comentario: string | null;
+  }[];
+  cobrancas?: {
+    id: string; job_id: string | null; orcamento_id: string | null; contrato_id: string | null; descricao: string;
+    valor: number; vencimento: string; status: StatusCobranca; pago_em: string | null;
+  }[];
+  contratos?: { id: string; cliente_id: string; numero: number; titulo: string; status: StatusContrato }[];
+  valoresHora?: { funcao: string; valor_hora: number }[];
+}
+
+/** "Mozilla/5.0 (Windows NT 10.0…) … Chrome/…" → "Chrome no Windows". */
+export function navegador(ua: string | null): string | undefined {
+  if (!ua) return undefined;
+  const nav = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "navegador";
+  const so = /iPhone|iPad/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
+  return so ? `${nav} no ${so}` : nav;
 }
 
 const CAMPO: Record<string, CampoData> = {
@@ -88,7 +115,41 @@ export function montarEspaco(l: Linhas): Espaco {
       entregaPrevista: nulo(j.entrega_prevista), entregaReal: nulo(j.entrega_real),
     })),
     eventos: l.historico.map((h) => evento(h, nomeDe)),
-    // Ainda não lidos do banco nesta etapa: aprovações, orçamentos, cobranças, contratos e arquivos.
-    rodadas: [], orcamentos: [], cobrancas: [], contratos: [], arquivos: [], valoresHora: [],
+    orcamentos: (l.orcamentos ?? []).map((o) => ({
+      id: o.id, jobId: o.job_id, versao: o.versao, status: o.status, validade: nulo(o.validade),
+      condicoesPagamento: nulo(o.condicoes_pagamento),
+      enviadoEm: o.enviado_em ? horaLocal(o.enviado_em).slice(0, 10) : undefined,
+      aprovadoEm: o.aprovado_em ? horaLocal(o.aprovado_em).slice(0, 10) : undefined,
+      itens: (l.itens ?? [])
+        .filter((i) => i.orcamento_id === o.id)
+        .sort((a, b) => a.ordem - b.ordem)
+        .map((i) => ({
+          id: i.id, descricao: i.descricao, quantidade: Number(i.quantidade), unidade: i.unidade, valorUnitario: Number(i.valor_unitario),
+          custoUnitario: (() => { const c = l.custos?.find((x) => x.item_id === i.id); return c ? Number(c.custo_unitario) : undefined; })(),
+        })),
+    })),
+    rodadas: (l.rodadas ?? []).map((r) => ({
+      id: r.id, jobId: r.job_id, orcamentoId: nulo(r.orcamento_id), objeto: r.objeto, versao: r.versao_ref, status: r.status,
+      enviadaEm: horaLocal(r.criado_em), token: "",
+      etapas: (l.etapas ?? [])
+        .filter((x) => x.rodada_id === r.id)
+        .sort((a, b) => a.ordem - b.ordem)
+        .map((x) => ({
+          ordem: x.ordem, nome: x.aprovador_nome, cargo: "", status: x.status,
+          decididoEm: x.decidido_em ? horaLocal(x.decidido_em) : undefined, ip: nulo(x.decidido_ip) ?? undefined,
+          navegador: navegador(x.decidido_user_agent), comentario: nulo(x.comentario),
+        })),
+    })),
+    cobrancas: (l.cobrancas ?? []).map((c) => {
+      const job = l.jobs.find((j) => j.id === c.job_id);
+      const contrato = l.contratos?.find((k) => k.id === c.contrato_id);
+      return {
+        id: c.id, clienteId: job?.cliente_id ?? contrato?.cliente_id ?? "", jobId: nulo(c.job_id), orcamentoId: nulo(c.orcamento_id),
+        descricao: c.descricao, valor: Number(c.valor), vencimento: c.vencimento, status: c.status, pagoEm: nulo(c.pago_em),
+      };
+    }),
+    contratos: (l.contratos ?? []).map((k) => ({ clienteId: k.cliente_id, numero: k.numero, titulo: k.titulo, status: k.status })),
+    valoresHora: (l.valoresHora ?? []).map((v) => ({ funcao: v.funcao, valorHora: Number(v.valor_hora) })),
+    arquivos: [],
   };
 }

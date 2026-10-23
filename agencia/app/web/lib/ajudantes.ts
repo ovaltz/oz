@@ -8,6 +8,11 @@ export function cliente(e: Espaco, id: string): Cliente {
   return e.clientes.find((c) => c.id === id)!;
 }
 
+/** Nome do cliente, ou "—" quando não há (ex.: cobrança avulsa). */
+export function nomeCliente(e: Espaco, id: string): string {
+  return e.clientes.find((c) => c.id === id)?.nome ?? "—";
+}
+
 export function codigo(e: Espaco, j: Job): string {
   return codigoJob(cliente(e, j.clienteId), j);
 }
