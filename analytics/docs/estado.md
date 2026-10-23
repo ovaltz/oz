@@ -63,6 +63,10 @@ Fase 1 (painel + relatórios) começada. O projeto mora na pasta `analytics/` do
 
 ## Dúvidas para o dono
 
+- Lembrete ao pôr no ar: criar um **segundo acesso de Dono** com outro e-mail (convite pela
+  Equipe, nome "… (reserva)", senha guardada em outro lugar). É a forma de recuperar a senha
+  enquanto não há recuperação por e-mail.
+
 - No relatório do cliente, os números de apoio mostram a comparação com o mês anterior
   (ex.: "▼ 6% vendas" num mês com investimento menor). Mostrar sempre, ou esconder as setas
   dos números de apoio e deixar só a do número principal, para não preocupar o cliente?
