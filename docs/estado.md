@@ -1,6 +1,6 @@
 # Estado do projeto
 
-> Atualizado em: 2026-10-20 (noite) · por: Claude Code (sessão longa, dono acompanhando pelo celular)
+> Atualizado em: 2026-10-26 · por: Claude Code (criação dos agentes)
 
 ## Onde estamos
 
@@ -78,6 +78,7 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - 123 testes automáticos passando (`cargo test --workspace`), 15 deles simulando mouse e teclado na tela (egui_kittest), mais 1 manual na placa de som (`-- --ignored`).
 - Bugs: BUG-0001 (motion offline ao reabrir) encontrado por teste e corrigido.
 - Roteiro de teste manual: `docs/testes/roteiro-edicao-basica.md`.
+- **Agentes especializados (26/10)** em `.claude/agents/`: testador de bugs, designer, UX/UI, professor (design instrucional) e revisor de código. Ainda não foram usados numa tarefa real.
 
 ## Em andamento
 
