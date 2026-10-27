@@ -179,7 +179,7 @@ Proposta descartada:
   ligação entre os dois precisa funcionar sem internet (o app de cortes
   funciona sem o resumo).
 
-## Aba "Desempenho" no app de cortes (proposta da IA, 27/10)
+## Aba "Desempenho" no app de cortes (confirmada pelo dono, 27/10)
 
 - O criador importa a planilha do YouTube Studio / Instagram / TikTok: sem
   aprovação das redes, sem servidor, tudo no PC.
@@ -246,4 +246,3 @@ dono confere.
 - **Nome** do app novo ("OZ Vídeo Viral" é provisório).
 - **Onde está o código** do OZ Live e do OZ Clips (linguagem; formato do relatório).
 - **Relatório de exemplo** do OZ Live: o dono vai gerar e mandar.
-- **Aba "Desempenho"** no app de cortes (com planilhas): confirmar.
