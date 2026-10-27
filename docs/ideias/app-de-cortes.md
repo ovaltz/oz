@@ -71,9 +71,34 @@ Cuidado: Twitch e YouTube às vezes cortam ou mudam o começo do VOD, e uma
 live que caiu e voltou vira dois VODs. Prever um ajuste de diferença (o app
 confere; a pessoa corrige).
 
+## Onde mora (conversa de 27/10)
+
+- **Dentro do OZ Clips: descartado pelo dono.** O OZ Clips deve continuar super
+  simples; somar funções aumenta o risco de ele quebrar com frequência.
+- Ficam duas opções (decisão do dono):
+  - **App próprio de cortes** (a IA recomenda): função clara, leve; usa o
+    motor de download do OZ Clips como peça compartilhada, preso a uma versão,
+    sem mudar o OZ Clips.
+  - **Dentro do OZ Vídeo** ("Cortes da live" na tela inicial): quase tudo já
+    existe (transcrição, legenda, rosto, IA, `.ozvideo`), mas pesa o editor e
+    aumenta o risco de quebra nele.
+
+## Legenda e publicação (propostas da IA, 27/10)
+
+- **Legenda:** o app de cortes já transcreve para achar as bordas, então gera
+  a legenda com um preset simples; o `.ozvideo` chega com ela e o OZ Vídeo
+  edita. Mesmo motor e mesma pasta de modelos nos dois apps (sem baixar o
+  modelo duas vezes). Alternativa: legenda só no OZ Vídeo.
+- **Publicação direta: depois.** YouTube só fica público após auditoria do
+  Google; TikTok exige aprovação (senão, posts privados); Instagram exige
+  conta comercial, aprovação da Meta e o vídeo num link público (servidor =
+  custo fixo). Primeira versão: exportar pronto + botão que abre a pasta e a
+  página de envio de cada rede.
+
 ## Perguntas em aberto para o dono
 
-- **Onde mora:** modo novo dentro do OZ Clips ("Cortes pelo relatório"; a IA
-  tende a este, porque o caminho link → trecho → baixar já existe) ou app novo
-  que usa o OZ Clips por dentro? Nome?
-- **Relatório de exemplo** do OZ Live, para ver o formato do arquivo.
+- **App próprio ou dentro do OZ Vídeo?** Nome?
+- **Legenda** no app de cortes + OZ Vídeo, ou só no OZ Vídeo?
+- **Publicação** fica para depois?
+- Em que **linguagem** o OZ Clips foi feito (para compartilhar o download)?
+- **Relatório de exemplo** do OZ Live: o dono vai gerar e mandar.
