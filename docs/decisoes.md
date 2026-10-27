@@ -10,6 +10,12 @@ Decisão de produto é do dono; a IA registra.
 - **Usa o VOD, mas analisa só os pontos marcados** no relatório do OZ Live (hora no tempo da live), não a live inteira.
 - **No app de cortes:** ajuste rápido, legenda com alguns presets (mais limitados), vídeo/vinheta pronta e música. **No OZ Vídeo:** efeitos, transições e motion (o refinamento), recebendo o corte por `.ozvideo`. · Sair pronto rápido num app leve; o editor completo fica para quem quer refinar.
 
+- **Três níveis na suíte:** só baixar → **OZ Clips** (apresentação, ou quando o layout da live já deixa o corte pronto); baixar + legenda + vinheta + música, rápido → **app novo** (nome provisório "OZ Vídeo Viral"); edição profissional → **OZ Vídeo**.
+- **O app novo também analisa:** ranking dos momentos, sugestão de título e descrição e **nota de viral**. · A nota de viral entra só nele; a Análise do OZ Vídeo continua sem nota de viralidade (decisão de 20/10).
+
+### Ideia em debate: app de "tráfego" para criadores
+- Analisar as redes sociais do criador e usar esses números para alimentar o app novo (a nota de viral aprende com o público daquele criador). Proposta da IA: começar como aba "Desempenho" no app novo; só a conta do próprio criador (sem raspar perfis de outros); atenção às regras de cada rede e à LGPD. Detalhes em `docs/ideias/app-de-cortes.md`.
+
 ### Ideia inicial (em debate antes das decisões acima)
 - **Produto próprio para cortes**, inspirado no SupoClip: podcast pela fala; live de jogo pelas marcações do relatório do OZ Live (chat agitado, doações, combos, Live Pix, `!clipe`/"clipa"), analisando minutos antes e depois de cada marcação. Edição simples nele; edição pesada no OZ Vídeo por um `.ozvideo`. Detalhes, caminhos (app OZ do zero × partir do SupoClip/AGPL) e perguntas em `docs/ideias/app-de-cortes.md`.
 

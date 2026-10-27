@@ -110,9 +110,43 @@ Propostas da IA para isso:
 - Primeira versão: só música do próprio usuário (biblioteca embutida envolve
   licença e custo).
 
+## Três níveis e análise (decidido pelo dono, 27/10)
+
+| Quer… | App |
+| --- | --- |
+| Só baixar (apresentação, ou o layout da live já deixa o corte pronto) | OZ Clips |
+| Baixar + legenda + vinheta + música, rápido, com análise | App novo ("OZ Vídeo Viral", nome provisório) |
+| Edição profissional | OZ Vídeo |
+
+O app novo também faz **ranking** dos momentos, **sugere título e
+descrição** e dá **nota de viral**. A nota de viral fica só nele; a Análise
+do OZ Vídeo continua sem ela.
+
+Observação da IA: nota de viral só da IA é palpite; fica confiável quando é
+comparada com o resultado real dos posts (como o SupoClip faz).
+
+## Ideia em debate: "tráfego" para criadores
+
+Um app (ou parte de um) que analisa as redes sociais do criador e vira base
+de dados para a nota de viral aprender com o público dele.
+
+- **A favor:** fecha o ciclo postar → medir → escolher melhor; dá para fazer
+  no PC (o criador entra com a conta dele; o app busca os números ao abrir).
+- **Regras das redes:** YouTube libera os números do próprio canal; Instagram
+  exige conta comercial/criador e aprovação da Meta; TikTok libera pouco e
+  exige aprovação.
+- **Só a conta do próprio criador:** analisar perfis de outros é raspagem,
+  contra as regras das redes (bloqueio, risco jurídico).
+- **LGPD:** termos de uso e política de privacidade.
+- **Proposta da IA:** começar como aba "Desempenho" no app novo; virar app
+  próprio só se crescer (foco: já são vários produtos antes do lançamento do
+  OZ Vídeo).
+
 ## Perguntas em aberto para o dono
 
-- **Nome** do app.
+- **Nome** do app novo ("OZ Vídeo Viral" é provisório).
 - **Publicação** direta fica para depois?
 - **Linguagem** do OZ Clips (o dono acha que é Rust; vai conferir).
 - **Relatório de exemplo** do OZ Live: o dono vai gerar e mandar.
+- **"App de Tráfego"** que o dono citou como referência: qual é?
+- Tráfego: aba no app novo ou app próprio? Em qual suíte?
