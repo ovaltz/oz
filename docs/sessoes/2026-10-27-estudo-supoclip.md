@@ -9,6 +9,7 @@
 
 - Agente `ux-ui` ganhou a linha estilo Apple (sofisticado, intuitivo, minimalista, limpo), pedida pelo dono; decisão em `docs/decisoes.md`.
 - Ideia do dono de um app de cortes alimentado pelo relatório do OZ Live anotada em `docs/ideias/app-de-cortes.md` (em debate).
+- Agente `designer` também na linha Apple; design do dia a dia passa a ser da IA (dono revisa e muda quando quiser). Regra no `AGENTS.md`.
 
 ## Por quê
 Entender como um produto pronto resolve "achar os cortes" antes de desenhar isso no OZ.

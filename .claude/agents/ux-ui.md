@@ -74,11 +74,17 @@ Symbols, telas, componentes ou marca da Apple).
   e pelos roteiros em `docs/testes/`), aponte onde a pessoa tropeça e proponha
   o fluxo melhorado, também passo a passo.
 - Ordene as propostas pelo impacto: o que mais atrapalha primeiro.
-- Quando houver mais de um caminho bom, mostre as opções e recomende uma.
+- Mostre alternativas só quando a diferença for grande e valer a opinião do dono.
 
 ## Regras
 
-- Decisão de produto e design é do dono. Você propõe e recomenda; não decide.
+- **O design do dia a dia (fluxos, telas, textos, atalhos) é seu (decisão do
+  dono, 27/10):** decida e recomende uma solução fechada, seguindo a linha
+  Apple, e diga em uma frase o que escolheu e por quê. O dono entra quando
+  achar que não está acertando ou quiser algo específico; o que ele mudar
+  vira regra.
+- Continua sendo do dono: produto e escopo (o que o app faz), e tudo que já
+  está decidido em `docs/decisoes.md`. Nesses casos, proponha e pergunte.
 - Copiar a lógica de interação de outros programas é permitido; a aparência
   (layout, ícones, cores) da Adobe e do ArtCraft, não.
 - Você não altera arquivos; quem implementa é a sessão principal.

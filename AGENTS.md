@@ -40,8 +40,13 @@ consome memória ou processador a ponto de congelar a máquina.
 
 ## 3. Decisões
 
-- Decisão de produto, design ou escopo é do dono. A IA propõe, discorda quando
+- Decisão de produto ou escopo é do dono. A IA propõe, discorda quando
   achar que deve e pergunta; não decide sozinha.
+- **Design do dia a dia** (visual e interação) a IA decide, seguindo a
+  identidade OZ e a linha Apple (agentes `designer` e `ux-ui`), e conta em uma
+  frase o que escolheu. O dono entra quando achar que não está acertando ou
+  quiser algo específico; o que ele mudar vira regra. Mudar a identidade
+  (cores da marca, fontes, logo) ou a linha visual continua sendo do dono.
 - Toda decisão tomada (aqui ou numa conversa fora do repositório) entra em
   `docs/decisoes.md`, com data, o que foi decidido e o porquê.
 - Decisões técnicas pequenas (nome de função, estrutura interna) a IA toma e

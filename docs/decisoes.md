@@ -3,6 +3,12 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-27 — Designer na linha Apple e design do dia a dia com a IA
+
+### Decidido pelo dono
+- **O agente `designer` também segue a linha Apple** (sofisticado, minimalista, limpo): ele cuida de como o app se apresenta; o `ux-ui`, de como se comporta.
+- **O design do dia a dia passa a ser da IA.** · O dono é designer, mas nestes apps cuida mais da ideia; entra no design quando a IA não estiver acertando ou quando quiser algo específico. O que ele mudar vira regra. Identidade (cores da marca, fontes, logo) e a linha visual continuam com o dono. (Registrado no `AGENTS.md`, seção 3, e nos dois agentes.)
+
 ## 2026-10-27 — App de cortes alimentado pelo OZ Live
 
 ### Decidido pelo dono
