@@ -15,6 +15,8 @@ Decisão de produto é do dono; a IA registra.
 
 - **Os apps não se juntam: o OZ Analytics continua focado em agências, sem versão para criadores.** · São produtos diferentes; e não está claro se a parte de criador teria apelo suficiente como diferencial para agências.
 
+- **Publicação no app novo: subir uma vez, deixar programado em todas as redes, com título e tags adaptados a cada uma.** · Evitar entrar em cada plataforma, fazer o upload e preencher título e tags em cada lugar. Caminho técnico (PC rodando escondido / servidor pequeno / serviço pronto) ainda em aberto; ver `docs/ideias/app-de-cortes.md`.
+
 ### Ideia em debate: app de "tráfego" para criadores
 - Analisar as redes sociais do criador e usar esses números para alimentar o app novo (a nota de viral aprende com o público daquele criador). Proposta da IA (depois da decisão acima): aba "Desempenho" no app novo, começando por planilhas exportadas das redes, aproveitando ideias do Analytics sem código em comum; só a conta do próprio criador (sem raspar perfis de outros); atenção às regras de cada rede e à LGPD. Detalhes em `docs/ideias/app-de-cortes.md`.
 

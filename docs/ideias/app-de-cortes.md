@@ -188,6 +188,39 @@ Proposta descartada:
   fraco) sem código em comum: cada app independente.
 - Conexão direta com as redes: depois, se crescer.
 
+## Publicação direta (27/10)
+
+**Objetivo decidido pelo dono:** subir uma vez, o app adapta título e tags
+para cada rede e deixa tudo programado.
+
+Como as redes funcionam hoje (pesquisa de 27/10; conferir ao implementar):
+- **YouTube:** envio direto e **agendamento pelo próprio YouTube** (publica
+  com o PC desligado). Sem auditoria do Google, tudo fica privado; há limite
+  de envios por dia para o app inteiro (fontes divergem no número).
+- **TikTok:** envio direto ou rascunho para a pessoa terminar no app. Sem
+  agendamento pela ligação oficial. Sem auditoria: no máximo 5 pessoas por
+  dia, só conta privada.
+- **Instagram/Facebook:** o vídeo precisa estar num **link público**; o
+  Instagram não agenda pela ligação oficial (quem segura o post é o app).
+  Conta comercial/criador ligada a página, aprovação da Meta, normalmente
+  verificação de empresa (CNPJ). Limite de posts por dia por conta.
+- **Kwai** sem ligação oficial; **X** cobra.
+
+Título e tags por rede: a IA escreve uma versão por rede (YouTube: título,
+descrição, tags; TikTok e Instagram: legenda com hashtags; Facebook: texto);
+uma tela com uma aba por rede para revisar; o app confere os limites.
+
+Caminhos para agendar TikTok e Instagram (o YouTube agenda sozinho):
+- **A. App no PC rodando escondido** (perto do relógio): grátis, local; se o
+  PC estiver desligado, posta quando ligar e avisa. Instagram ainda precisa
+  de um espaço temporário na internet para o link público.
+- **B. Servidor pequeno nosso:** funciona com o PC desligado e resolve o
+  link do Instagram; servidor para manter e espaço de vídeo (custo cresce).
+- **C. Serviço pronto** (já auditado): mais rápido; mensalidade por usuário.
+
+Proposta da IA: começar pela **A** e deixar a **B** pronta para quando
+houver usuários. Pedir as aprovações cedo (levam semanas).
+
 ## Linguagem do OZ Clips
 
 O repositório `ovaltz/oz-suite` (público) só tem o arquivo de atualização do
@@ -199,7 +232,7 @@ dono confere.
 ## Perguntas em aberto para o dono
 
 - **Nome** do app novo ("OZ Vídeo Viral" é provisório).
-- **Publicação** direta fica para depois?
+- **Publicação:** caminho A, B ou C para o agendamento.
 - **Onde está o código** do OZ Live e do OZ Clips (linguagem; formato do relatório).
 - **Relatório de exemplo** do OZ Live: o dono vai gerar e mandar.
 - **Aba "Desempenho"** no app de cortes (com planilhas): confirmar.
