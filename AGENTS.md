@@ -114,5 +114,6 @@ Fluxo obrigatório:
 | `docs/sessoes/` | Um resumo por sessão de trabalho. |
 | `docs/bugs/` | Um arquivo por bug, com histórico completo. |
 | `docs/testes/` | Roteiros de teste manual e lista de vídeos de teste. |
+| `docs/estudos/` e `docs/ideias/` | Estudos de outros produtos e ideias em debate (nada decidido). |
 | `docs/referencias.md` | Links externos: ArtCraft, protótipo, plano. |
 | `.claude/agents/` | Agentes especializados (testador de bugs, designer, UX/UI, professor, revisor de código). |

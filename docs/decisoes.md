@@ -3,6 +3,11 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-27 — App de cortes alimentado pelo OZ Live (ideia em debate)
+
+### Ideias em debate (nada decidido)
+- **Produto próprio para cortes**, inspirado no SupoClip: podcast pela fala; live de jogo pelas marcações do relatório do OZ Live (chat agitado, doações, combos, Live Pix, `!clipe`/"clipa"), analisando minutos antes e depois de cada marcação. Edição simples nele; edição pesada no OZ Vídeo por um `.ozvideo`. Detalhes, caminhos (app OZ do zero × partir do SupoClip/AGPL) e perguntas em `docs/ideias/app-de-cortes.md`.
+
 ## 2026-10-27 — Linha de UX/UI: estilo Apple
 
 ### Decidido pelo dono
