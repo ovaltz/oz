@@ -47,10 +47,33 @@ depois de cada uma.
 O arquivo `.ozvideo` ligando os dois apps não "contamina" o OZ Vídeo em
 nenhum dos caminhos: são programas separados.
 
+## Respostas do dono (27/10)
+
+- **Vídeo vem do VOD**, mas o app **não analisa a live inteira**: vai direto
+  nos pontos marcados.
+- **App local** (no PC, sem servidor). Com isso o caminho fica o **A**.
+- **A hora da marcação é o tempo da live** (não o relógio do PC).
+- **OZ Live** é um app de chat multistream com a parte de relatórios.
+- **OZ Clips** só baixa: lives, vídeos e cortes de lives (a pessoa cola o link
+  e diz o tempo de início e de fim).
+
+## Fluxo proposto (com as respostas)
+
+1. Pessoa abre o relatório do OZ Live e cola o link do VOD.
+2. O app lê as marcações (tempo da live = tempo do VOD).
+3. Para cada momento, **baixa só a janela em volta** (ex.: 2 min) pelo
+   download por trecho do OZ Clips. Live de 3 h com 15 marcações vira uns
+   30 min baixados e analisados.
+4. Analisa cada janela no PC e acha começo e fim exatos.
+5. Lista para aprovar, ajuste simples, exporta `.ozvideo`.
+
+Cuidado: Twitch e YouTube às vezes cortam ou mudam o começo do VOD, e uma
+live que caiu e voltou vira dois VODs. Prever um ajuste de diferença (o app
+confere; a pessoa corrige).
+
 ## Perguntas em aberto para o dono
 
-- O app novo é o **OZ Clips** ou outro produto? Nome?
-- O vídeo vem de onde: o **OZ Live grava** ou a pessoa usa o **VOD** da
-  Twitch/YouTube? (No VOD, o horário precisa bater com o tempo do vídeo.)
-- A hora no relatório é o **relógio do PC** ou o **tempo da live**?
-- Caminho A ou B?
+- **Onde mora:** modo novo dentro do OZ Clips ("Cortes pelo relatório"; a IA
+  tende a este, porque o caminho link → trecho → baixar já existe) ou app novo
+  que usa o OZ Clips por dentro? Nome?
+- **Relatório de exemplo** do OZ Live, para ver o formato do arquivo.
