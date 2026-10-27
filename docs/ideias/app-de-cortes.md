@@ -142,11 +142,50 @@ de dados para a nota de viral aprender com o público dele.
   próprio só se crescer (foco: já são vários produtos antes do lançamento do
   OZ Vídeo).
 
+## OZ Analytics como base do "tráfego para criadores" (27/10)
+
+O dono contou que o "App de Tráfego" é o **OZ Analytics** (`ovaltz/oz-analytics`,
+foco em gestão de tráfego para empresas/agências) e pensou numa **versão para
+criadores** que alimente o app novo com dados além dos relatórios do OZ Live.
+
+O que a IA viu no OZ Analytics (commit `1659d7d`, 24/10):
+- **App web com servidor** (Next.js na Vercel + banco Neon, plano grátis);
+  núcleo sem tela em TypeScript.
+- Já tem o objetivo **Orgânico** (engajamento por post, alcance, seguidores,
+  visualizações), ranking com mínimo de dados e alerta de **gancho fraco**
+  (retenção dos 3 primeiros segundos).
+- Entrada por **planilha** (YouTube, Meta, TikTok…) desde o primeiro dia;
+  conexão direta pelas APIs conforme as aprovações saem; página de
+  privacidade (LGPD) já prevista para a Meta e o Google aprovarem.
+- Regra do Claude: sugere, pessoa aprova; botão "Levar para o Claude".
+
+Consequência: **as aprovações das redes e as conexões são a parte difícil, e
+o Analytics já está fazendo.** Fazer de novo no app de cortes seria dobrado.
+
+Proposta da IA (decisão do dono):
+- **Versão criador = um perfil do OZ Analytics** (mesmo núcleo, mesmas
+  conexões e aprovações), com telas para o criador: "o que funcionou",
+  melhores ganchos, duração e horários.
+- **O app de cortes (local) recebe só o resumo** "o que funciona com o meu
+  público" do Analytics e usa como desempate na nota de viral (como o SupoClip).
+- Começar sem conexão: o criador importa a planilha do YouTube Studio /
+  Instagram / TikTok, como o Analytics já faz.
+- Atenção: o Analytics é web e com servidor; o app de cortes é local. A
+  ligação entre os dois precisa funcionar sem internet (o app de cortes
+  funciona sem o resumo).
+
+## Linguagem do OZ Clips
+
+O repositório `ovaltz/oz-suite` (público) só tem o arquivo de atualização do
+app "OZ Suite", feito em **Tauri** (Rust por baixo, tela em web). O código do
+OZ Clips e do OZ Live não está nos repositórios que a IA consegue ver
+(`oz`, `oz-agencia`, `oz-analytics`, `oz-suite`). Provável Rust (Tauri); o
+dono confere.
+
 ## Perguntas em aberto para o dono
 
 - **Nome** do app novo ("OZ Vídeo Viral" é provisório).
 - **Publicação** direta fica para depois?
-- **Linguagem** do OZ Clips (o dono acha que é Rust; vai conferir).
+- **Onde está o código** do OZ Live e do OZ Clips (linguagem; formato do relatório).
 - **Relatório de exemplo** do OZ Live: o dono vai gerar e mandar.
-- **"App de Tráfego"** que o dono citou como referência: qual é?
-- Tráfego: aba no app novo ou app próprio? Em qual suíte?
+- **Versão criador:** perfil dentro do OZ Analytics ou app próprio?
