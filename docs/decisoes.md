@@ -3,6 +3,39 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-27 — Designer na linha Apple e design do dia a dia com a IA
+
+### Decidido pelo dono
+- **O agente `designer` também segue a linha Apple** (sofisticado, minimalista, limpo): ele cuida de como o app se apresenta; o `ux-ui`, de como se comporta.
+- **O design do dia a dia passa a ser da IA.** · O dono é designer, mas nestes apps cuida mais da ideia; entra no design quando a IA não estiver acertando ou quando quiser algo específico. O que ele mudar vira regra. Identidade (cores da marca, fontes, logo) e a linha visual continuam com o dono. (Registrado no `AGENTS.md`, seção 3, e nos dois agentes.)
+
+## 2026-10-27 — App de cortes alimentado pelo OZ Live
+
+### Decidido pelo dono
+- **App próprio, local (no PC), separado do OZ Clips.** · O OZ Clips tem que continuar super simples; somar funções faria ele quebrar com frequência.
+- **Usa o VOD, mas analisa só os pontos marcados** no relatório do OZ Live (hora no tempo da live), não a live inteira.
+- **No app de cortes:** ajuste rápido, legenda com alguns presets (mais limitados), vídeo/vinheta pronta e música. **No OZ Vídeo:** efeitos, transições e motion (o refinamento), recebendo o corte por `.ozvideo`. · Sair pronto rápido num app leve; o editor completo fica para quem quer refinar.
+
+- **Três níveis na suíte:** só baixar → **OZ Clips** (apresentação, ou quando o layout da live já deixa o corte pronto); baixar + legenda + vinheta + música, rápido → **app novo** (nome provisório "OZ Vídeo Viral"); edição profissional → **OZ Vídeo**.
+- **O app novo também analisa:** ranking dos momentos, sugestão de título e descrição e **nota de viral**. · A nota de viral entra só nele; a Análise do OZ Vídeo continua sem nota de viralidade (decisão de 20/10).
+
+- **Os apps não se juntam: o OZ Analytics continua focado em agências, sem versão para criadores.** · São produtos diferentes; e não está claro se a parte de criador teria apelo suficiente como diferencial para agências.
+
+- **Publicação no app novo: subir uma vez, deixar programado em todas as redes, com título e tags adaptados a cada uma.** · Evitar entrar em cada plataforma, fazer o upload e preencher título e tags em cada lugar. Ver `docs/ideias/app-de-cortes.md`.
+- **Começar pelo "assistente de postagem", sem aprovação das redes:** o app deixa arquivo e textos prontos por rede, abre a página de envio e a pasta, tem "copiar" em cada texto e uma lista do que já foi postado; a pessoa arrasta, cola, põe a data e programa nas ferramentas das próprias redes. Postagem automática depois, rede por rede (YouTube primeiro), conforme as aprovações saírem. · Já tira a parte chata (pensar e digitar título e tags em cada rede) sem custo, sem servidor e sem esperar semanas de aprovação. Robô que clica no navegador descartado: contra as regras das redes, pode derrubar a conta do criador.
+
+### Ideia em debate: app de "tráfego" para criadores
+- Analisar as redes sociais do criador e usar esses números para alimentar o app novo (a nota de viral aprende com o público daquele criador). Proposta da IA (depois da decisão acima): aba "Desempenho" no app novo, começando por planilhas exportadas das redes, aproveitando ideias do Analytics sem código em comum; só a conta do próprio criador (sem raspar perfis de outros); atenção às regras de cada rede e à LGPD. Detalhes em `docs/ideias/app-de-cortes.md`.
+
+### Ideia inicial (em debate antes das decisões acima)
+- **Produto próprio para cortes**, inspirado no SupoClip: podcast pela fala; live de jogo pelas marcações do relatório do OZ Live (chat agitado, doações, combos, Live Pix, `!clipe`/"clipa"), analisando minutos antes e depois de cada marcação. Edição simples nele; edição pesada no OZ Vídeo por um `.ozvideo`. Detalhes, caminhos (app OZ do zero × partir do SupoClip/AGPL) e perguntas em `docs/ideias/app-de-cortes.md`.
+
+## 2026-10-27 — Linha de UX/UI: estilo Apple
+
+### Decidido pelo dono
+- **UX/UI segue uma linha estilo Apple: sofisticado, intuitivo, minimalista e limpo.** Registrado no agente `ux-ui`. · O dono quer apps elegantes e fáceis, com o conteúdo como protagonista.
+- Convive com o que já foi decidido: o feeling do Illustrator vale para *como se edita*; o estilo Apple, para *como a interface se apresenta e se comporta*; a identidade continua OZ (monocromática). Inspirar-se na filosofia da Apple, sem copiar a aparência (SF Symbols, telas, componentes, marca).
+
 ## 2026-10-26 — Agentes especializados (conversa no Claude Code)
 
 ### Decidido pelo dono

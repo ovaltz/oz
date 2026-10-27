@@ -1,6 +1,6 @@
 # Estado do projeto
 
-> Atualizado em: 2026-10-26 · por: Claude Code (criação dos agentes)
+> Atualizado em: 2026-10-27 · por: Claude Code (estudo do SupoClip)
 
 ## Onde estamos
 
@@ -80,6 +80,8 @@ Repositório privado criado e enviado: `https://github.com/ovaltz/oz`.
 - Roteiro de teste manual: `docs/testes/roteiro-edicao-basica.md`.
 - **Agentes especializados (26/10)** em `.claude/agents/`: testador de bugs, designer, UX/UI, professor (design instrucional) e revisor de código. Ainda não foram usados numa tarefa real.
 
+- **Estudo do SupoClip (27/10)** em `docs/estudos/supoclip.md`: como ele acha os cortes, acerta as bordas e enquadra em 9:16; ideias para o OZ Studio e pontos para o dono decidir. Só ideias: a licença (AGPL) não deixa usar o código.
+
 ## Em andamento
 
 Nada pela metade.
@@ -109,6 +111,9 @@ Nada pela metade.
 - Menu superior: primeira versão feita (Arquivo, Editar, Texto, Efeitos, Presets, Janela, Ajuda); crescer junto com as funções novas.
 
 ## Dúvidas abertas para o dono
+
+- **OZ Studio = OZ Clips + OZ Vídeo?** O dono falou (27/10) que o OZ Studio mistura os dois. Hoje está registrado que o OZ Vídeo é editor livre e o corte chega pronto do OZ Clips. Confirmar se a escolha de cortes entra no Studio, e se pode haver nota do tipo "gancho forte / se entende sozinho" (está decidido: sem nota de viralidade). Ver `docs/estudos/supoclip.md`.
+- **App de cortes com o OZ Live** (ideia do dono, 27/10): respostas e perguntas em `docs/ideias/app-de-cortes.md`. Já respondido: VOD, só nos pontos marcados, app local (caminho A), hora = tempo da live. Decidido: app próprio e local; nele ajuste rápido, legenda com presets limitados, vinheta e música; refinamento no OZ Vídeo. Decidido também: três níveis (OZ Clips / app novo "OZ Vídeo Viral", provisório / OZ Vídeo) e nota de viral só no app novo. Publicação decidida como objetivo (subir uma vez, agendar em todas, título/tags por rede). Começa com o "assistente de postagem" (sem aprovação das redes); automático depois. Falta: nome; linguagem do OZ Clips (dono confere); relatório de exemplo (dono vai mandar); dados do criador: o dono decidiu não juntar com o OZ Analytics; a IA propõe aba "Desempenho" no app novo com planilhas (confirmar).
 
 - Nome e conteúdo da terceira suíte (OZ Aim, OZ Music, OZ Link) e onde entra o OZ Boost.
 - Monetização depois do lançamento (OZ Suite Pro, packs pagos): ideias em `docs/decisoes.md`, nada decidido.

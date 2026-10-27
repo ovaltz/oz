@@ -18,3 +18,7 @@
 
 ## Referências de produto
 - CapCut (presets de legenda), Animation Composer / Mister Horse (biblioteca de presets e modelo de packs), Opus Clip (análise, sem nota de viralidade), Affinity (suíte unificada), Illustrator (feeling de edição por objeto).
+
+## Estudos de concorrentes (só ideias; código não entra no OZ)
+- SupoClip (AGPL-3.0, acha cortes em vídeo longo, 9:16 com rosto): https://github.com/FujiwaraChoki/supoclip · estudo em `docs/estudos/supoclip.md`
+- YuNet, detector de rosto do OpenCV (MIT), usado pelo SupoClip: https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet
