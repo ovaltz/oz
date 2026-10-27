@@ -162,7 +162,12 @@ O que a IA viu no OZ Analytics (commit `1659d7d`, 24/10):
 Consequência: **as aprovações das redes e as conexões são a parte difícil, e
 o Analytics já está fazendo.** Fazer de novo no app de cortes seria dobrado.
 
-Proposta da IA (decisão do dono):
+**Decisão do dono (27/10): não juntar os apps.** O OZ Analytics continua focado
+em agências; a parte de criador talvez não tivesse apelo como diferencial lá.
+A proposta abaixo ficou **descartada** e foi trocada pela aba "Desempenho"
+(seção seguinte).
+
+Proposta descartada:
 - **Versão criador = um perfil do OZ Analytics** (mesmo núcleo, mesmas
   conexões e aprovações), com telas para o criador: "o que funcionou",
   melhores ganchos, duração e horários.
@@ -173,6 +178,15 @@ Proposta da IA (decisão do dono):
 - Atenção: o Analytics é web e com servidor; o app de cortes é local. A
   ligação entre os dois precisa funcionar sem internet (o app de cortes
   funciona sem o resumo).
+
+## Aba "Desempenho" no app de cortes (proposta da IA, 27/10)
+
+- O criador importa a planilha do YouTube Studio / Instagram / TikTok: sem
+  aprovação das redes, sem servidor, tudo no PC.
+- A nota de viral aprende com os cortes que deram certo com o público dele.
+- Aproveita as ideias do Analytics (ler planilhas, mínimo de dados, gancho
+  fraco) sem código em comum: cada app independente.
+- Conexão direta com as redes: depois, se crescer.
 
 ## Linguagem do OZ Clips
 
@@ -188,4 +202,4 @@ dono confere.
 - **Publicação** direta fica para depois?
 - **Onde está o código** do OZ Live e do OZ Clips (linguagem; formato do relatório).
 - **Relatório de exemplo** do OZ Live: o dono vai gerar e mandar.
-- **Versão criador:** perfil dentro do OZ Analytics ou app próprio?
+- **Aba "Desempenho"** no app de cortes (com planilhas): confirmar.
