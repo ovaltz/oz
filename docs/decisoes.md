@@ -3,6 +3,14 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-26 — Agentes especializados (conversa no Claude Code)
+
+### Decidido pelo dono
+- **Cinco agentes no repositório** (`.claude/agents/`): `testador-de-bugs`, `designer`, `ux-ui`, `professor` (design instrucional: o app ensina como um professor ensinando uma criança) e `revisor-de-codigo`. · Ajudantes com uma função só, chamados pela sessão principal; valem para qualquer sessão do projeto.
+
+### Técnico (a IA decidiu)
+- Só o testador muda arquivos (escreve o teste que falha e o arquivo do bug; corrige só quando a tarefa pede). Designer, UX/UI e professor só leem e propõem; o revisor lê e roda testes. · Decisão de produto continua com o dono; os agentes propõem e recomendam.
+
 ## 2026-10-23 — Formato duplo: cópias sincronizadas (no lugar do espelho)
 
 ### Produto (o dono decidiu)

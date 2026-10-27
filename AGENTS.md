@@ -115,3 +115,4 @@ Fluxo obrigatório:
 | `docs/bugs/` | Um arquivo por bug, com histórico completo. |
 | `docs/testes/` | Roteiros de teste manual e lista de vídeos de teste. |
 | `docs/referencias.md` | Links externos: ArtCraft, protótipo, plano. |
+| `.claude/agents/` | Agentes especializados (testador de bugs, designer, UX/UI, professor, revisor de código). |
