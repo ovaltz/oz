@@ -7,6 +7,8 @@
 - Pesquisa e leitura do código do SupoClip (concorrente de código aberto do OpusClip), porque o dono quer o OZ Studio misturando OZ Clips e OZ Vídeo.
 - Estudo escrito em `docs/estudos/supoclip.md`: o caminho do vídeo longo até os cortes, como a IA escolhe e dá nota, acerto das bordas, enquadramento 9:16 (rosto, fundo desfocado, empilhado, quem fala), comparação com o OZ e 7 ideias.
 
+- Agente `ux-ui` ganhou a linha estilo Apple (sofisticado, intuitivo, minimalista, limpo), pedida pelo dono; decisão em `docs/decisoes.md`.
+
 ## Por quê
 Entender como um produto pronto resolve "achar os cortes" antes de desenhar isso no OZ.
 

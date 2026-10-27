@@ -3,6 +3,12 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-27 — Linha de UX/UI: estilo Apple
+
+### Decidido pelo dono
+- **UX/UI segue uma linha estilo Apple: sofisticado, intuitivo, minimalista e limpo.** Registrado no agente `ux-ui`. · O dono quer apps elegantes e fáceis, com o conteúdo como protagonista.
+- Convive com o que já foi decidido: o feeling do Illustrator vale para *como se edita*; o estilo Apple, para *como a interface se apresenta e se comporta*; a identidade continua OZ (monocromática). Inspirar-se na filosofia da Apple, sem copiar a aparência (SF Symbols, telas, componentes, marca).
+
 ## 2026-10-26 — Agentes especializados (conversa no Claude Code)
 
 ### Decidido pelo dono
