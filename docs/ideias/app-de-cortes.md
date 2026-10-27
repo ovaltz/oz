@@ -1,6 +1,6 @@
 # Ideia: app de cortes alimentado pelo OZ Live
 
-> **Em debate, nada decidido** (conversa com o dono, 27/10/2026).
+> **Em debate** (conversa com o dono, 27/10/2026). Já decidido: app próprio, local, e o que fica nele × no OZ Vídeo (ver abaixo).
 > Inspirado no estudo do SupoClip (`docs/estudos/supoclip.md`).
 
 ## O que o dono descreveu
@@ -95,10 +95,24 @@ confere; a pessoa corrige).
   custo fixo). Primeira versão: exportar pronto + botão que abre a pasta e a
   página de envio de cada rede.
 
+## O que fica em cada app (decidido pelo dono, 27/10)
+
+- **App de cortes (app próprio, novo):** achar os momentos, ajuste rápido do
+  corte, **legenda com alguns presets (mais limitados)**, juntar vídeo/vinheta
+  pronta (abertura/encerramento) e adicionar música. Foco: sair pronto rápido.
+- **OZ Vídeo:** o refinamento: efeitos, transições, motion. O app de cortes
+  manda para ele pelo `.ozvideo`.
+
+Propostas da IA para isso:
+- Música com o "abaixa sozinha na fala" que o OZ Vídeo já tem.
+- Presets de legenda e vinhetas vindos dos mesmos packs (`.ozpack`) do OZ
+  Vídeo; o app de cortes mostra só uma parte.
+- Primeira versão: só música do próprio usuário (biblioteca embutida envolve
+  licença e custo).
+
 ## Perguntas em aberto para o dono
 
-- **App próprio ou dentro do OZ Vídeo?** Nome?
-- **Legenda** no app de cortes + OZ Vídeo, ou só no OZ Vídeo?
-- **Publicação** fica para depois?
-- Em que **linguagem** o OZ Clips foi feito (para compartilhar o download)?
+- **Nome** do app.
+- **Publicação** direta fica para depois?
+- **Linguagem** do OZ Clips (o dono acha que é Rust; vai conferir).
 - **Relatório de exemplo** do OZ Live: o dono vai gerar e mandar.

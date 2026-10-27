@@ -3,7 +3,14 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
-## 2026-10-27 — App de cortes alimentado pelo OZ Live (ideia em debate)
+## 2026-10-27 — App de cortes alimentado pelo OZ Live
+
+### Decidido pelo dono
+- **App próprio, local (no PC), separado do OZ Clips.** · O OZ Clips tem que continuar super simples; somar funções faria ele quebrar com frequência.
+- **Usa o VOD, mas analisa só os pontos marcados** no relatório do OZ Live (hora no tempo da live), não a live inteira.
+- **No app de cortes:** ajuste rápido, legenda com alguns presets (mais limitados), vídeo/vinheta pronta e música. **No OZ Vídeo:** efeitos, transições e motion (o refinamento), recebendo o corte por `.ozvideo`. · Sair pronto rápido num app leve; o editor completo fica para quem quer refinar.
+
+### Ideia inicial
 
 ### Ideias em debate (nada decidido)
 - **Produto próprio para cortes**, inspirado no SupoClip: podcast pela fala; live de jogo pelas marcações do relatório do OZ Live (chat agitado, doações, combos, Live Pix, `!clipe`/"clipa"), analisando minutos antes e depois de cada marcação. Edição simples nele; edição pesada no OZ Vídeo por um `.ozvideo`. Detalhes, caminhos (app OZ do zero × partir do SupoClip/AGPL) e perguntas em `docs/ideias/app-de-cortes.md`.

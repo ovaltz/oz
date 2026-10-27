@@ -113,7 +113,7 @@ Nada pela metade.
 ## Dúvidas abertas para o dono
 
 - **OZ Studio = OZ Clips + OZ Vídeo?** O dono falou (27/10) que o OZ Studio mistura os dois. Hoje está registrado que o OZ Vídeo é editor livre e o corte chega pronto do OZ Clips. Confirmar se a escolha de cortes entra no Studio, e se pode haver nota do tipo "gancho forte / se entende sozinho" (está decidido: sem nota de viralidade). Ver `docs/estudos/supoclip.md`.
-- **App de cortes com o OZ Live** (ideia do dono, 27/10): respostas e perguntas em `docs/ideias/app-de-cortes.md`. Já respondido: VOD, só nos pontos marcados, app local (caminho A), hora = tempo da live. Dentro do OZ Clips descartado (tem que continuar simples). Falta: app próprio ou dentro do OZ Vídeo; legenda; publicação; linguagem do OZ Clips; relatório de exemplo (dono vai mandar).
+- **App de cortes com o OZ Live** (ideia do dono, 27/10): respostas e perguntas em `docs/ideias/app-de-cortes.md`. Já respondido: VOD, só nos pontos marcados, app local (caminho A), hora = tempo da live. Decidido: app próprio e local; nele ajuste rápido, legenda com presets limitados, vinheta e música; refinamento no OZ Vídeo. Falta: nome; publicação; linguagem do OZ Clips (dono confere); relatório de exemplo (dono vai mandar).
 
 - Nome e conteúdo da terceira suíte (OZ Aim, OZ Music, OZ Link) e onde entra o OZ Boost.
 - Monetização depois do lançamento (OZ Suite Pro, packs pagos): ideias em `docs/decisoes.md`, nada decidido.
