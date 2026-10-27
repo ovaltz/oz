@@ -218,8 +218,20 @@ Caminhos para agendar TikTok e Instagram (o YouTube agenda sozinho):
   link do Instagram; servidor para manter e espaço de vídeo (custo cresce).
 - **C. Serviço pronto** (já auditado): mais rápido; mensalidade por usuário.
 
-Proposta da IA: começar pela **A** e deixar a **B** pronta para quando
-houver usuários. Pedir as aprovações cedo (levam semanas).
+**Decidido pelo dono (27/10): começar pelo "assistente de postagem"**, sem
+aprovação das redes. Por rede: um botão abre a página de envio e a pasta com
+o arquivo pronto; "copiar" ao lado de cada texto, na ordem que a rede pede;
+lista por corte (YouTube ✓ · TikTok ✓ · Instagram pendente); data sugerida.
+A pessoa arrasta, cola, põe a data e programa (YouTube Studio, Meta Business
+Suite, TikTok Studio agendam). Uns 30 s por rede.
+
+Depois: postagem automática rede por rede (YouTube primeiro) conforme as
+aprovações saírem; os caminhos A/B/C acima voltam a valer nessa hora. A
+verificação da empresa na Meta (CNPJ, privacidade, termos) é por empresa e
+serve para o OZ Analytics e este app.
+
+Descartado: robô que clica no navegador como se fosse a pessoa (contra as
+regras das redes; pode derrubar a conta do criador; quebra quando o site muda).
 
 ## Linguagem do OZ Clips
 
@@ -232,7 +244,6 @@ dono confere.
 ## Perguntas em aberto para o dono
 
 - **Nome** do app novo ("OZ Vídeo Viral" é provisório).
-- **Publicação:** caminho A, B ou C para o agendamento.
 - **Onde está o código** do OZ Live e do OZ Clips (linguagem; formato do relatório).
 - **Relatório de exemplo** do OZ Live: o dono vai gerar e mandar.
 - **Aba "Desempenho"** no app de cortes (com planilhas): confirmar.
