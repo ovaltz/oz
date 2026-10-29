@@ -91,6 +91,48 @@ marcação ou na mão: motivo e arquivo).
   4. guardar a hora de início que a plataforma informa (quando houver),
      para acertar o zero do VOD.
 
+### Ajustes feitos no OZ Live (29/10, aprovados pelo dono)
+
+Os 4 itens acima estão no código, no worker. Os testes ficam em
+`worker/test/relatorios.test.js` (`npm test`): são 10 testes e todos passam. Antes
+o worker não tinha nenhum teste. A mudança ainda não foi publicada numa versão
+do OZ Live.
+
+1. **Eventos com tempo exato:** o campo novo `eventos` traz `[{t, tipo, plataforma, usuario, ...}]`.
+   - `presente`: com `presente`, `quantidade` e `diamantes`.
+   - `livepix`: com `valor` em R$.
+   - `superchat`: com `valor` como texto da moeda, por exemplo "R$ 10,00".
+   - `bits`: com `bits`.
+   - `clipa`: cada mensagem do chat que bate na lista do "clipa".
+   - Não guarda o texto de nenhuma mensagem.
+   - O Live Pix de teste (botão "testar") não entra.
+   - Os totais ficam no campo novo `doacoes`: `livepix {quantidade, valor}`,
+     `superchat {quantidade}` e `bits {quantidade, total}`.
+   - Live Pix, Super Chat e bits também contam como "presente" na fatia.
+     Assim eles passam a pesar nos melhores momentos, o que antes não acontecia.
+   - Limite de 20.000 eventos por live.
+2. **Fatias no arquivo final:** `fatias` (a curva a cada 10 s) não sai mais
+   ao fechar.
+3. **Combos:** a regra está em `worker/src/combos.js` e é a mesma da Live
+   Infinita.
+   - No TikTok, um combo conta uma vez só, no fim, com a quantidade total.
+   - `diamantes` = valor de um presente × quantidade.
+   - Os outros presentes do TikTok contam na hora.
+   - Sem os campos de combo, a quantidade é deduzida pela contagem.
+   - Presentes das outras plataformas somam direto, como antes.
+4. **Zero do VOD:**
+   - `inicioPlataforma` guarda a primeira hora de início informada por cada plataforma:
+     - Twitch: `started_at`;
+     - Kick: `created_at`, convertido de "AAAA-MM-DD HH:MM:SS" em UTC.
+   - `deslocamentoVodMs` = início do relatório − início na plataforma.
+   - O tempo no VOD é `t + deslocamentoVodMs[plataforma]`.
+   - YouTube e TikTok ainda não informam a hora: nesses, o ajuste manual de
+     diferença continua necessário.
+
+**Relatórios antigos:** continuam abrindo. Os campos novos são opcionais, e um
+relatório antigo ainda aberto é retomado e ganha os campos novos (há testes dos
+dois casos).
+
 ## Como a análise funcionaria (proposta da IA)
 
 As marcações são de momentos que já passaram: o app olha minutos antes e
