@@ -17,6 +17,81 @@
 - Doações, combos de doação e Live Pix.
 - Marcação por comando `!clipe` ou quando alguém escreve "clipa" no chat.
 
+## Relatório do OZ Live
+
+> Conferido no código em 29/10/2026 (worker do OZ Live, Node.js:
+> `ochatz-dashboard/worker/src/relatorios.js`, `melhoresMomentos.js`,
+> `marcador.js`). O código está fora dos repositórios do GitHub, só no PC do dono.
+
+### Arquivo
+
+- **Um JSON por live** em `Documentos\OZ Live\Relatórios\<id>.json`. O `id` é
+  a hora de início em UTC (ex.: `2026-10-29T22-15-03`).
+- A sessão começa no **primeiro aviso de live iniciada ou na primeira
+  mensagem de chat**. Ela fecha **só no botão** "Encerrar live e ver
+  relatório": o fim da live na plataforma é ignorado. Se o OZ Live reinicia
+  no meio, ele retoma o mesmo arquivo (o arquivo ainda está sem `fim`).
+- O arquivo é gravado a cada 15 s enquanto a live está aberta, e de novo ao
+  fechar.
+- Campos principais:
+  - `inicio`, `fim`, `duracaoMs`, `plataformas`, `titulos`;
+  - totais: `mensagens`, `chattersUnicos`, `topChatters`, `presentes`
+    (quantidade e diamantes por plataforma), `seguidores`, `membros`,
+    `viewers` (pico e média), `comandos`, `raids`;
+  - listas com tempo: `listaMarcadores`, `listaClipes`, `listaReplays`;
+  - `melhoresMomentos`: até 20, calculados ao fechar.
+- **Ao fechar, as `fatias` saem do arquivo.** Com elas saem a curva de
+  eventos a cada 10 s, a lista completa de chatters e o histórico de
+  viewers. Só ficam os totais e os melhores momentos.
+
+### Como marca o tempo
+
+- `t` = **milissegundos desde o `inicio` da sessão**, medido pelo relógio do
+  PC (`Date.now() - inicio`). As marcações também guardam `em` (data e hora
+  ISO, em UTC).
+- A live é dividida em **fatias de 10 s**: fatia `i` = `t` de `i×10 s` a
+  `(i+1)×10 s`. Melhores momentos guardam `inicioMs`/`fimMs` e o mesmo tempo
+  em texto (`inicio`/`fim`, `HH:MM:SS`).
+- **Cuidado para o app de cortes:** o zero do relatório é quando o OZ Live
+  viu a live (aviso de início ou primeira mensagem), **não o zero do VOD**.
+  Abrir o OZ Live depois de começar, ou o chat demorar, desloca tudo. Somar
+  isso ao atraso da transmissão (ver "Fluxo proposto"): o ajuste de diferença
+  é obrigatório.
+- O `.txt` de marcações (`Documentos\OZ Live\Marcações`) usa **outro zero**: a
+  última conexão de plataforma. O tempo do `.txt` e o do JSON podem não bater;
+  o app de cortes deve ler o JSON.
+
+### Como grava cada marcação
+
+| Marcação | O que o relatório guarda | Precisão do tempo |
+| --- | --- | --- |
+| **Chat agitado** | Não é uma marcação. Cada mensagem conta +1 na fatia. Ao fechar, cada fatia ganha uma nota (pesos: chat 1, seguidor 3, presente 5, membro 8, "clipa" 10, raid 25, diamante 0,05, gente entrando 2). Vira **pico** se a nota for ≥ 12 e ≥ 2,5× a média dos 10 min anteriores; picos a menos de 30 s se juntam. Entra em `melhoresMomentos` com o motivo "chat acelerado". | Fatia de 10 s |
+| **"clipa" escrito no chat** | Mensagem que bate na lista ("clipa", "clipe", "cortou", "que jogada", "olha isso", "insano", "absurdo", "kkkk", "gg"…) conta na fatia como `clipes` (peso 10). **Não guarda a mensagem, o autor nem o segundo exato**: só aparece como motivo "o chat pediu clipe" num melhor momento. | Fatia de 10 s, e só se virar pico |
+| **`!clipa` / `!clipe` (comando)** | É uma regra do bot com a ação "marcar tempo". O nome do comando é o que o dono configurou (o exemplo do código é `!clipa`). O texto depois do comando vira o rótulo. Grava em `listaMarcadores` `{t, rotulo, em}`, igual ao botão do Dashboard e ao atalho do OZ Keys. Não guarda quem marcou nem por onde. Marcação a até 30 s de um pico vira momento **"duplo"**; sozinha vira **"manual"**. | Segundo exato (ms) |
+| **Doação / presente** (TikTok, Kick, presente de inscrição na Twitch, Gamerfy) | Soma `quantidade` e `diamantes` nos totais e na fatia. **Não fica uma lista de presentes** (quem, o quê, quanto, quando). | Fatia de 10 s, e só se virar pico |
+| **Combo** (TikTok) | Não tem tratamento próprio no relatório. O TikTok manda o mesmo presente várias vezes com a contagem subindo, e o relatório **soma todas** (combo de 5 conta 1+2+3+4+5 = 15). Os diamantes somam o valor de um presente a cada aviso. **Os totais de combo saem inflados.** (A Live Infinita já trata isso direito; o relatório não.) | Fatia de 10 s |
+| **Live Pix** | **Não entra no relatório.** O evento existe (alerta, ranking, Live Infinita), mas o relatório ignora. O mesmo vale para Super Chat (YouTube) e bits (Twitch). | — |
+
+Também com tempo exato: `listaClipes` (clipe criado pela Gamerfy: título,
+link, autor) e `listaReplays` (Replay Buffer do OBS salvo num pico, numa
+marcação ou na mão: motivo e arquivo).
+
+### O que isso muda no app de cortes
+
+- **Prontos para usar:** `listaMarcadores` (tempo exato), `listaClipes`,
+  `listaReplays` e `melhoresMomentos` (janela de 10 s ou mais, com motivos e
+  tipo duplo/automático/manual).
+- **Faltam para a análise descrita acima.** Proposta da IA; mexe no OZ Live
+  e precisa do OK do dono:
+  1. lista de eventos com tempo exato: presente (valor; combo contado uma
+     vez, no fim), Live Pix, Super Chat, bits e cada "clipa" do chat (sem
+     guardar o texto inteiro);
+  2. manter as `fatias` no arquivo final (curva do chat para achar começo e
+     fim; um número por 10 s, pouco espaço);
+  3. corrigir a soma dos combos;
+  4. guardar a hora de início que a plataforma informa (quando houver),
+     para acertar o zero do VOD.
+
 ## Como a análise funcionaria (proposta da IA)
 
 As marcações são de momentos que já passaram: o app olha minutos antes e
@@ -238,11 +313,15 @@ regras das redes; pode derrubar a conta do criador; quebra quando o site muda).
 O repositório `ovaltz/oz-suite` (público) só tem o arquivo de atualização do
 app "OZ Suite", feito em **Tauri** (Rust por baixo, tela em web). O código do
 OZ Clips e do OZ Live não está nos repositórios que a IA consegue ver
-(`oz`, `oz-agencia`, `oz-analytics`, `oz-suite`). Provável Rust (Tauri); o
-dono confere.
+(`oz`, `oz-agencia`, `oz-analytics`, `oz-suite`).
+
+Conferido no PC do dono (29/10): **OZ Clips é Python** (tela web em pywebview,
+empacotado com PyInstaller). O **OZ Live** tem a tela em Tauri e o worker
+(chat, relatórios) em **Node.js**.
 
 ## Perguntas em aberto para o dono
 
 - **Nome** do app novo ("OZ Vídeo Viral" é provisório).
-- **Onde está o código** do OZ Live e do OZ Clips (linguagem; formato do relatório).
-- **Relatório de exemplo** do OZ Live: o dono vai gerar e mandar.
+- **Onde está o código** do OZ Clips (o do OZ Live e o formato do relatório: ver "Relatório do OZ Live").
+- **Relatório de exemplo** do OZ Live: o dono vai gerar e mandar (a pasta está vazia neste PC).
+- **Completar o relatório** do OZ Live com os eventos que faltam (ver "O que isso muda no app de cortes").
