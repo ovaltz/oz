@@ -3,6 +3,11 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-10-29 — Relatório do OZ Live completado para o app de cortes
+
+### Decidido pelo dono
+- **Aprovados os 4 ajustes no OZ Live:** (1) gravar cada evento com o tempo exato: presente (combo contado uma vez, no fim), Live Pix, Super Chat, bits e cada "clipa" do chat (sem guardar o texto inteiro); (2) manter as `fatias` (curva a cada 10 s) no arquivo final; (3) corrigir a soma dos combos; (4) guardar a hora de início informada pela plataforma, para acertar o zero do VOD. · Sem isso o app de cortes não acha o segundo certo nem o começo e o fim dos momentos. O código do OZ Live só está no PC do dono: os ajustes são feitos numa sessão lá.
+
 ## 2026-10-27 — Designer na linha Apple e design do dia a dia com a IA
 
 ### Decidido pelo dono

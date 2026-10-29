@@ -81,8 +81,7 @@ marcação ou na mão: motivo e arquivo).
 - **Prontos para usar:** `listaMarcadores` (tempo exato), `listaClipes`,
   `listaReplays` e `melhoresMomentos` (janela de 10 s ou mais, com motivos e
   tipo duplo/automático/manual).
-- **Faltam para a análise descrita acima.** Proposta da IA; mexe no OZ Live
-  e precisa do OK do dono:
+- **Faltam para a análise descrita acima.** **Aprovados pelo dono em 29/10** (feitos numa sessão no PC):
   1. lista de eventos com tempo exato: presente (valor; combo contado uma
      vez, no fim), Live Pix, Super Chat, bits e cada "clipa" do chat (sem
      guardar o texto inteiro);
