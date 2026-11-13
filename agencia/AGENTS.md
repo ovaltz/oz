@@ -16,7 +16,8 @@ sem jargão desnecessário.
 ## 1. Começo de toda sessão
 
 1. Leia `agencia/docs/estado.md` (onde paramos).
-2. Leia a última entrada em `agencia/docs/sessoes/`.
+2. Leia a última entrada em `agencia/docs/sessoes/` e `agencia/docs/aprendizados-do-analytics.md`
+   (o que já aprendemos no OZ Analytics e como os dois apps vão conversar).
 3. Se a tarefa tocar numa decisão de produto, confira `agencia/docs/decisoes.md`
    e `agencia/docs/escopo.md`.
 4. Diga em uma ou duas frases o que vai fazer antes de começar.
