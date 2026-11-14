@@ -1,6 +1,6 @@
 # Estado do projeto
 
-> Atualizado em: 2026-10-27 · por: Claude Code (estudo do SupoClip)
+> Atualizado em: 2026-11-13 · por: Claude Code (Cortes dentro do OZ Vídeo)
 
 ## Onde estamos
 
@@ -92,6 +92,22 @@ Nada pela metade.
 
 - Mudanças feitas dentro do motion são gravadas na hora no `.ozmotion` (não entram no "•" de não salvo).
 - Legendas: transcrição real conferida em 22/10 (whisper-base, fala em português de 10 s em 2,5 s; vícios "né"/"tipo" achados). Falta testar com vídeo gravado de verdade (áudio de câmera/microfone).
+
+## Cortes (13/11): primeira versão feita
+
+Decisão do dono: os cortes estilo OpusClip ficam **dentro do OZ Vídeo** (não num app separado), completos já na primeira versão. Feito e no Git:
+
+- **Motor** (`cortes.rs`): pela fala (blocos de 12 min para o Claude, nota 0–100, repetidos tirados, bordas em frases) e pela live (relatório do OZ Live: clipa, marcação, doação e chat agitado viram janelas juntadas e ordenadas pela força).
+- **Montagem** (`cortes_fluxo.rs`): cada corte vira um projeto aparado, com a fala guardada, legenda e formato 9:16.
+- **Tela** (`app/cortes_tela.rs`, botão "Achar cortes num vídeo longo" na tela inicial): vídeo + relatório com ajuste de diferença → análise em segundo plano com progresso e cancelar → lista (nota, título, duração, motivos, prévia por quadro, editar título/descrição/começo/fim) → exportar os aprovados em 9:16 (legenda de preset + seguir rosto) ou abrir um corte no editor.
+- **Sem chave do Claude:** live funciona (momentos sem título e sem nota); fala vai "pelo site", parte por parte.
+- **IA** (`ia.rs`): `pedir_json`, `pedido_site`, `achar_json` servem para qualquer tarefa.
+- Conferido de ponta a ponta com um vídeo real de 2 min e um relatório de exemplo: 2 momentos, 2 arquivos 1080×1920 com legenda. Roteiro para o dono: `docs/testes/roteiro-cortes.md`.
+- Atalhos de conferência sem mouse: `--cortes --cortes-video=<arquivo> --cortes-relatorio=<json> --cortes-analisar --cortes-exportar`.
+
+**Ainda não testado:** o caminho pela fala com a chave do Claude numa chamada real (este PC não tem chave salva); "pelo site" e "Abrir no editor" só passaram pela compilação e pelos testes de lógica; live longa de verdade com relatório real.
+
+**Falta / depois:** prévia com som e play; link do VOD baixando só as janelas; aba Desempenho; publicação direta; trocar o detector de rosto pelo YuNet; relatório com `deslocamentoVodMs` de várias plataformas (hoje usa "obs" ou o primeiro).
 
 ## Próximo passo
 

@@ -79,6 +79,7 @@ pub(super) struct TelaCortes {
     /// Onde a prévia está dentro do corte (0 a 1).
     previa_pos: f32,
     feitos: Vec<String>,
+    pub(super) auto_exportar: bool,
 }
 
 impl Default for TelaCortes {
@@ -105,6 +106,7 @@ impl Default for TelaCortes {
             previa: None,
             previa_pos: 0.0,
             feitos: Vec::new(),
+            auto_exportar: false,
         }
     }
 }
@@ -184,6 +186,10 @@ impl OzVideo {
 
     fn cortes_escolher_video(&mut self) {
         let Some(p) = rfd::FileDialog::new().set_title("Vídeo para cortar").add_filter("Vídeo", &["mp4", "mov", "mkv", "webm", "m4v", "avi", "ts", "flv"]).pick_file() else { return };
+        self.cortes_carregar_video(p);
+    }
+
+    pub(super) fn cortes_carregar_video(&mut self, p: PathBuf) {
         match cortes_fluxo::abrir_video(&p.to_string_lossy(), "cortes") {
             Ok((s, dur)) => {
                 let c = &mut self.cortes;
@@ -210,6 +216,10 @@ impl OzVideo {
             }
         }
         let Some(p) = d.pick_file() else { return };
+        self.cortes_carregar_relatorio(p);
+    }
+
+    pub(super) fn cortes_carregar_relatorio(&mut self, p: PathBuf) {
         match std::fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| cortes::ler_relatorio(&t)) {
             Ok(r) => {
                 // gravação do OBS começa junto com a live; VOD da plataforma tem a diferença medida
@@ -223,7 +233,7 @@ impl OzVideo {
     }
 
     /// Começa a análise: baixa o modelo de fala se faltar, depois ouve o vídeo.
-    fn cortes_analisar(&mut self) {
+    pub(super) fn cortes_analisar(&mut self) {
         let pronto = self.transcritor_teste.is_some() || transcricao::modelos().iter().any(|m| m.id == MODELO_FALA && m.baixado);
         if !pronto {
             self.cortes.estado = Estado::BaixandoModelo(transcricao::baixar(MODELO_FALA));
@@ -549,13 +559,26 @@ impl OzVideo {
     pub(super) fn tela_cortes(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         self.cortes_andar(&ctx);
+        // `--cortes-exportar` (conferência sem mouse): exporta os aprovados assim que a lista chega
+        if self.cortes.auto_exportar && matches!(self.cortes.estado, Estado::Lista) && !self.cortes.itens.is_empty() {
+            self.cortes.auto_exportar = false;
+            let ordem = self.cortes.itens.iter().enumerate().filter(|(_, i)| i.aprovado).map(|(k, _)| k).collect();
+            self.cortes_comecar_fila(ordem, false);
+        }
         if self.tela != Tela::Cortes {
             return; // abriu no editor
         }
         if let (Some(q), Some(s)) = (&mut self.cortes.quadros, &self.cortes.sessao) {
             q.acompanhar(s, &ctx);
         }
-        let area = ui.max_rect().shrink2(vec2(32.0, 24.0));
+        // a lista usa a janela toda; os outros passos ficam numa coluna no meio, como a entrada
+        let cheio = ui.max_rect().shrink2(vec2(32.0, 24.0));
+        let area = if matches!(self.cortes.estado, Estado::Lista) {
+            cheio
+        } else {
+            let largura = 760.0_f32.min(cheio.width());
+            Rect::from_min_size(Pos2::new(cheio.center().x - largura / 2.0, cheio.top() + (cheio.height() * 0.12).min(90.0)), vec2(largura, cheio.height()))
+        };
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::top_down(egui::Align::Min)));
         let ui = &mut ui;
 
@@ -777,7 +800,7 @@ impl OzVideo {
         let esq = (largura * 0.48).clamp(380.0, 620.0);
         ui.horizontal_top(|ui| {
             // ---- lista ----
-            ui.allocate_ui(vec2(esq, altura), |ui| {
+            ui.allocate_ui_with_layout(vec2(esq, altura), egui::Layout::top_down(egui::Align::Min), |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     let c = &mut self.cortes;
                     for i in 0..c.itens.len() {
@@ -815,7 +838,7 @@ impl OzVideo {
             });
             ui.add_space(20.0);
             // ---- detalhe ----
-            ui.allocate_ui(vec2(ui.available_width(), altura), |ui| {
+            ui.allocate_ui_with_layout(vec2(ui.available_width(), altura), egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.vertical(|ui| {
                     self.cortes_ui_previa(ui);
                     let c = &mut self.cortes;

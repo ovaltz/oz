@@ -371,6 +371,17 @@ impl OzVideo {
         app.recarregar();
         if args.iter().any(|a| a == "--cortes") {
             app.abrir_cortes();
+            // conferência sem mouse: --cortes-video=<arquivo> --cortes-relatorio=<json> --cortes-analisar --cortes-exportar
+            if let Some(v) = args.iter().find_map(|a| a.strip_prefix("--cortes-video=")) {
+                app.cortes_carregar_video(std::path::PathBuf::from(v));
+            }
+            if let Some(r) = args.iter().find_map(|a| a.strip_prefix("--cortes-relatorio=")) {
+                app.cortes_carregar_relatorio(std::path::PathBuf::from(r));
+            }
+            app.cortes.auto_exportar = args.iter().any(|a| a == "--cortes-exportar");
+            if args.iter().any(|a| a == "--cortes-analisar") {
+                app.cortes_analisar();
+            }
         }
         if args.iter().any(|a| a == "--midia") {
             app.mostrar_aba(AbaEsquerda::Midia);
