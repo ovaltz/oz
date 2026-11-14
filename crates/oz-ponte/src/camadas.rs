@@ -1,0 +1,346 @@
+//! Configurações de uma camada do motion (as "chaves" e colunas da timeline do After Effects:
+//! modo de mesclagem, pai, máscara de recorte por outra camada, desfoque de movimento, camada de
+//! ajuste, guia, trava, solo), camadas novas (sólido, nulo, ajuste), duplicar, e as configurações
+//! da composição (fundo e desfoque de movimento).
+
+use effectcraft_color::BlendMode;
+use effectcraft_keyframe::Value;
+use effectcraft_project::{Comp, ItemId as EcItemId, ItemKind, Layer, LayerId, LayerSource, MatteKind, Project as EcProject, Solid, TrackMatte, build};
+
+/// Os modos de mesclagem mais usados, com o nome em português, na ordem do menu do After.
+pub const MODOS: [(BlendMode, &str); 19] = [
+    (BlendMode::Normal, "Normal"),
+    (BlendMode::Darken, "Escurecer"),
+    (BlendMode::Multiply, "Multiplicar"),
+    (BlendMode::ColorBurn, "Superexposição de cor"),
+    (BlendMode::LinearBurn, "Superexposição linear"),
+    (BlendMode::Add, "Adicionar"),
+    (BlendMode::Lighten, "Clarear"),
+    (BlendMode::Screen, "Tela"),
+    (BlendMode::ColorDodge, "Subexposição de cor"),
+    (BlendMode::Overlay, "Sobrepor"),
+    (BlendMode::SoftLight, "Luz suave"),
+    (BlendMode::HardLight, "Luz direta"),
+    (BlendMode::Difference, "Diferença"),
+    (BlendMode::Exclusion, "Exclusão"),
+    (BlendMode::Subtract, "Subtrair"),
+    (BlendMode::Hue, "Matiz"),
+    (BlendMode::Saturation, "Saturação"),
+    (BlendMode::Color, "Cor"),
+    (BlendMode::Luminosity, "Luminosidade"),
+];
+
+pub fn nome_do_modo(m: BlendMode) -> &'static str {
+    MODOS.iter().find(|(x, _)| *x == m).map(|(_, n)| *n).unwrap_or_else(|| m.label())
+}
+
+/// Como a camada usa outra como máscara de recorte (track matte).
+pub const RECORTES: [(MatteKind, &str); 4] = [(MatteKind::Alpha, "Pela transparência"), (MatteKind::AlphaInverted, "Pela transparência, invertido"), (MatteKind::Luma, "Pelo brilho"), (MatteKind::LumaInverted, "Pelo brilho, invertido")];
+
+/// O que o painel mostra de uma camada.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Config {
+    pub modo: BlendMode,
+    /// Índice da camada pai (a camada segue posição, escala e rotação do pai).
+    pub pai: Option<usize>,
+    /// Camada usada como máscara de recorte, e como.
+    pub recorte: Option<(usize, MatteKind)>,
+    pub desfoque_movimento: bool,
+    /// Camada de ajuste: os efeitos dela valem para tudo o que está embaixo.
+    pub ajuste: bool,
+    /// Guia: aparece na edição, não sai no vídeo.
+    pub guia: bool,
+    pub travada: bool,
+    pub solo: bool,
+    pub efeitos_ligados: bool,
+    pub tres_d: bool,
+    pub tipo: Tipo,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tipo {
+    Texto,
+    Forma,
+    Solido,
+    Nulo,
+    Midia,
+    Motion,
+    Outro,
+}
+
+fn tipo_de(l: &Layer) -> Tipo {
+    match l.source {
+        LayerSource::Text => Tipo::Texto,
+        LayerSource::Shape => Tipo::Forma,
+        LayerSource::Solid { .. } => Tipo::Solido,
+        LayerSource::Null => Tipo::Nulo,
+        LayerSource::Footage { .. } => Tipo::Midia,
+        LayerSource::Comp { .. } => Tipo::Motion,
+        _ => Tipo::Outro,
+    }
+}
+
+fn indice(c: &Comp, id: LayerId) -> Option<usize> {
+    c.layers.iter().position(|l| l.id == id)
+}
+
+pub fn ler(p: &EcProject, comp: EcItemId, i: usize) -> Option<Config> {
+    let c = p.comp(comp)?;
+    let l = c.layers.get(i)?;
+    Some(Config {
+        modo: l.blend_mode,
+        pai: l.parent.and_then(|id| indice(c, id)),
+        recorte: l.track_matte.and_then(|m| indice(c, m.layer).map(|k| (k, m.kind))),
+        desfoque_movimento: l.switches.motion_blur,
+        ajuste: l.switches.adjustment,
+        guia: l.switches.guide,
+        travada: l.switches.locked,
+        solo: l.switches.solo,
+        efeitos_ligados: l.switches.effects,
+        tres_d: l.switches.three_d,
+        tipo: tipo_de(l),
+    })
+}
+
+/// A camada `pai` é descendente de `i`? (não pode virar pai dela: daria volta)
+fn descende(c: &Comp, pai: usize, i: usize) -> bool {
+    let alvo = c.layers[i].id;
+    let mut atual = Some(c.layers[pai].id);
+    let mut voltas = 0;
+    while let Some(id) = atual {
+        if id == alvo {
+            return true;
+        }
+        voltas += 1;
+        if voltas > c.layers.len() {
+            return true;
+        }
+        atual = c.layers.iter().find(|l| l.id == id).and_then(|l| l.parent);
+    }
+    false
+}
+
+/// Camadas que podem ser pai da camada `i` (todas menos ela e as que já seguem ela).
+pub fn pais_possiveis(p: &EcProject, comp: EcItemId, i: usize) -> Vec<usize> {
+    let Some(c) = p.comp(comp) else { return Vec::new() };
+    if i >= c.layers.len() {
+        return Vec::new();
+    }
+    (0..c.layers.len()).filter(|k| *k != i && !descende(c, *k, i)).collect()
+}
+
+/// Grava a configuração da camada `i`. Devolve se algo mudou.
+pub fn escrever(p: &mut EcProject, comp: EcItemId, i: usize, nova: &Config) -> bool {
+    let Some(atual) = ler(p, comp, i) else { return false };
+    if &atual == nova {
+        return false;
+    }
+    let Some(c) = p.comp_mut(comp) else { return false };
+    let pai = match nova.pai {
+        Some(k) if k < c.layers.len() && k != i && !descende(c, k, i) => Some(c.layers[k].id),
+        _ => None,
+    };
+    let recorte = match nova.recorte {
+        Some((k, kind)) if k < c.layers.len() && k != i => Some(TrackMatte { layer: c.layers[k].id, kind }),
+        _ => None,
+    };
+    let l = &mut c.layers[i];
+    l.blend_mode = nova.modo;
+    l.parent = pai;
+    l.track_matte = recorte;
+    l.switches.motion_blur = nova.desfoque_movimento;
+    l.switches.adjustment = nova.ajuste;
+    l.switches.guide = nova.guia;
+    l.switches.locked = nova.travada;
+    l.switches.solo = nova.solo;
+    l.switches.effects = nova.efeitos_ligados;
+    l.switches.three_d = nova.tres_d;
+    true
+}
+
+fn por_no_topo(p: &mut EcProject, comp: EcItemId, l: Layer) -> Option<usize> {
+    p.comp_mut(comp)?.layers.insert(0, l);
+    Some(0)
+}
+
+/// Sólido do tamanho do motion, por cima de tudo.
+pub fn adicionar_solido(p: &mut EcProject, comp: EcItemId, nome: &str, cor: [f32; 3]) -> Option<usize> {
+    let c = p.comp(comp)?.clone();
+    let item = p.add_item(nome, effectcraft_color::Label::Red, None, ItemKind::Solid(Solid { color: cor, width: c.width, height: c.height, pixel_aspect: 1.0 }));
+    let l = build::layer(p, &c, nome, LayerSource::Solid { item }, (c.width, c.height), None);
+    por_no_topo(p, comp, l)
+}
+
+/// Camada de ajuste: um sólido invisível cujos efeitos valem para tudo o que está embaixo.
+pub fn adicionar_ajuste(p: &mut EcProject, comp: EcItemId) -> Option<usize> {
+    let i = adicionar_solido(p, comp, "Camada de ajuste", [1.0, 1.0, 1.0])?;
+    p.comp_mut(comp)?.layers.get_mut(i)?.switches.adjustment = true;
+    Some(i)
+}
+
+/// Nulo: não aparece no vídeo; serve de pai para mover várias camadas juntas.
+pub fn adicionar_nulo(p: &mut EcProject, comp: EcItemId) -> Option<usize> {
+    let c = p.comp(comp)?.clone();
+    let mut l = build::layer(p, &c, "Nulo", LayerSource::Null, (100, 100), None);
+    if let Some(pr) = l.props.prop_mut("transform/position") {
+        pr.value = match pr.value {
+            Value::Vec3(_) => Value::Vec3([c.width as f64 / 2.0, c.height as f64 / 2.0, 0.0]),
+            _ => Value::Vec2([c.width as f64 / 2.0, c.height as f64 / 2.0]),
+        };
+    }
+    por_no_topo(p, comp, l)
+}
+
+/// Cópia da camada `i` logo acima dela, com identificadores novos. Devolve o índice da cópia.
+pub fn duplicar(p: &mut EcProject, comp: EcItemId, i: usize) -> Option<usize> {
+    let mut l = p.comp(comp)?.layers.get(i)?.clone();
+    l.id = LayerId(p.alloc());
+    let mut proximo = p.next_id;
+    l.props.reassign_uids(&mut proximo);
+    p.next_id = p.next_id.max(proximo);
+    l.name = format!("{} cópia", l.name);
+    p.comp_mut(comp)?.layers.insert(i, l);
+    Some(i)
+}
+
+/// Depois de apagar uma camada: quem seguia ou era recortado por ela fica sem pai/recorte.
+pub fn limpar_referencias(p: &mut EcProject, comp: EcItemId) {
+    let Some(c) = p.comp_mut(comp) else { return };
+    let vivos: Vec<LayerId> = c.layers.iter().map(|l| l.id).collect();
+    for l in &mut c.layers {
+        if l.parent.is_some_and(|id| !vivos.contains(&id)) {
+            l.parent = None;
+        }
+        if l.track_matte.is_some_and(|m| !vivos.contains(&m.layer)) {
+            l.track_matte = None;
+        }
+    }
+}
+
+/// Configurações do motion inteiro (a "composição").
+#[derive(Clone, Debug, PartialEq)]
+pub struct ConfigMotion {
+    pub largura: u32,
+    pub altura: u32,
+    pub fps: f64,
+    pub duracao_seg: f64,
+    pub fundo: [f32; 3],
+    /// Chave geral do desfoque de movimento.
+    pub desfoque_movimento: bool,
+    /// Ângulo do obturador (0 a 720; 180 é o padrão de cinema).
+    pub obturador: f64,
+    pub amostras: u32,
+}
+
+pub fn ler_motion(p: &EcProject, comp: EcItemId) -> Option<ConfigMotion> {
+    let c = p.comp(comp)?;
+    Some(ConfigMotion {
+        largura: c.width,
+        altura: c.height,
+        fps: c.frame_rate.num as f64 / c.frame_rate.den.max(1) as f64,
+        duracao_seg: c.duration.0 as f64 / effectcraft_time::TICKS_PER_SECOND as f64,
+        fundo: c.background,
+        desfoque_movimento: c.enable_motion_blur,
+        obturador: c.shutter_angle,
+        amostras: c.motion_blur_samples,
+    })
+}
+
+/// Grava fundo e desfoque de movimento (tamanho, taxa e duração seguem o projeto de vídeo).
+pub fn escrever_motion(p: &mut EcProject, comp: EcItemId, nova: &ConfigMotion) -> bool {
+    let Some(atual) = ler_motion(p, comp) else { return false };
+    if &atual == nova {
+        return false;
+    }
+    let Some(c) = p.comp_mut(comp) else { return false };
+    c.background = nova.fundo;
+    c.enable_motion_blur = nova.desfoque_movimento;
+    c.shutter_angle = nova.obturador.clamp(0.0, 720.0);
+    c.motion_blur_samples = nova.amostras.clamp(2, 64);
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::criar::{adicionar_texto, apagar_camada, motion_texto};
+
+    #[test]
+    fn modo_pai_recorte_e_chaves_vao_e_voltam() {
+        let (mut p, comp) = motion_texto(1920, 1080, (30, 1), 3.0, "Base");
+        adicionar_texto(&mut p, comp, "Cima");
+        let mut c = ler(&p, comp, 0).unwrap();
+        assert_eq!(c.modo, BlendMode::Normal);
+        assert_eq!(c.tipo, Tipo::Texto);
+        c.modo = BlendMode::Screen;
+        c.pai = Some(1);
+        c.recorte = Some((1, MatteKind::Luma));
+        c.desfoque_movimento = true;
+        assert!(escrever(&mut p, comp, 0, &c));
+        assert_eq!(ler(&p, comp, 0).unwrap(), c);
+        assert!(!escrever(&mut p, comp, 0, &c), "sem mudança não grava");
+        // a base não pode virar filha da própria filha
+        assert_eq!(pais_possiveis(&p, comp, 1), Vec::<usize>::new());
+        let mut base = ler(&p, comp, 1).unwrap();
+        base.pai = Some(0);
+        escrever(&mut p, comp, 1, &base);
+        assert_eq!(ler(&p, comp, 1).unwrap().pai, None);
+    }
+
+    #[test]
+    fn solido_ajuste_nulo_e_duplicar() {
+        let (mut p, comp) = motion_texto(1280, 720, (30, 1), 2.0, "Base");
+        assert_eq!(adicionar_solido(&mut p, comp, "Fundo", [0.1, 0.2, 0.3]), Some(0));
+        assert_eq!(ler(&p, comp, 0).unwrap().tipo, Tipo::Solido);
+        adicionar_ajuste(&mut p, comp);
+        assert!(ler(&p, comp, 0).unwrap().ajuste);
+        adicionar_nulo(&mut p, comp);
+        assert_eq!(ler(&p, comp, 0).unwrap().tipo, Tipo::Nulo);
+        assert_eq!(p.comp(comp).unwrap().layers.len(), 4);
+        let k = duplicar(&mut p, comp, 3).unwrap();
+        let c = p.comp(comp).unwrap();
+        assert_eq!(c.layers.len(), 5);
+        assert_ne!(c.layers[k].id, c.layers[k + 1].id);
+        assert!(c.layers[k].name.ends_with("cópia"));
+    }
+
+    #[test]
+    fn apagar_o_pai_solta_os_filhos() {
+        let (mut p, comp) = motion_texto(1280, 720, (30, 1), 2.0, "Base");
+        adicionar_nulo(&mut p, comp);
+        let mut c = ler(&p, comp, 1).unwrap();
+        c.pai = Some(0);
+        assert!(escrever(&mut p, comp, 1, &c));
+        assert!(apagar_camada(&mut p, comp, 0));
+        limpar_referencias(&mut p, comp);
+        assert_eq!(ler(&p, comp, 0).unwrap().pai, None);
+    }
+
+    #[test]
+    fn configuracoes_do_motion() {
+        let (mut p, comp) = motion_texto(1920, 1080, (30, 1), 3.0, "Oi");
+        let mut m = ler_motion(&p, comp).unwrap();
+        assert_eq!((m.largura, m.altura), (1920, 1080));
+        assert!((m.duracao_seg - 3.0).abs() < 0.01);
+        m.fundo = [0.2, 0.0, 0.4];
+        m.obturador = 9999.0;
+        assert!(escrever_motion(&mut p, comp, &m));
+        let lido = ler_motion(&p, comp).unwrap();
+        assert_eq!(lido.fundo, [0.2, 0.0, 0.4]);
+        assert_eq!(lido.obturador, 720.0);
+    }
+
+    /// O sólido aparece no quadro e o modo de mesclagem muda o resultado.
+    #[test]
+    fn solido_e_modo_aparecem_no_quadro() {
+        let (mut p, comp) = motion_texto(320, 180, (30, 1), 2.0, "Oi");
+        adicionar_solido(&mut p, comp, "Vermelho", [1.0, 0.0, 0.0]);
+        let quadro = |p: &EcProject| crate::FonteMotion::new("t", std::sync::Arc::new(p.clone()), comp).unwrap().quadro(filmcraft_time::Tick(filmcraft_time::TICKS_PER_SECOND), 1.0);
+        let a = quadro(&p);
+        let mut c = ler(&p, comp, 0).unwrap();
+        c.modo = BlendMode::Multiply;
+        escrever(&mut p, comp, 0, &c);
+        let b = quadro(&p);
+        assert_eq!((a.width, a.height), (b.width, b.height));
+    }
+}

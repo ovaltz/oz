@@ -16,7 +16,9 @@
 
 pub mod adaptar;
 pub mod after;
+pub mod camadas;
 pub mod criar;
+pub mod efeitos;
 pub mod formas;
 pub mod legendas;
 pub mod propriedades;
