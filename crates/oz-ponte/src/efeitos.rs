@@ -14,9 +14,67 @@ use crate::timeline_motion::MapaTempo;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Info {
     pub id: &'static str,
+    /// Nome em português (o do After quando ainda não há tradução).
     pub nome: &'static str,
+    /// O nome no After Effects (para quem vem de lá e para a busca).
+    pub nome_after: &'static str,
+    /// O que o efeito faz, numa frase.
+    pub descricao: &'static str,
     /// Categoria, já em português.
     pub categoria: &'static str,
+}
+
+/// Nome em português e explicação de cada efeito, pelo nome do After (`dados/efeitos_pt.tsv`).
+fn tabela_efeitos() -> &'static std::collections::HashMap<&'static str, (&'static str, &'static str)> {
+    static T: std::sync::OnceLock<std::collections::HashMap<&'static str, (&'static str, &'static str)>> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        include_str!("dados/efeitos_pt.tsv")
+            .lines()
+            .filter_map(|l| {
+                let mut c = l.split('\t');
+                Some((c.next()?.trim(), (c.next()?.trim(), c.next().unwrap_or("").trim())))
+            })
+            .collect()
+    })
+}
+
+/// Nomes de parâmetro em português, pelo nome do After (`dados/parametros_pt.tsv`).
+fn tabela_parametros() -> &'static std::collections::HashMap<&'static str, &'static str> {
+    static T: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static str>> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        include_str!("dados/parametros_pt.tsv")
+            .lines()
+            .filter_map(|l| {
+                let mut c = l.split('\t');
+                Some((c.next()?.trim(), c.next()?.trim()))
+            })
+            .collect()
+    })
+}
+
+/// O nome em português de um efeito do After (ou o próprio nome, se ainda não traduzido).
+pub fn nome_pt(nome_after: &str) -> &str {
+    tabela_efeitos().get(nome_after.trim()).map_or(nome_after, |(pt, _)| pt)
+}
+
+/// A explicação de um efeito (vazia se não houver).
+pub fn descricao(nome_after: &str) -> &'static str {
+    tabela_efeitos().get(nome_after.trim()).map_or("", |(_, d)| d)
+}
+
+/// O nome em português de um parâmetro (ou o original, se ainda não traduzido).
+pub fn parametro_pt(nome_after: &str) -> String {
+    tabela_parametros().get(nome_after.trim()).map_or_else(|| nome_after.to_string(), |pt| pt.to_string())
+}
+
+/// O nome de uma instância de efeito na camada em português ("Gaussian Blur 2" → "Desfoque
+/// gaussiano 2"); o projeto guarda o nome do After (o pacote para o After continua igual).
+fn nome_da_instancia(instancia: &str, id: &str) -> String {
+    let Some(spec) = effectcraft_effects::find(id) else { return instancia.to_string() };
+    match instancia.strip_prefix(spec.name) {
+        Some(resto) => format!("{}{}", nome_pt(spec.name), resto),
+        None => instancia.to_string(),
+    }
 }
 
 /// Nome da categoria em português (as do After, traduzidas).
@@ -49,7 +107,7 @@ pub fn categoria_pt(c: &str) -> &'static str {
 
 /// O catálogo inteiro, por categoria e nome.
 pub fn catalogo() -> Vec<Info> {
-    let mut v: Vec<Info> = effectcraft_effects::all().into_iter().map(|s| Info { id: s.id, nome: s.name, categoria: categoria_pt(s.category) }).collect();
+    let mut v: Vec<Info> = effectcraft_effects::all().into_iter().map(|s| Info { id: s.id, nome: nome_pt(s.name), nome_after: s.name, descricao: descricao(s.name), categoria: categoria_pt(s.category) }).collect();
     v.sort_by(|a, b| (a.categoria, a.nome).cmp(&(b.categoria, b.nome)));
     v
 }
@@ -57,7 +115,7 @@ pub fn catalogo() -> Vec<Info> {
 /// Busca por nome (aceita os apelidos do After) ou categoria.
 pub fn buscar(texto: &str) -> Vec<Info> {
     let q = texto.trim().to_lowercase();
-    catalogo().into_iter().filter(|i| q.is_empty() || i.categoria.to_lowercase().contains(&q) || i.nome.to_lowercase().contains(&q) || effectcraft_effects::find(i.id).is_some_and(|s| effectcraft_effects::name_matches(s, &q))).collect()
+    catalogo().into_iter().filter(|i| q.is_empty() || i.categoria.to_lowercase().contains(&q) || i.nome.to_lowercase().contains(&q) || i.nome_after.to_lowercase().contains(&q) || effectcraft_effects::find(i.id).is_some_and(|s| effectcraft_effects::name_matches(s, &q))).collect()
 }
 
 /// Como um parâmetro é mostrado no painel.
@@ -78,7 +136,9 @@ pub enum Tipo {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Param {
     pub uid: u64,
+    /// Em português (o do After quando ainda não há tradução).
     pub nome: String,
+    pub nome_after: String,
     pub tipo: Tipo,
     pub valor: Value,
     pub animada: bool,
@@ -94,6 +154,8 @@ pub struct Efeito {
     pub uid: u64,
     pub id: String,
     pub nome: String,
+    pub nome_after: String,
+    pub descricao: &'static str,
     pub ligado: bool,
     pub params: Vec<Param>,
 }
@@ -134,7 +196,7 @@ fn tipo_de(pr: &Property) -> Option<Tipo> {
         ParamUi::Point => Tipo::Ponto,
         ParamUi::Color => Tipo::Cor,
         ParamUi::Checkbox => Tipo::Chave,
-        ParamUi::Popup { options } => Tipo::Lista(options.clone()),
+        ParamUi::Popup { options } => Tipo::Lista(options.iter().map(|o| parametro_pt(o)).collect()),
         ParamUi::Layer => Tipo::Camada,
         ParamUi::Text => Tipo::Texto,
         _ => Tipo::SoLeitura,
@@ -158,7 +220,7 @@ fn juntar_params(g: &PropGroup, efeito: &str, raiz: &PropGroup, lt: effectcraft_
                 continue;
             }
             let animavel = matches!(tipo, Tipo::Numero { .. } | Tipo::Ponto | Tipo::Cor) && !pr.hold_only;
-            saida.push(Param { uid: pr.uid, nome: pr.name.clone(), tipo, valor: pr.value_at(lt), animada: pr.is_animated(), key_no_cursor: key_perto(pr, lt).is_some(), animavel, nivel });
+            saida.push(Param { uid: pr.uid, nome: parametro_pt(&pr.name), nome_after: pr.name.clone(), tipo, valor: pr.value_at(lt), animada: pr.is_animated(), key_no_cursor: key_perto(pr, lt).is_some(), animavel, nivel });
         } else if let Some(sub) = n.as_group() {
             juntar_params(sub, efeito, raiz, lt, nivel + 1, saida);
         }
@@ -175,7 +237,10 @@ pub fn listar(p: &EcProject, comp: EcItemId, i: usize, mapa: &MapaTempo, t: Tick
             let id = id_do_efeito(g);
             let mut params = Vec::new();
             juntar_params(g, &id, g, lt, 0, &mut params);
-            Efeito { uid: g.uid, id, nome: g.name.clone(), ligado: g.enabled, params }
+            let nome = nome_da_instancia(&g.name, &id);
+            let descricao = effectcraft_effects::find(&id).map_or("", |s| descricao(s.name));
+            let nome_after = effectcraft_effects::find(&id).map_or_else(|| g.name.clone(), |s| s.name.to_string());
+            Efeito { uid: g.uid, id, nome, nome_after, descricao, ligado: g.enabled, params }
         })
         .collect()
 }
@@ -324,6 +389,23 @@ mod tests {
         assert!(buscar("desfoque").len() > 3);
     }
 
+    /// Todo efeito do catálogo tem nome em português e explicação (e a tabela não tem sobra).
+    #[test]
+    fn todo_efeito_tem_nome_em_portugues_e_explicacao() {
+        let c = catalogo();
+        let faltando: Vec<&str> = c.iter().filter(|i| i.nome == i.nome_after && !matches!(i.nome_after, "Cryptomatte" | "Colorama" | "Compressor" | "Fractal")).map(|i| i.nome_after).collect();
+        assert!(faltando.is_empty(), "sem tradução: {faltando:?}");
+        let sem_texto: Vec<&str> = c.iter().filter(|i| i.descricao.is_empty()).map(|i| i.nome_after).collect();
+        assert!(sem_texto.is_empty(), "sem explicação: {sem_texto:?}");
+        let nomes: std::collections::HashSet<&str> = c.iter().map(|i| i.nome_after).collect();
+        let sobra: Vec<&&str> = tabela_efeitos().keys().filter(|k| !nomes.contains(**k)).collect();
+        assert!(sobra.is_empty(), "na tabela mas não no catálogo: {sobra:?}");
+        assert_eq!(parametro_pt("Blurriness"), "Quantidade de desfoque");
+        assert_eq!(parametro_pt("Algo Novo"), "Algo Novo");
+        assert!(buscar("desfoque gaussiano").iter().any(|i| i.nome_after == "Gaussian Blur"));
+        assert!(buscar("glow").iter().any(|i| i.nome == "Brilho"));
+    }
+
     #[test]
     fn adiciona_muda_anima_reordena_e_remove() {
         let (mut p, comp) = motion_texto(1920, 1080, (30, 1), 3.0, "Oi");
@@ -366,5 +448,30 @@ mod tests {
             assert!(adicionar(&mut p, comp, 0, inf.id).is_some(), "{}", inf.id);
         }
         assert_eq!(listar(&p, comp, 0, &mapa(), Tick(0)).len(), antes + catalogo().len());
+    }
+}
+
+#[cfg(test)]
+mod despejo {
+    #[test]
+    #[ignore]
+    fn despejar_catalogo() {
+        let mut s = String::new();
+        for i in super::catalogo() {
+            s.push_str(&format!("{}\t{}\t{}\n", i.id, i.nome, i.categoria));
+        }
+        std::fs::write("C:/jtmp/catalogo_efeitos.tsv", s).unwrap();
+        // nomes de parâmetro, com quantos efeitos usam cada um
+        let mut conta: std::collections::BTreeMap<String, usize> = Default::default();
+        for spec in effectcraft_effects::all() {
+            for ps in &spec.params {
+                *conta.entry(ps.name.to_string()).or_default() += 1;
+            }
+        }
+        let mut v: Vec<_> = conta.into_iter().collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        let t: String = v.iter().map(|(n, c)| format!("{c}	{n}
+")).collect();
+        std::fs::write("C:/jtmp/parametros_efeitos.tsv", t).unwrap();
     }
 }

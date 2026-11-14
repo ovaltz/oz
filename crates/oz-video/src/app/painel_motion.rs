@@ -350,7 +350,7 @@ impl OzVideo {
                 let cab = if q.is_empty() { cab.default_open(false) } else { cab.open(Some(true)) };
                 cab.show(ui, |ui| {
                     for inf in grupo {
-                        if linha_efeito_catalogo(ui, inf.nome) {
+                        if linha_efeito_catalogo(ui, inf) {
                             aplicar = Some(inf.id);
                         }
                     }
@@ -401,8 +401,9 @@ impl OzVideo {
                     if chave_nomeada(ui, &format!("Ligar {}", fx.nome), &mut ligado) {
                         acoes.push(AcaoFx::Ligar(fx.uid, ligado));
                     }
-                    let nome = egui::RichText::new(cortar(&fx.nome, 28)).size(12.5).color(if fx.ligado { TEXTO } else { ROTULO });
-                    if ui.add(egui::Label::new(nome).sense(Sense::click())).on_hover_text("Clique para recolher ou abrir").clicked() {
+                    let nome = egui::RichText::new(cortar(&fx.nome, ((ui.available_width() - 44.0) / 7.2).max(8.0) as usize)).size(12.5).color(if fx.ligado { TEXTO } else { ROTULO });
+                    let (desc, after) = (fx.descricao, fx.nome_after.clone());
+                    if ui.add(egui::Label::new(nome).sense(Sense::click())).on_hover_ui(|ui| dica_efeito(ui, &fx.nome, desc, &after)).clicked() {
                         alternar = true;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -574,8 +575,25 @@ impl OzVideo {
     }
 }
 
+/// A explicação de um efeito ao passar o mouse: nome, o que faz e o nome no After.
+fn dica_efeito(ui: &mut Ui, nome: &str, descricao: &str, nome_after: &str) {
+    ui.set_max_width(260.0);
+    ui.label(egui::RichText::new(nome).font(tema::forte(13.0)).color(TEXTO));
+    if !descricao.is_empty() {
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new(descricao).size(12.0).color(TEXTO_2));
+    }
+    if nome_after != nome {
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new(format!("No After: {nome_after}")).font(tema::mono(10.0)).color(ROTULO));
+    }
+    ui.add_space(4.0);
+    ui.label(egui::RichText::new("Dois cliques aplicam no elemento escolhido.").size(10.5).color(ROTULO));
+}
+
 /// Uma linha do catálogo: nome e "+". Devolve se é para aplicar.
-fn linha_efeito_catalogo(ui: &mut Ui, nome: &str) -> bool {
+fn linha_efeito_catalogo(ui: &mut Ui, inf: &Info) -> bool {
+    let nome = inf.nome;
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
     if resp.hovered() {
         ui.painter().rect_filled(r, 6.0, SELECIONADO);
@@ -586,7 +604,7 @@ fn linha_efeito_catalogo(ui: &mut Ui, nome: &str) -> bool {
     let no_mais = resp.hovered() && ui.ctx().pointer_latest_pos().is_some_and(|p| mais.contains(p));
     ui.painter().text(mais.center(), Align2::CENTER_CENTER, "+", egui::FontId::proportional(14.0), if no_mais { Color32::WHITE } else { ROTULO });
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, nome));
-    let resp = resp.on_hover_text("Dois cliques (ou o +) aplicam no elemento escolhido");
+    let resp = resp.on_hover_ui(|ui| dica_efeito(ui, inf.nome, inf.descricao, inf.nome_after));
     resp.double_clicked() || (resp.clicked() && no_mais)
 }
 
@@ -644,8 +662,10 @@ fn linha_parametro(ui: &mut Ui, p: &Param, camadas_do_motion: &[(u64, String)], 
             ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
         }
         // o nome usa o espaço que sobra ao lado do controle (sem cortar à toa)
-        let cabe = ((ui.available_width() - 132.0) / 6.3).max(8.0) as usize;
-        ui.label(egui::RichText::new(cortar(&p.nome, cabe)).size(11.5).color(TEXTO_FRACO)).on_hover_text(&p.nome);
+        // metade para o nome, metade para o controle
+        let cabe = ((ui.available_width() * 0.5) / 6.0).max(8.0) as usize;
+        let dica = if p.nome == p.nome_after { p.nome.clone() } else { format!("{}\nNo After: {}", p.nome, p.nome_after) };
+        ui.label(egui::RichText::new(cortar(&p.nome, cabe)).size(11.5).color(TEXTO_FRACO)).on_hover_text(dica);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match (&p.tipo, &p.valor) {
             (TipoParam::Numero { min, max, casas, sufixo }, Value::Scalar(v)) => {
                 let mut x = *v;
@@ -682,7 +702,7 @@ fn linha_parametro(ui: &mut Ui, p: &Param, camadas_do_motion: &[(u64, String)], 
             (TipoParam::Lista(opcoes), Value::Enum(e)) => {
                 let mut k = *e as usize;
                 let atual = opcoes.get(k).cloned().unwrap_or_default();
-                egui::ComboBox::from_id_salt(("fx-lista", p.uid)).width(130.0).selected_text(cortar(&atual, 14)).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt(("fx-lista", p.uid)).width(ui.available_width() - 22.0).selected_text(cortar(&atual, ((ui.available_width() - 30.0) / 6.5) as usize)).show_ui(ui, |ui| {
                     for (j, o) in opcoes.iter().enumerate() {
                         if ui.selectable_label(j == k, o).clicked() {
                             k = j;
@@ -696,7 +716,7 @@ fn linha_parametro(ui: &mut Ui, p: &Param, camadas_do_motion: &[(u64, String)], 
             (TipoParam::Camada, Value::Layer(l)) => {
                 let mut escolha = *l;
                 let atual = l.and_then(|id| camadas_do_motion.iter().find(|(x, _)| *x == id)).map_or("Nenhum".to_string(), |(_, n)| cortar(n, 18));
-                egui::ComboBox::from_id_salt(("fx-camada", p.uid)).width(130.0).selected_text(atual).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt(("fx-camada", p.uid)).width(ui.available_width() - 22.0).selected_text(atual).show_ui(ui, |ui| {
                     ui.selectable_value(&mut escolha, None, "Nenhum");
                     for (id, n) in camadas_do_motion {
                         ui.selectable_value(&mut escolha, Some(*id), cortar(n, 24));
@@ -708,7 +728,7 @@ fn linha_parametro(ui: &mut Ui, p: &Param, camadas_do_motion: &[(u64, String)], 
             }
             (TipoParam::Texto, Value::Str(s)) => {
                 let mut t = s.clone();
-                if ui.add(egui::TextEdit::singleline(&mut t).desired_width(130.0)).changed() {
+                if ui.add(egui::TextEdit::singleline(&mut t).desired_width(ui.available_width() - 12.0)).changed() {
                     mudar(p.uid, acoes, gesto, Value::Str(t));
                 }
             }

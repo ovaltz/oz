@@ -1,0 +1,307 @@
+Basic 3D	3D básico (antigo)	Gira e inclina a camada no espaço 3D de um jeito simples. Versão antiga.
+Basic Text	Texto básico (antigo)	Escreve um texto simples na camada. Versão antiga: prefira o elemento Texto.
+Color Key	Recorte de cor (antigo)	Deixa transparente uma cor escolhida. Versão antiga do recorte por cor.
+Gaussian Blur (Legacy)	Desfoque gaussiano (antigo)	Desfoque suave e uniforme. Versão antiga: prefira Desfoque gaussiano.
+Lightning	Raio (antigo)	Desenha um raio elétrico animado entre dois pontos. Versão antiga.
+Luma Key	Recorte por brilho (antigo)	Deixa transparente as partes muito claras ou muito escuras.
+Path Text	Texto no caminho (antigo)	Escreve um texto seguindo uma curva ou um círculo.
+Reduce Interlace Flicker	Reduzir tremido de entrelaçamento	Suaviza linhas finas que tremem em vídeo entrelaçado.
+Spill Suppressor	Tirar reflexo do fundo (antigo)	Remove o verde ou azul que sobra nas bordas depois de recortar um fundo.
+Arithmetic	Aritmética	Faz contas com os canais de cor (somar, multiplicar…). Uso técnico.
+Blend	Misturar camadas	Mistura a camada com outra, por modo e quantidade.
+CC Composite	Composição CC	Combina a camada com ela mesma num modo de mesclagem.
+Calculations	Cálculos de canal	Combina canais de duas camadas. Uso técnico.
+Channel Combiner	Combinar canais	Converte e troca canais de cor (RGB, HSL, YUV). Uso técnico.
+Compound Arithmetic	Aritmética com camada	Faz contas de cor entre esta camada e outra. Uso técnico.
+Invert	Inverter cores	Troca cada cor pelo seu oposto, como um negativo de foto.
+Minimax	Expandir ou encolher	Engrossa ou afina as partes claras ou escuras.
+Remove Color Matting	Limpar bordas de recorte	Tira a franja escura ou clara das bordas transparentes.
+Set Channels	Definir canais	Usa canais de outras camadas como vermelho, verde, azul e transparência.
+Set Matte	Usar como máscara	Usa um canal de outra camada como transparência desta.
+Shift Channels	Trocar canais	Troca os canais de cor entre si (o vermelho vira azul…).
+Solid Composite	Fundo de cor sólida	Coloca uma cor sólida atrás da camada.
+3D Channel Extract	Extrair canal 3D	Lê dados de profundidade de renders 3D. Uso técnico.
+Cryptomatte	Cryptomatte	Separa objetos de um render 3D pelos IDs. Uso técnico.
+Depth Matte	Máscara por profundidade	Recorta pela distância num render 3D.
+Depth of Field	Profundidade de campo	Desfoca o que está longe ou perto do foco num render 3D.
+EXtractoR	Extrair canais EXR	Lê canais extras de arquivos EXR. Uso técnico.
+Fog 3D	Neblina 3D	Adiciona neblina pela profundidade de um render 3D.
+ID Matte	Máscara por ID	Recorta um objeto de um render 3D pelo número dele.
+IDentifier	Identificador de objetos	Mostra os IDs dos objetos de um render 3D.
+3D Point Control	Controle de ponto 3D	Um ponto 3D para ligar a outras propriedades.
+Angle Control	Controle de ângulo	Um ângulo para ligar a outras propriedades.
+Checkbox Control	Controle liga/desliga	Uma chave para ligar a outras propriedades.
+Color Control	Controle de cor	Uma cor mestra para ligar a outras propriedades (ótimo em presets).
+Dropdown Menu Control	Controle de lista	Uma lista de opções para ligar a outras propriedades.
+Layer Control	Controle de camada	Escolhe uma camada para outras propriedades usarem.
+Point Control	Controle de ponto	Um ponto para ligar a outras propriedades.
+Slider Control	Controle deslizante	Um número para ligar a outras propriedades.
+Stereo 3D Controls	Controles 3D estéreo	Ajusta imagem para óculos 3D. Uso técnico.
+Auto Color	Cor automática	Corrige a cor e o contraste sozinho.
+Auto Contrast	Contraste automático	Ajusta o contraste sozinho, sem mexer nas cores.
+Auto Levels	Níveis automáticos	Estica os tons para usar do preto ao branco.
+Black & White	Preto e branco	Tira a cor, escolhendo quanto cada cor pesa no cinza.
+Brightness & Contrast	Brilho e contraste	Deixa a imagem mais clara ou escura e com mais ou menos contraste.
+Broadcast Colors	Cores de TV	Limita as cores ao que a TV aceita.
+CC Color Neutralizer	Neutralizar cor	Tira o tom de cor das sombras, meios-tons e luzes.
+CC Color Offset	Deslocar cores	Gira as cores de cada canal no círculo de cores.
+CC Kernel	Matriz de filtro	Filtro por matriz 3×3 (nitidez, relevo…). Uso técnico.
+CC Toner	Tonalizar	Pinta sombras, meios-tons e luzes com cores escolhidas.
+Change Color	Mudar uma cor	Troca o tom de uma cor escolhida sem mexer no resto.
+Change to Color	Trocar cor por outra	Substitui uma cor escolhida por outra.
+Channel Mixer	Misturador de canais	Mistura os canais de cor entre si.
+Color Balance	Equilíbrio de cor	Ajusta vermelho, verde e azul nas sombras, meios-tons e luzes.
+Color Balance (HLS)	Equilíbrio de cor (HLS)	Ajusta matiz, luminosidade e saturação.
+Color Link	Pegar cor de camada	Pinta a camada com a cor média de outra.
+Color Stabilizer	Estabilizar cor	Segura variações de luz e cor ao longo do vídeo.
+Colorama	Colorama	Repinta a imagem com um degradê de cores (efeito psicodélico).
+Curves	Curvas	Ajuste fino de brilho e contraste pela curva de tons.
+Equalize	Equalizar	Distribui os tons por igual na imagem.
+Exposure	Exposição	Simula mais ou menos luz na câmera.
+Gamma/Pedestal/Gain	Gama, pedestal e ganho	Ajuste técnico de tons por canal.
+Hue/Saturation	Matiz e saturação	Muda o tom das cores, a intensidade e a claridade.
+Leave Color	Manter uma cor	Deixa tudo em preto e branco menos a cor escolhida.
+Levels	Níveis	Ajusta preto, branco e meios-tons.
+Levels (Individual Controls)	Níveis (por canal)	Níveis com controles separados para cada canal.
+Lumetri Color	Cor Lumetri	Correção de cor completa: luz, cor, curvas e look.
+OCIO CDL Transform	OCIO CDL	Correção de cor no padrão CDL. Uso técnico.
+OCIO Color Space Transform	OCIO espaço de cor	Converte entre espaços de cor. Uso técnico.
+OCIO Display Transform	OCIO tela	Converte para o espaço da tela. Uso técnico.
+OCIO File Transform	OCIO arquivo	Aplica uma transformação de cor de arquivo. Uso técnico.
+OCIO Look Transform	OCIO look	Aplica um look de cor OCIO. Uso técnico.
+PS Arbitrary Map	Mapa do Photoshop	Aplica um mapa de curvas do Photoshop.
+Photo Filter	Filtro de foto	Simula um filtro colorido na frente da lente (quente, frio…).
+Selective Color	Cor seletiva	Ajusta cada faixa de cor separadamente.
+Shadow/Highlight	Sombras e luzes	Clareia sombras e recupera luzes estouradas.
+Tint	Tingir	Pinta a imagem com duas cores: uma nos escuros e outra nos claros.
+Tritone	Três tons	Pinta sombras, meios-tons e luzes com três cores.
+Vibrance	Vibração	Aumenta a intensidade das cores mais apagadas, poupando a pele.
+Video Limiter	Limitador de vídeo	Segura brilho e cor dentro do limite de transmissão.
+Bilateral Blur	Desfoque que preserva bordas	Suaviza a imagem sem borrar os contornos.
+CC Cross Blur	Desfoque em cruz	Desfoca na horizontal e na vertical separadamente.
+CC Radial Blur	Desfoque radial	Desfoque girando ou saindo de um ponto.
+CC Radial Fast Blur	Desfoque radial rápido	Raios de luz saindo de um ponto, rápido.
+CC Vector Blur	Desfoque por direção	Desfoca seguindo as formas da imagem.
+Camera Lens Blur	Desfoque de lente	Desfoque realista de câmera, com bokeh.
+Camera-Shake Deblur	Corrigir tremido	Reduz o borrado de câmera tremida.
+Channel Blur	Desfoque por canal	Desfoca cada canal de cor numa quantidade.
+Compound Blur	Desfoque por mapa	Desfoca mais onde outra camada é mais clara.
+Directional Blur	Desfoque de movimento	Borra numa direção, como algo passando rápido.
+Fast Box Blur	Desfoque rápido	Desfoque leve e rápido, bom para animar.
+Gaussian Blur	Desfoque gaussiano	O desfoque mais usado: suave e uniforme.
+Radial Blur	Desfoque de zoom ou giro	Borra girando ou como um zoom rápido a partir de um ponto.
+Sharpen	Nitidez	Deixa os detalhes mais definidos.
+Smart Blur	Desfoque inteligente	Suaviza áreas lisas e mantém as bordas.
+Unsharp Mask	Nitidez fina	Nitidez com controle de raio e limite.
+Bezier Warp	Deformar por curvas	Entorta a camada puxando curvas nas bordas.
+Bulge	Inchar	Incha ou afunda uma área, como uma lente.
+CC Bend It	Dobrar	Dobra a camada entre dois pontos.
+CC Bender	Curvar	Curva a camada como uma folha.
+CC Blobbylize	Gotas	Transforma a imagem em formas de gota brilhante.
+CC Flo Motion	Puxar e esticar	Puxa a imagem em direção a dois pontos.
+CC Griddler	Grade de quadradinhos	Divide a imagem em quadrados deslocados.
+CC Lens	Lente olho de peixe	Distorce como uma lente esférica.
+CC Page Turn	Virar página	A camada vira como uma página de livro.
+CC Power Pin	Encaixar em 4 cantos	Prende os quatro cantos em pontos escolhidos (perspectiva).
+CC Ripple Pulse	Pulso de ondas	Ondas que saem de um ponto, como água.
+CC Slant	Inclinar	Inclina a camada para os lados.
+CC Smear	Arrastar imagem	Arrasta uma parte da imagem de um ponto a outro.
+CC Split	Rasgar	Abre um rasgo na camada.
+CC Split 2	Rasgar 2	Rasgo com dois lados controláveis.
+CC Tiler	Repetir em mosaico	Repete a camada em grade.
+Corner Pin	Prender cantos	Move os quatro cantos para encaixar numa tela ou placa.
+Detail-preserving Upscale	Ampliar com detalhe	Aumenta a camada mantendo a nitidez.
+Displacement Map	Mapa de deslocamento	Entorta a camada usando o claro/escuro de outra.
+Liquify	Liquefazer	Empurra, gira e incha partes da imagem com pincel.
+Magnify	Lupa	Uma lupa que aumenta uma área.
+Mesh Warp	Deformar por grade	Entorta a camada puxando os pontos de uma grade.
+Mirror	Espelhar	Espelha a imagem a partir de uma linha.
+Offset	Deslocar e repetir	Empurra a imagem e repete o que sai pela borda (bom para fundos em loop).
+Optics Compensation	Lente grande-angular	Simula ou corrige a distorção de lente.
+Polar Coordinates	Coordenadas polares	Enrola a imagem num círculo ou desenrola.
+Puppet	Marionete	Entorta a camada por pontos, como uma marionete.
+Reshape	Remodelar	Transforma uma forma em outra.
+Ripple	Ondulação	Ondas circulares, como pedra na água.
+Rolling Shutter Repair	Corrigir gelatina	Corrige o efeito gelatina de celular.
+Smear	Esticar parte	Estica uma parte da imagem.
+Spherize	Esfera	Enrola uma área como se fosse uma bola.
+Transform	Transformar	Move, escala e gira por efeito (dá desfoque de movimento próprio).
+Turbulent Displace	Deslocamento turbulento	Entorta com ruído: fumaça, água, tremido orgânico.
+Twirl	Redemoinho	Gira o centro da imagem como um redemoinho.
+Twirl (Legacy)	Redemoinho (antigo)	Redemoinho, versão antiga.
+Warp	Deformar	Entorta em arco, bandeira, onda e outros formatos.
+Warp Stabilizer	Estabilizar	Tira o tremido da câmera.
+Wave Warp	Ondular	Ondas contínuas, como uma bandeira.
+Brush Strokes	Pinceladas	Deixa a imagem com cara de pintura.
+CC Block Load	Carregar em blocos	A imagem aparece em blocos, como download antigo.
+CC Burn Film	Filme queimando	A imagem queima como película.
+CC Glass	Vidro	Relevo de vidro com luz.
+CC HexTile	Mosaico hexagonal	Repete a imagem em hexágonos.
+CC Kaleida	Caleidoscópio	Espelha a imagem como um caleidoscópio.
+CC Mr. Smoothie	Smoothie	Mistura as cores em redemoinho.
+CC Plastic	Plástico	Relevo brilhante como plástico.
+CC RepeTile	Repetir bordas	Repete a imagem para fora das bordas.
+CC Threshold	Limite	Deixa tudo preto ou branco a partir de um ponto.
+CC Threshold RGB	Limite por canal	Limite separado em cada cor.
+CC Vignette	Vinheta	Escurece as bordas da imagem.
+Cartoon	Desenho animado	Contornos e cores chapadas, como cartoon.
+Color Emboss	Relevo colorido	Relevo mantendo as cores.
+Emboss	Relevo	Relevo cinza, como moeda.
+Find Edges	Achar bordas	Mostra só os contornos, como desenho.
+Glow	Brilho	As partes claras ganham um brilho em volta. Ótimo em textos e neon.
+Mosaic	Mosaico	Pixeliza a imagem em blocos.
+Motion Tile	Repetir movendo	Repete a camada em grade, para fundos que andam.
+Posterize	Posterizar	Reduz a quantidade de cores.
+Roughen Edges	Bordas ásperas	Deixa as bordas rasgadas ou corroídas.
+Scatter	Espalhar	Espalha os pixels como granulado.
+Strobe Light	Pisca-pisca	Pisca a camada em intervalos.
+Texturize	Textura	Aplica a textura de outra camada.
+Threshold	Limite	Deixa a imagem só em preto e branco.
+4-Color Gradient	Degradê de 4 cores	Fundo com quatro cores misturadas.
+Advanced Lightning	Raio avançado	Raios elétricos com galhos e brilho.
+Audio Spectrum	Espectro de áudio	Barras que dançam com o som.
+Audio Waveform	Onda de áudio	Desenha a onda do som.
+Beam	Feixe	Um feixe de luz, como laser.
+CC Glue Gun	Cola quente	Traço brilhante como cola.
+CC Light Burst 2.5	Explosão de luz	Raios de luz saindo da imagem.
+CC Light Rays	Raios de luz	Raios saindo de um ponto de luz.
+CC Light Sweep	Reflexo passando	Uma faixa de brilho atravessa a camada (ótimo em logos).
+CC Threads	Tecido	Padrão de fios trançados.
+Cell Pattern	Padrão de células	Padrões orgânicos de células ou bolhas.
+Checkerboard	Xadrez	Fundo quadriculado.
+Circle	Círculo	Desenha um círculo ou anel.
+Ellipse	Elipse	Desenha uma elipse.
+Eyedropper Fill	Preencher com cor da imagem	Pinta com uma cor pega da própria imagem.
+Fill	Preencher	Pinta a camada inteira de uma cor (troca a cor de textos e formas).
+Fractal	Fractal	Desenha fractais coloridos.
+Gradient Ramp	Degradê	Degradê linear ou radial entre duas cores.
+Grid	Grade	Desenha uma grade de linhas.
+Lens Flare	Reflexo de lente	O brilho da luz batendo na lente.
+Paint Bucket	Balde de tinta	Pinta uma área clicada, como no Paint.
+Radio Waves	Ondas de rádio	Anéis que se espalham a partir de um ponto.
+Scribble	Rabisco	Preenche uma forma com rabiscos.
+Stroke	Traço	Desenha um contorno sobre uma máscara.
+Vegas	Luzes correndo	Pontos ou traços correndo pelo contorno, como letreiro.
+Write-on	Escrever	Desenha um traço como se estivesse escrevendo.
+Matte Choker	Ajustar máscara	Engrossa ou afina a borda do recorte.
+Mocha shape	Forma do Mocha	Usa uma forma rastreada no Mocha.
+Object Matte	Recorte de objeto	Recorta um objeto automaticamente.
+Refine Hard Matte	Refinar recorte duro	Melhora bordas de um recorte sem cabelo.
+Refine Soft Matte	Refinar recorte suave	Melhora bordas com cabelo e desfoque.
+Roto Brush & Refine Edge	Pincel de recorte	Recorta pessoas e objetos pintando.
+Simple Choker	Ajuste simples de máscara	Engrossa ou afina a borda do recorte.
+3D Camera Tracker	Rastrear câmera 3D	Descobre o movimento da câmera para pôr coisas na cena.
+3D Glasses	Óculos 3D	Imagem para óculos azul e vermelho.
+Bevel Alpha	Chanfro	Bordas em relevo, como botão.
+Bevel Edges	Bordas chanfradas	Bordas cortadas em relevo.
+CC Cylinder	Cilindro	Enrola a camada num cilindro 3D.
+CC Environment	Ambiente	Usa uma imagem como ambiente refletido.
+CC Sphere	Esfera 3D	Enrola a camada numa esfera que gira.
+CC Spotlight	Holofote	Ilumina uma área como um holofote.
+Drop Shadow	Sombra	Sombra atrás da camada, com distância e suavidade.
+Radial Shadow	Sombra de luz pontual	Sombra projetada por uma luz próxima.
+Paint	Pintura	Pincel para pintar e apagar na camada.
+Advanced Spill Suppressor	Tirar reflexo do fundo	Remove o verde ou azul que sobra depois de recortar.
+CC Simple Wire Removal	Apagar fio	Apaga fios e cabos da imagem.
+Color Difference Key	Recorte por diferença de cor	Recorte de fundo azul ou verde.
+Color Range	Faixa de cor	Deixa transparente uma faixa de cores.
+Difference Matte	Recorte por diferença	Recorta o que mudou em relação a uma imagem de fundo.
+Extract	Extrair	Recorta pelas partes claras ou escuras.
+Inner/Outer Key	Recorte por contorno	Recorte guiado por dois contornos.
+Key Cleaner	Limpar recorte	Recupera detalhes das bordas recortadas.
+Key Light	Recorte de chroma key	Tira fundo verde ou azul com qualidade profissional.
+Linear Color Key	Recorte linear de cor	Recorte de uma cor com tolerância.
+Screen Key	Recorte de tela	Recorte de fundo verde ou azul.
+Unmult	Tirar o preto	Deixa transparente o fundo preto (ótimo para fogo e luz).
+Add Grain	Adicionar granulação	Granulado de filme.
+Curl Noise	Ruído em espiral	Ruído com redemoinhos, para fumaça.
+Dust & Scratches	Poeira e riscos	Remove sujeira pequena da imagem.
+Fractal Noise	Ruído fractal	Nuvens, fumaça e texturas orgânicas que se movem.
+Match Grain	Igualar granulação	Copia o granulado de outra camada.
+Median	Mediana	Suaviza tirando ruído.
+Median (Legacy)	Mediana (antiga)	Mediana, versão antiga.
+Noise	Ruído	Chuvisco colorido.
+Noise Alpha	Ruído na transparência	Ruído na transparência da camada.
+Noise HLS	Ruído HLS	Ruído no tom, luz e saturação.
+Noise HLS Auto	Ruído HLS animado	Ruído HLS que anima sozinho.
+Remove Grain	Tirar granulação	Limpa o granulado.
+Turbulent Noise	Ruído turbulento	Ruído fractal rápido.
+CC Ball Action	Bolinhas	A imagem vira bolinhas que se espalham.
+CC Bubbles	Bolhas	Bolhas de sabão que sobem.
+CC Drizzle	Garoa	Gotas caindo na água.
+CC Hair	Pelos	Pelos ou grama saindo da camada.
+CC Mr. Mercury	Mercúrio	Gotas de metal líquido.
+CC Particle Systems II	Partículas	Faíscas e partículas saindo de um ponto.
+CC Particle World	Mundo de partículas	Partículas em 3D: fogos, neve, poeira.
+CC Pixel Polly	Estilhaçar em triângulos	A imagem quebra em triângulos.
+CC Rainfall	Chuva	Chuva caindo.
+CC Scatterize	Espalhar em pó	A imagem vira pó que se espalha.
+CC Snowfall	Neve	Neve caindo.
+CC Star Burst	Chuva de estrelas	Estrelas vindo em direção à câmera.
+Card Dance	Dança de cartas	A imagem vira cartas que se movem.
+Caustics	Cáusticas	Reflexos de luz no fundo da piscina.
+Foam	Espuma	Bolhas e espuma.
+Particle Playground	Parque de partículas	Sistema de partículas completo.
+Shatter	Estilhaçar	A imagem quebra como vidro.
+Wave World	Mundo de ondas	Simula ondas na água.
+CC Force Motion Blur	Forçar desfoque de movimento	Desfoque de movimento em qualquer camada.
+CC Wide Time	Rastro no tempo	Mistura quadros antes e depois (rastro).
+Echo	Eco	Deixa um rastro de cópias atrás do movimento.
+Pixel Motion Blur	Desfoque de movimento por pixel	Desfoque de movimento calculado pelo vídeo.
+Posterize Time	Menos quadros	Anima em menos quadros por segundo (efeito stop motion).
+Time Difference	Diferença no tempo	Mostra o que mudou entre quadros.
+Time Displacement	Deslocar no tempo	Cada parte da imagem mostra outro momento.
+Timewarp	Câmera lenta suave	Câmera lenta ou rápida com quadros inventados.
+Numbers	Números	Números que mudam: contador, data, aleatório.
+Timecode	Código de tempo	Mostra o tempo do vídeo na tela.
+Block Dissolve	Dissolver em blocos	Some ou aparece em blocos.
+CC Glass Wipe	Transição de vidro	Some como vidro derretendo.
+CC Grid Wipe	Transição em grade	Some em quadrados.
+CC Image Wipe	Transição por imagem	Some seguindo o claro e escuro de outra imagem.
+CC Jaws	Transição dentada	Abre como dentes.
+CC Light Wipe	Transição de luz	Some num clarão.
+CC Line Sweep	Transição em linhas	Some em linhas inclinadas.
+CC Radial ScaleWipe	Transição de zoom radial	Abre a partir de um ponto com zoom.
+CC Scale Wipe	Transição esticando	Some esticando numa direção.
+CC Twister	Transição torcendo	Torce a camada como uma fita.
+CC WarpoMatic	Transição deformando	Some entortando.
+Card Wipe	Transição de cartas	Vira em cartas, como placar de aeroporto.
+Gradient Wipe	Transição por degradê	Some seguindo um degradê.
+Iris Wipe	Transição em íris	Abre ou fecha num círculo ou estrela.
+Linear Wipe	Revelar em linha	Revela ou esconde passando uma linha (ótimo para textos entrando).
+Radial Wipe	Revelar girando	Revela como um ponteiro de relógio.
+Venetian Blinds	Persiana	Some em faixas, como persiana.
+Apply Color LUT	Aplicar LUT	Aplica um arquivo de cor (.cube).
+CC Overbrights	Mostrar cores estouradas	Mostra onde as cores passam do limite.
+Cineon Converter	Conversor Cineon	Converte arquivos de cinema Cineon. Uso técnico.
+Color Profile Converter	Converter perfil de cor	Converte entre perfis de cor. Uso técnico.
+Face Measurements	Medidas do rosto	Mede olhos, boca e nariz para animar.
+Face Track Points	Pontos do rosto	Pontos que seguem o rosto.
+Grow Bounds	Aumentar área	Deixa espaço para efeitos que passam da borda.
+HDR Compander	Comprimir HDR	Comprime e expande cores HDR. Uso técnico.
+HDR Highlight Compression	Comprimir luzes HDR	Segura luzes muito fortes. Uso técnico.
+VR Blur	Desfoque VR	Desfoque para vídeo 360°.
+VR Chromatic Aberrations	Aberração cromática VR	Bordas coloridas em vídeo 360°.
+VR Color Gradients	Degradês VR	Degradês para vídeo 360°.
+VR Converter	Conversor VR	Converte formatos de vídeo 360°.
+VR De-Noise	Tirar ruído VR	Limpa ruído em vídeo 360°.
+VR Digital Glitch	Glitch digital	Falha digital: blocos, cores separadas e tremido.
+VR Fractal Noise	Ruído fractal VR	Ruído fractal para vídeo 360°.
+VR Glow	Brilho VR	Brilho para vídeo 360°.
+VR Plane to Sphere	Plano para esfera	Põe uma imagem plana num vídeo 360°.
+VR Rotate Sphere	Girar esfera	Gira um vídeo 360°.
+VR Sharpen	Nitidez VR	Nitidez para vídeo 360°.
+VR Sphere to Plane	Esfera para plano	Tira uma parte plana de um vídeo 360°.
+Backwards	Tocar ao contrário	Toca o som de trás para frente.
+Bass & Treble	Graves e agudos	Aumenta ou diminui graves e agudos.
+Compressor	Compressor	Iguala o volume, segurando os picos.
+Delay	Atraso	Repete o som depois de um tempo.
+Distortion	Distorção de áudio	Som estourado ou saturado.
+Flange & Chorus	Flanger e chorus	Som com efeito de movimento.
+Gate	Portão de ruído	Corta o som baixo (ruído de fundo).
+High-Low Pass	Filtro de graves e agudos	Corta frequências altas ou baixas.
+Modulator	Modulador	Vibrato e trêmulo no som.
+Parametric EQ	Equalizador	Ajusta faixas de frequência do som.
+Reverb	Reverberação	Som de sala, eco do ambiente.
+Stereo Mixer	Mixer estéreo	Volume e lado de cada canal.
+Tone	Tom	Gera um tom (bipe).

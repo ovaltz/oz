@@ -1,0 +1,453 @@
+Center	Centro
+Opacity	Opacidade
+Direction	Direção
+Path	Caminho
+Random Seed	Semente aleatória
+Color	Cor
+Brush Pressure	Pressão do pincel
+Blend With Original	Misturar com o original
+Brush Radius	Raio do pincel
+Contrast	Contraste
+Radius	Raio
+Height	Altura
+Invert	Inverter
+Offset	Deslocamento
+Width	Largura
+Blending Mode	Modo de mesclagem
+Softness	Suavidade
+Feather	Suavizar borda
+Amount	Quantidade
+Light Color	Cor da luz
+Light Intensity	Intensidade da luz
+Saturation	Saturação
+Size	Tamanho
+Frame Layout	Layout do quadro
+View	Ver
+Position	Posição
+Rotation	Rotação
+Completion	Progresso
+Light Direction	Direção da luz
+Source	Origem
+Threshold	Limite
+Brightness	Brilho
+Ambient	Ambiente
+Channel	Canal
+Composite On Original	Compor sobre o original
+Diffuse	Difusa
+Intensity	Intensidade
+Light Height	Altura da luz
+Multiplier	Multiplicador
+Render	Desenhar
+Roughness	Aspereza
+Scale	Escala
+Specular	Especular
+Age Feather	Suavizar idade
+Characters	Caracteres
+Complexity	Complexidade
+Evolution	Evolução
+Light Position	Posição da luz
+Light Type	Tipo de luz
+Older/Younger than	Mais velha/nova que
+Particles From	Partículas de
+Phase	Fase
+Selection Map	Mapa de seleção
+Shape	Forma
+Shutter Angle	Ângulo do obturador
+Thickness	Espessura
+Transfer Mode	Modo de mesclagem
+Type	Tipo
+Angle	Ângulo
+Blend w. Original	Misturar com o original
+Focal Length	Distância focal
+Highlights	Luzes
+Max	Máximo
+Min	Mínimo
+Shadows	Sombras
+Strength	Força
+Stroke Width	Largura do traço
+Transition Completion	Progresso da transição
+Bottom	Embaixo
+Cycle (in Revolutions)	Ciclo (em voltas)
+Cycle Evolution	Repetir evolução
+Exposure	Exposição
+Gradient Layer	Camada do degradê
+Gravity	Gravidade
+Hue	Matiz
+Inside Color	Cor de dentro
+Method	Método
+Midtones	Meios-tons
+Operator	Operação
+Outside Color	Cor de fora
+Overflow	Excesso
+Pan (Y Axis)	Girar (eixo Y)
+Property	Propriedade
+Reduce Chatter	Reduzir tremido
+Roll (Z Axis)	Girar (eixo Z)
+Speed	Velocidade
+Tilt (X Axis)	Inclinar (eixo X)
+Tolerance	Tolerância
+Top	Em cima
+Velocity	Velocidade
+Ambient Light	Luz ambiente
+Amplitude	Amplitude
+Black Clip	Corte do preto
+Black Point	Ponto preto
+Blur Dimensions	Direção do desfoque
+Box Color	Cor da caixa
+Brush Size	Tamanho do pincel
+Configuration	Configuração
+Diffuse Reflection	Reflexo difuso
+Display Options	Opções de exibição
+Dry Out	Som original
+Fractal Type	Tipo de fractal
+Frequency	Frequência
+From	De
+Gamma	Gama
+Gamma Correction	Correção de gama
+Highlight Sharpness	Nitidez do brilho
+Key Color	Cor do recorte
+Layer	Camada
+Left	Esquerda
+Lightness	Claridade
+Longevity (sec)	Duração (s)
+Matching Softness	Suavidade da escolha
+Matching Tolerance	Tolerância da escolha
+Metal	Metal
+Mode	Modo
+Quality	Qualidade
+Radius X	Raio X
+Radius Y	Raio Y
+Repeat Edge Pixels	Repetir pixels da borda
+Right	Direita
+Scene Detect	Detectar cena
+Shift Edge	Mover borda
+Show Box	Mostrar caixa
+Specular Reflection	Reflexo especular
+Temporal Smoothing (seconds)	Suavização no tempo (s)
+Tint Color	Cor do tom
+To	Para
+Wet Out	Som com efeito
+White Clip	Corte do branco
+White Point	Ponto branco
+Additional Edge Radius	Raio extra da borda
+Alpha	Transparência
+Animation	Animação
+Aspect Ratio	Proporção
+Auto Focal Length	Distância focal automática
+Back Layer	Camada de trás
+Birth Rate	Quantidade por segundo
+Blue Gamma	Gama do azul
+Blur	Desfoque
+Blurriness	Quantidade de desfoque
+Border	Borda
+Camera System	Sistema de câmera
+Columns	Colunas
+Decay	Decaimento
+Decontaminate Edge Colors	Limpar cor das bordas
+Decontamination Amount	Quanto limpar
+Density	Densidade
+Depth	Profundidade
+Detailed Analysis	Análise detalhada
+Displacement	Deslocamento
+Edge Feather	Suavizar borda
+Edge Softness	Suavidade da borda
+Edge Thickness	Espessura da borda
+Edge Thin	Afinar borda
+End	Fim
+End Point	Ponto final
+Extend Where Smoothed	Estender onde suavizou
+Extra	Extra
+Fill Color	Cor de preenchimento
+Force	Força
+Gain	Ganho
+Glow Radius	Raio do brilho
+Green Gamma	Gama do verde
+Grid Spacing	Espaço da grade
+Higher Quality	Qualidade maior
+Increase Decontamination Radius	Aumentar raio de limpeza
+Level	Nível
+Light Depth	Profundidade da luz
+Lower Left Corner	Canto inferior esquerdo
+Lower Right Corner	Canto inferior direito
+Magnification	Ampliação
+Midpoint	Ponto médio
+Noise	Ruído
+Noise Type	Tipo de ruído
+Offset Turbulence	Deslocar turbulência
+Operate On Alpha Channel	Agir na transparência
+Pinning	Fixar
+Point A	Ponto A
+Point B	Ponto B
+Red Gamma	Gama do vermelho
+Resistance	Resistência
+Resize Layer	Redimensionar camada
+Reverse Transition	Inverter transição
+Rotation X	Rotação X
+Rotation Y	Rotação Y
+Rotation Z	Rotação Z
+Rows	Linhas
+Sample Size	Tamanho da amostra
+Scale Height	Escala da altura
+Scale Width	Escala da largura
+Scaling	Escala
+Scatter	Espalhar
+Smooth	Suave
+Smoothness	Suavidade
+Source Layer	Camada de origem
+Start	Início
+Start Point	Ponto inicial
+Stroke Color	Cor do traço
+Style	Estilo
+Sub Scaling	Subescala
+Tint	Tom
+Tracking	Espaçamento
+Transform Order	Ordem da transformação
+Upper Left Corner	Canto superior esquerdo
+Upper Right Corner	Canto superior direito
+Use Motion Blur	Usar desfoque de movimento
+Vertical Scale	Escala vertical
+View Decontamination Map	Ver mapa de limpeza
+Viewing Mode	Modo de visualização
+Wave Height	Altura da onda
+Wave Speed	Velocidade da onda
+X Rotation	Rotação X
+X, Y Position	Posição X, Y
+Y Rotation	Rotação Y
+Z Position	Posição Z
+Z Rotation	Rotação Z
+Alignment	Alinhamento
+All Masks	Todas as máscaras
+Alpha Contrast	Contraste da transparência
+Anchor	Âncora
+Animate Smoothly	Animar suave
+Animation Speed	Velocidade da animação
+Attack (ms)	Ataque (ms)
+Background Color	Cor de fundo
+Bend	Curvatura
+Birth Color	Cor ao nascer
+Birth Size	Tamanho ao nascer
+Blue	Azul
+Blue Balance	Equilíbrio do azul
+Blue Intensity	Intensidade do azul
+Blur Radius	Raio do desfoque
+Bottom Left	Embaixo à esquerda
+Bottom Right	Embaixo à direita
+Brights	Claros
+Brush Hardness	Dureza do pincel
+Brush Position	Posição do pincel
+Choke	Encolher
+Clip	Cortar
+Clip Black	Cortar preto
+Clip White	Cortar branco
+Color 1	Cor 1
+Color 2	Cor 2
+Color 3	Cor 3
+Color 4	Cor 4
+Color from Source	Cor da origem
+Colorize	Colorir
+Composite Original	Compor com o original
+Composite With Original	Compor com o original
+Convergence	Convergência
+Corner	Canto
+Death Color	Cor ao sumir
+Death Size	Tamanho ao sumir
+Destination	Destino
+Detail	Detalhe
+Displacement Amount	Quanto deslocar
+Display	Exibir
+Distance	Distância
+Edge Colour	Cor da borda
+Elasticity	Elasticidade
+Flip Direction	Inverter direção
+Frozen	Congelado
+Grain Size	Tamanho do grão
+Green	Verde
+Green Balance	Equilíbrio do verde
+Green Intensity	Intensidade do verde
+Height/Length	Altura/comprimento
+Horizontal Scale	Escala horizontal
+If Layer Size Differs	Se o tamanho for diferente
+If Layer Sizes Differ	Se os tamanhos forem diferentes
+Input Black	Preto de entrada
+Input White	Branco de entrada
+Interpolation	Interpolação
+Invert Gradient	Inverter degradê
+Invert Input	Inverter entrada
+Iterations	Repetições
+Layer to Reveal	Camada a revelar
+Length	Comprimento
+Light Angle	Ângulo da luz
+Line Spacing	Espaço entre linhas
+Mask	Máscara
+Max Opacity	Opacidade máxima
+Maximum Height	Altura máxima
+Monochromatic	Monocromático
+Motion Blur Samples	Amostras do desfoque de movimento
+Noise Phase	Fase do ruído
+Number of Samples	Número de amostras
+Offset (Turbulence)	Deslocar (turbulência)
+Origin	Origem
+Output Black	Preto de saída
+Output White	Branco de saída
+Paint Style	Estilo de pintura
+Particle Radius	Raio da partícula
+Particle Type	Tipo de partícula
+Percent	Porcentagem
+Point 1	Ponto 1
+Point 2	Ponto 2
+Point 3	Ponto 3
+Point 4	Ponto 4
+Preserve Luminosity	Manter a luminosidade
+Producer Point	Ponto de origem
+Red	Vermelho
+Red Balance	Equilíbrio do vermelho
+Red Intensity	Intensidade do vermelho
+Reflection	Reflexo
+Release (ms)	Soltura (ms)
+Relief	Relevo
+Repeat Mode	Modo de repetição
+Roundness	Arredondamento
+Rows & Columns	Linhas e colunas
+Shadow Color	Cor da sombra
+Shadow Only	Só a sombra
+Sharpen	Nitidez
+Sharpen Amount	Quantidade de nitidez
+Size Variation	Variação de tamanho
+Slant	Inclinação
+Smoothing	Suavização
+Spacing	Espaçamento
+Spread	Espalhamento
+Stroke	Traço
+Temperature	Temperatura
+Text	Texto
+Texture	Textura
+Threshold (dB)	Limite (dB)
+Time Span (sec)	Intervalo (s)
+Tint Amount	Quantidade de tom
+Top Left	Em cima à esquerda
+Top Right	Em cima à direita
+Glow Threshold	Limite do brilho
+Glow Intensity	Intensidade do brilho
+Glow Based On	Brilho a partir de
+Glow Colors	Cores do brilho
+Glow Operation	Modo do brilho
+Glow Dimensions	Direção do brilho
+Composite Original 	Compor com o original
+Color Looping	Repetição das cores
+Color Loops	Voltas das cores
+Color Phase	Fase da cor
+A & B Midpoint	Meio entre A e B
+Color A	Cor A
+Color B	Cor B
+Map Black To	Escuros viram
+Map White To	Claros viram
+Amount to Tint	Quantidade de tom
+Blur Length	Comprimento do desfoque
+Blur Center	Centro do desfoque
+Antialiasing Quality	Qualidade da borda
+Repeat Edge	Repetir borda
+Start Color	Cor inicial
+End Color	Cor final
+Start of Ramp	Início do degradê
+End of Ramp	Fim do degradê
+Ramp Shape	Formato do degradê
+Ramp Scatter	Espalhar degradê
+Wipe Angle	Ângulo da revelação
+Wipe Center	Centro da revelação
+Start Angle	Ângulo inicial
+Wave Type	Tipo de onda
+Wave Width	Largura da onda
+Pinning 	Fixar
+Fill Mask	Máscara do preenchimento
+All Masks 	Todas as máscaras
+Horizontal Feather	Suavizar na horizontal
+Vertical Feather	Suavizar na vertical
+Brightness Contrast	Brilho e contraste
+Master Hue	Matiz geral
+Master Saturation	Saturação geral
+Master Lightness	Claridade geral
+Colorize Hue	Matiz para colorir
+Colorize Saturation	Saturação para colorir
+Colorize Lightness	Claridade para colorir
+Channel Control	Canal
+Channel Range	Faixa do canal
+Displacement Type	Tipo de deslocamento
+Antialiasing for Best Quality	Borda suave (qualidade máxima)
+Pinning	Fixar
+Resize Layer 	Redimensionar camada
+Pan	Panorâmica
+Tile Center	Centro da repetição
+Tile Width	Largura da repetição
+Tile Height	Altura da repetição
+Output Width	Largura de saída
+Output Height	Altura de saída
+Mirror Edges	Espelhar bordas
+Horizontal Phase Shift	Deslocar fase na horizontal
+Uniform Scale	Escala uniforme
+Skew	Inclinação
+Skew Axis	Eixo da inclinação
+Use Composition's Shutter Angle	Usar o obturador do motion
+Distance 	Distância
+Color Channels	Canais de cor
+Alpha Channel	Transparência
+On Top	Por cima
+Behind	Atrás
+None	Nenhum
+Add	Adicionar
+Screen	Tela
+Normal	Normal
+Multiply	Multiplicar
+Overlay	Sobrepor
+Original Colors	Cores originais
+A & B Colors	Cores A e B
+Horizontal and Vertical	Horizontal e vertical
+Horizontal	Horizontal
+Vertical	Vertical
+Triangle A>B>A	Triângulo A>B>A
+Sawtooth A>B	Dente de serra A>B
+Linear Ramp	Degradê linear
+Radial Ramp	Degradê radial
+Off	Desligado
+On	Ligado
+Red	Vermelho
+Green	Verde
+Blue	Azul
+Luminance	Luminância
+Lightness	Claridade
+Sine	Senoide
+Square	Quadrada
+Triangle	Triangular
+Sawtooth	Dente de serra
+Circle	Círculo
+Semicircle	Semicírculo
+Uncircle	Anticírculo
+Noise	Ruído
+Smooth Noise	Ruído suave
+Basic	Básico
+Turbulent Basic	Básico turbulento
+Soft Linear	Linear suave
+Linear	Linear
+Spline	Curva
+Block	Bloco
+Draft	Rascunho
+Best	Melhor
+Low	Baixa
+Medium	Média
+High	Alta
+Left	Esquerda
+Right	Direita
+Center	Centro
+Top	Em cima
+Bottom	Embaixo
+Repeat	Repetir
+Mirror	Espelhar
+Unpremultiply	Despremultiplicar
+Stretch to Fit	Esticar para caber
+Tile	Repetir em grade
+Centered	Centralizado
+Clockwise	Horário
+Counterclockwise	Anti-horário
+Both	Ambos
+Spin	Girar
+Zoom	Zoom
+Wipe	Revelar
