@@ -10,6 +10,7 @@ enum Botao {
     Apagar,
     Duplicar,
     Marcador,
+    Lista,
     Keyframe,
 }
 
@@ -30,6 +31,13 @@ fn desenhar(p: &egui::Painter, c: Pos2, b: Botao, cor: Color32) {
         Botao::Marcador => {
             p.add(egui::Shape::closed_line(vec![c + vec2(-4.5, -6.0), c + vec2(4.5, -6.0), c + vec2(4.5, 6.0), c + vec2(0.0, 2.5), c + vec2(-4.5, 6.0)], s));
         }
+        Botao::Lista => {
+            for k in 0..3 {
+                let y = -4.5 + 4.5 * k as f32;
+                p.circle_filled(c + vec2(-5.0, y), 1.2, cor);
+                p.line_segment([c + vec2(-2.0, y), c + vec2(6.0, y)], s);
+            }
+        }
         Botao::Keyframe => {
             p.add(egui::Shape::closed_line(vec![c + vec2(0.0, -6.0), c + vec2(6.0, 0.0), c + vec2(0.0, 6.0), c + vec2(-6.0, 0.0)], s));
         }
@@ -37,7 +45,7 @@ fn desenhar(p: &egui::Painter, c: Pos2, b: Botao, cor: Color32) {
 }
 
 /// Um grupo de botões numa caixa (fundo do campo, borda fina). Devolve qual foi clicado.
-fn grupo(ui: &mut Ui, botoes: &[(Botao, &str, bool, bool)]) -> Option<usize> {
+fn grupo(ui: &mut Ui, botoes: &[(Botao, &str, bool, bool)]) -> (Option<usize>, Rect) {
     let w = botoes.len() as f32 * 30.0 + 6.0;
     let (r, _) = ui.allocate_exact_size(vec2(w, 30.0), Sense::hover());
     ui.painter().rect(r, f32::from(RAIO) + 1.0, SUPERFICIE_2, Stroke::new(1.0, DIVISOR), StrokeKind::Inside);
@@ -67,7 +75,7 @@ fn grupo(ui: &mut Ui, botoes: &[(Botao, &str, bool, bool)]) -> Option<usize> {
             clicado = Some(k);
         }
     }
-    clicado
+    (clicado, r)
 }
 
 impl OzVideo {
@@ -75,7 +83,7 @@ impl OzVideo {
         let no_motion = self.motion.is_some();
         let tem_sel = if no_motion { !self.selecao().is_empty() || !self.keys_sel.is_empty() } else { self.selecionado.is_some() };
         ui.spacing_mut().item_spacing.x = 8.0;
-        let um = grupo(
+        let (um, _) = grupo(
             ui,
             &[
                 (Botao::Selecao, "Seleção (V)", self.ferramenta == Ferramenta::Selecao, true),
@@ -84,7 +92,8 @@ impl OzVideo {
                 (Botao::Duplicar, "Duplicar (Ctrl+D)", false, tem_sel && (no_motion || self.selecionado.is_some())),
             ],
         );
-        let dois = grupo(ui, &[(Botao::Marcador, "Marcador no cursor (M)", false, !no_motion), (Botao::Keyframe, "Keyframe no cursor em todas as propriedades animadas do escolhido", false, no_motion && self.camada_sel.is_some())]);
+        let lista_aberta = self.lista_marcadores.is_some();
+        let (dois, caixa) = grupo(ui, &[(Botao::Marcador, "Marcador com nota no cursor (M)", false, !no_motion), (Botao::Lista, "Lista de marcadores", lista_aberta, !no_motion), (Botao::Keyframe, "Keyframe no cursor em todas as propriedades animadas do escolhido", false, no_motion && self.camada_sel.is_some())]);
         match um {
             Some(0) => self.ferramenta = Ferramenta::Selecao,
             Some(1) => self.ferramenta = Ferramenta::Navalha,
@@ -111,11 +120,9 @@ impl OzVideo {
             _ => {}
         }
         match dois {
-            Some(0) => {
-                let r = edicao::alternar_marcador(&mut self.sessao, self.cursor);
-                self.depois_de_editar(r);
-            }
-            Some(1) => {
+            Some(0) => self.marcador_no_cursor(),
+            Some(1) => self.lista_marcadores = if lista_aberta { None } else { Some(caixa.left_bottom() + vec2(0.0, 6.0)) },
+            Some(2) => {
                 if let Some(i) = self.camada_sel {
                     let t = self.cursor;
                     self.editar_motion(true, move |pj, c, mp| {
@@ -130,6 +137,11 @@ impl OzVideo {
                 }
             }
             _ => {}
+        }
+        if !no_motion {
+            self.lista_de_marcadores(ui.ctx(), dois == Some(1));
+        } else {
+            self.lista_marcadores = None;
         }
     }
 }

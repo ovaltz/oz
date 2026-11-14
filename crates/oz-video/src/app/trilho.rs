@@ -13,6 +13,7 @@ enum Desenho {
     Legendas,
     Efeitos,
     Presets,
+    Transicoes,
     Ia,
     Analisar,
     Batida,
@@ -63,6 +64,7 @@ fn botao(ui: &mut Ui, d: Desenho, nome: &str, ativo: bool, habilitado: bool, dic
                 p.rect_stroke(Rect::from_center_size(c + vec2(dx, dy), vec2(5.6, 5.6)), 1.5, traco, StrokeKind::Middle);
             }
         }
+        Desenho::Transicoes => super::transicoes_ui::icone_transicao(p, c, cor),
         Desenho::Ia => {
             let estrela = |centro: Pos2, t: f32| vec![centro + vec2(0.0, -t), centro + vec2(t * 0.28, -t * 0.28), centro + vec2(t, 0.0), centro + vec2(t * 0.28, t * 0.28), centro + vec2(0.0, t), centro + vec2(-t * 0.28, t * 0.28), centro + vec2(-t, 0.0), centro + vec2(-t * 0.28, -t * 0.28)];
             p.add(egui::Shape::closed_line(estrela(c + vec2(-1.5, 1.0), 6.5), traco));
@@ -151,6 +153,9 @@ impl OzVideo {
             }
             if botao(ui, Desenho::Presets, "Presets", timeline && self.aba_esquerda == AbaEsquerda::Presets, timeline, "Presets: legendas, títulos, tarjas e vinhetas prontos").clicked() {
                 self.mostrar_aba(AbaEsquerda::Presets);
+            }
+            if botao(ui, Desenho::Transicoes, "Transições", timeline && self.aba_esquerda == AbaEsquerda::Transicoes, timeline, "Transições: arraste para o corte entre dois clipes").clicked() {
+                self.mostrar_aba(AbaEsquerda::Transicoes);
             }
             if botao(ui, Desenho::Ia, "IA", false, true, if timeline { "Montar o vídeo com IA a partir de um roteiro" } else { "Criar com IA: descreva a animação" }).clicked() {
                 if timeline {

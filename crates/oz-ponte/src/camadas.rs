@@ -190,6 +190,24 @@ pub fn escrever(p: &mut EcProject, comp: EcItemId, i: usize, nova: &Config) -> b
             }
         }
     }
+    // recorte (track matte): como no After, a camada usada para recortar some do vídeo (ela só
+    // serve de molde). Sem isso a "fonte" do recorte continuava por cima e o recorte parecia não
+    // funcionar (BUG-0014). A que deixou de ser usada como recorte volta a aparecer.
+    let recorte_antigo = c.layers[i].track_matte.map(|m| m.layer);
+    if recorte_antigo != recorte.map(|m| m.layer) {
+        if let Some(novo) = recorte.map(|m| m.layer)
+            && let Some(l) = c.layers.iter_mut().find(|l| l.id == novo)
+        {
+            l.switches.video = false;
+        }
+        if let Some(velho) = recorte_antigo {
+            let id_i = c.layers[i].id;
+            let ainda_usado = c.layers.iter().any(|l| l.id != id_i && l.track_matte.is_some_and(|m| m.layer == velho));
+            if !ainda_usado && let Some(l) = c.layers.iter_mut().find(|l| l.id == velho) {
+                l.switches.video = true;
+            }
+        }
+    }
     let l = &mut c.layers[i];
     l.blend_mode = nova.modo;
     l.parent = pai;
@@ -437,6 +455,62 @@ pub fn escrever_motion(p: &mut EcProject, comp: EcItemId, nova: &ConfigMotion) -
     true
 }
 
+/// O modo de mesclagem que o **clipe** do motion deve ter na timeline para os modos das camadas
+/// aparecerem sobre o vídeo de baixo (BUG-0012). Dentro do motion a camada só se mistura com as
+/// camadas do próprio motion; sobre o fundo transparente o modo não muda nada. Quando todas as
+/// camadas que aparecem usam o mesmo modo (o caso comum: um texto em "Sobrepor" por cima do
+/// vídeo), o clipe recebe esse modo; misturas diferentes deixam o clipe em Normal (cada camada
+/// continua misturando com as de baixo dentro do motion).
+pub fn modo_para_o_clipe(p: &EcProject, comp: EcItemId) -> BlendMode {
+    let Some(c) = p.comp(comp) else { return BlendMode::Normal };
+    let recortes: Vec<LayerId> = c.layers.iter().filter_map(|l| l.track_matte.map(|m| m.layer)).collect();
+    let mut modos = c
+        .layers
+        .iter()
+        .filter(|l| l.switches.video && !l.switches.guide && !l.switches.adjustment && !matches!(l.source, LayerSource::Null) && !recortes.contains(&l.id))
+        .map(|l| l.blend_mode);
+    let Some(primeiro) = modos.next() else { return BlendMode::Normal };
+    if modos.all(|m| m == primeiro) && indice_mescla_filmcraft(primeiro).is_some() { primeiro } else { BlendMode::Normal }
+}
+
+/// Posição do modo na lista do FilmCraft (os 27 modos do Premiere, `filmcraft_render::Blend::ALL`),
+/// que é o valor do parâmetro "blend" do efeito Opacity do clipe. `None`: o FilmCraft não tem.
+pub fn indice_mescla_filmcraft(m: BlendMode) -> Option<u32> {
+    use BlendMode as B;
+    let lista = [
+        B::Normal,
+        B::Dissolve,
+        B::Darken,
+        B::Multiply,
+        B::ColorBurn,
+        B::LinearBurn,
+        B::DarkerColor,
+        B::Lighten,
+        B::Screen,
+        B::ColorDodge,
+        B::LinearDodge,
+        B::LighterColor,
+        B::Overlay,
+        B::SoftLight,
+        B::HardLight,
+        B::VividLight,
+        B::LinearLight,
+        B::PinLight,
+        B::HardMix,
+        B::Difference,
+        B::Exclusion,
+        B::Subtract,
+        B::Divide,
+        B::Hue,
+        B::Saturation,
+        B::Color,
+        B::Luminosity,
+    ];
+    // o Adicionar do After é o Linear Dodge do Premiere
+    let m = if m == B::Add { B::LinearDodge } else { m };
+    lista.iter().position(|x| *x == m).map(|k| k as u32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -566,5 +640,87 @@ mod tests {
         colar(&mut a, ca, &copia2);
         let la = &a.comp(ca).unwrap().layers;
         assert_eq!(la.iter().map(|l| l.id).collect::<std::collections::HashSet<_>>().len(), la.len());
+    }
+
+    fn px(f: &filmcraft_frame::VideoFrame, x: u32, y: u32) -> [f32; 4] {
+        let filmcraft_frame::PixelData::RgbaF32(d) = &f.data else { panic!() };
+        let i = ((y * f.width + x) * 4) as usize;
+        [d[i], d[i + 1], d[i + 2], d[i + 3]]
+    }
+
+    /// O caminho do app: gravar o `.ozmotion`, reabrir como fonte e pedir o quadro (como o visor).
+    fn quadro_do_visor(p: &EcProject, comp: EcItemId) -> filmcraft_frame::VideoFrame {
+        let arq = crate::escrever_arquivo(p, comp);
+        crate::FonteMotion::from_bytes("t", arq.as_bytes()).unwrap().quadro_com(filmcraft_time::Tick(filmcraft_time::TICKS_PER_SECOND), 1.0, false)
+    }
+
+    /// Um pixel aceso do texto (verde alto: o texto é claro, o sólido é vermelho).
+    fn pixel_do_texto(f: &filmcraft_frame::VideoFrame) -> (u32, u32) {
+        (0..f.height).flat_map(|y| (0..f.width).map(move |x| (x, y))).find(|(x, y)| px(f, *x, *y)[1] > 0.5).expect("o texto aparece")
+    }
+
+    /// BUG-0012: o modo muda o quadro quando há algo embaixo dentro do motion, e o clipe recebe o
+    /// modo quando a camada está sozinha (para misturar com o vídeo).
+    #[test]
+    fn modo_de_mesclagem_muda_o_quadro_e_vai_para_o_clipe() {
+        let (mut p, comp) = motion_texto(320, 180, (30, 1), 2.0, "OOOO");
+        assert_eq!(modo_para_o_clipe(&p, comp), BlendMode::Normal);
+        let mut c = ler(&p, comp, 0).unwrap();
+        c.modo = BlendMode::Overlay;
+        escrever(&mut p, comp, 0, &c);
+        assert_eq!(modo_para_o_clipe(&p, comp), BlendMode::Overlay, "texto sozinho: o clipe mistura com o vídeo");
+        assert_eq!(indice_mescla_filmcraft(BlendMode::Overlay), Some(12));
+        assert_eq!(indice_mescla_filmcraft(BlendMode::Add), Some(10));
+        assert_eq!(indice_mescla_filmcraft(BlendMode::Difference), Some(19));
+        // com um sólido embaixo, a mistura acontece dentro do motion
+        adicionar_solido(&mut p, comp, "S", [1.0, 0.0, 0.0]);
+        crate::criar::mover_camada(&mut p, comp, 0, 1);
+        assert_eq!(modo_para_o_clipe(&p, comp), BlendMode::Normal, "modos diferentes: clipe Normal");
+        c.modo = BlendMode::Normal;
+        escrever(&mut p, comp, 0, &c);
+        let a = quadro_do_visor(&p, comp);
+        let (x, y) = pixel_do_texto(&a);
+        c.modo = BlendMode::Difference;
+        escrever(&mut p, comp, 0, &c);
+        let b = quadro_do_visor(&p, comp);
+        assert!((px(&a, x, y)[0] - px(&b, x, y)[0]).abs() > 0.5, "Diferença: branco sobre vermelho tira o vermelho");
+    }
+
+    /// BUG-0014: recortar por outro elemento esconde o molde e corta a camada.
+    #[test]
+    fn recorte_esconde_o_molde_e_recorta() {
+        let (mut p, comp) = motion_texto(320, 180, (30, 1), 2.0, "OOOO");
+        adicionar_solido(&mut p, comp, "S", [1.0, 0.0, 0.0]);
+        crate::criar::mover_camada(&mut p, comp, 0, 1); // texto em 0, sólido em 1
+        let a = quadro_do_visor(&p, comp);
+        let (x, y) = pixel_do_texto(&a);
+        let mut s = ler(&p, comp, 1).unwrap();
+        s.recorte = Some((0, MatteKind::Alpha));
+        escrever(&mut p, comp, 1, &s);
+        assert!(!ler(&p, comp, 0).unwrap().visivel, "o molde some do vídeo");
+        let b = quadro_do_visor(&p, comp);
+        assert!(px(&b, 2, 2)[3] < 0.01, "fora das letras: transparente");
+        let v = px(&b, x, y);
+        assert!(v[0] > 0.5 && v[1] < 0.2, "dentro das letras: o vermelho do sólido, sem o texto por cima: {v:?}");
+        // tirar o recorte devolve o molde
+        s.recorte = None;
+        escrever(&mut p, comp, 1, &s);
+        assert!(ler(&p, comp, 0).unwrap().visivel);
+    }
+
+    /// BUG-0013: com pai, mover o pai leva o filho, no quadro do visor.
+    #[test]
+    fn pai_leva_o_filho_no_quadro() {
+        let (mut p, comp) = motion_texto(320, 180, (30, 1), 2.0, "OOOO");
+        adicionar_nulo(&mut p, comp);
+        let mut c = ler(&p, comp, 1).unwrap();
+        c.pai = Some(0);
+        escrever(&mut p, comp, 1, &c);
+        let a = quadro_do_visor(&p, comp);
+        let (xa, _) = pixel_do_texto(&a);
+        p.comp_mut(comp).unwrap().layers[0].props.prop_mut("transform/position").unwrap().value = Value::Vec3([220.0, 90.0, 0.0]);
+        let b = quadro_do_visor(&p, comp);
+        let (xb, _) = pixel_do_texto(&b);
+        assert_eq!(xb as i64 - xa as i64, 60, "o filho anda 60 px com o pai");
     }
 }

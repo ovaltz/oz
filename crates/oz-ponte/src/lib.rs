@@ -24,6 +24,7 @@ pub mod camadas;
 pub mod criar;
 pub mod curva;
 pub mod efeitos;
+pub mod estilos_texto;
 pub mod formas;
 pub mod legendas;
 pub mod mascaras;

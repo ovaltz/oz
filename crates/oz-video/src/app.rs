@@ -49,6 +49,8 @@ mod cortes_tela;
 mod painel_motion;
 mod selecao_motion;
 mod mascaras_ui;
+mod icones_motion;
+mod estilos_texto_ui;
 mod entrada_v2;
 mod trilho;
 mod curva_ui;
@@ -64,6 +66,9 @@ mod soltar_midia;
 mod config_projeto;
 mod qualidade_previa;
 mod previa_hover;
+mod marcadores_ui;
+mod cor_ui;
+mod transicoes_ui;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
@@ -170,6 +175,10 @@ pub struct OzVideo {
     transicoes_tela: Vec<Rect>,
     /// Duração das transições novas (quadros).
     quadros_transicao: i64,
+    /// Tela de cor (cartões abertos, curva e faixa escolhidas, Antes/depois).
+    cor_ui: cor_ui::EstadoCor,
+    /// Galeria de transições e a transição escolhida na timeline.
+    tr_ui: transicoes_ui::EstadoTransicoes,
     /// Arraste de uma borda do recorte: (lado 0..4, recorte no começo, primeiro passo feito).
     arraste_recorte: Option<(usize, [f64; 4], bool)>,
     /// Clipes escolhidos a mais (Shift + clique, ou o grupo do clipe clicado).
@@ -212,6 +221,12 @@ pub struct OzVideo {
     /// Altura das trilhas da timeline e rolagem vertical (quando não cabem).
     altura_trilha: f32,
     rolagem_trilhas: f32,
+    /// Marcadores com nota: a caixinha de nota aberta, o arraste em curso, a lista aberta e a
+    /// última cor usada.
+    marcador_nota: Option<marcadores_ui::NotaAberta>,
+    marcador_arraste: Option<(u64, Tick)>,
+    lista_marcadores: Option<Pos2>,
+    cor_marcador: edicao::CorMarcador,
     /// Zoom do visor (`None` = ajustar à área) e deslocamento da imagem.
     zoom_visor: Option<f32>,
     pan_visor: egui::Vec2,
@@ -353,6 +368,8 @@ impl OzVideo {
             caneta: Vec::new(),
             transicoes_tela: Vec::new(),
             quadros_transicao: 12,
+            cor_ui: Default::default(),
+            tr_ui: Default::default(),
             arraste_recorte: None,
             selecao: Vec::new(),
             ctx_ultimo: cc.egui_ctx.clone(),
@@ -376,6 +393,10 @@ impl OzVideo {
             area_segura: false,
             altura_trilha: ALTURA_TRILHA,
             rolagem_trilhas: 0.0,
+            marcador_nota: None,
+            marcador_arraste: None,
+            lista_marcadores: None,
+            cor_marcador: edicao::CorMarcador::Verde,
             zoom_visor: None,
             pan_visor: egui::Vec2::ZERO,
             zoom_mostrado: 1.0,
@@ -1307,26 +1328,8 @@ impl OzVideo {
             ui.add_space(14.0);
             rotulo(ui, "ENTRADAS PRONTAS");
             ui.add_space(10.0);
-            let largura = (ui.available_width() - 8.0) / 2.0;
-            let mut entrada = None;
-            for linha in oz_ponte::criar::Entrada::TODAS.chunks(2) {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    for e in linha {
-                        let (r, resp) = ui.allocate_exact_size(vec2(largura, 34.0), Sense::click());
-                        ui.painter().rect(r, 7.0, if resp.hovered() { SELECIONADO } else { SUPERFICIE_2 }, Stroke::new(1.0, DIVISOR), StrokeKind::Inside);
-                        ui.painter().text(r.center(), Align2::CENTER_CENTER, e.nome(), egui::FontId::proportional(12.0), TEXTO_2);
-                        if resp.hovered() {
-                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                        }
-                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, e.nome()));
-                        if resp.on_hover_text("Refaz o começo da animação do elemento escolhido; a saída continua igual").clicked() {
-                            entrada = Some(*e);
-                        }
-                    }
-                });
-                ui.add_space(8.0);
-            }
+            // botões com o desenho do movimento + nome (icones_motion)
+            let entrada = icones_motion::grade(ui, &oz_ponte::criar::Entrada::TODAS, 3, 56.0, |e| e.nome(), |_| false, "Refaz o começo da animação do elemento escolhido; a saída continua igual", icones_motion::entrada);
             if let (Some(e), Some(i)) = (entrada, self.camada_sel) {
                 self.editar_motion(true, move |p, c, _| oz_ponte::criar::aplicar_entrada(p, c, i, e));
             }
@@ -1376,6 +1379,12 @@ impl OzVideo {
             self.painel_motion_direito(ui);
             return;
         }
+        self.garantir_correcao(ui.ctx());
+        if let Some(tr) = self.tr_ui.selecionada.filter(|_| self.selecionado.is_none()) {
+            rotulo(ui, "PROPRIEDADES");
+            self.painel_transicao_escolhida(ui, tr);
+            return;
+        }
         rotulo(ui, "PROPRIEDADES");
         let Some(c) = self.selecionado.and_then(|id| self.clipe(id)).cloned() else {
             ui.add_space(6.0);
@@ -1423,7 +1432,7 @@ impl OzVideo {
             ui.add_space(10.0);
             cartao(ui, |ui| self.painel_recorte(ui, &c));
             ui.add_space(10.0);
-            cartao(ui, |ui| self.painel_cor(ui, &c));
+            self.painel_cor(ui, &c);
         }
         if c.tipo != Tipo::Audio {
             ui.add_space(10.0);
@@ -1790,6 +1799,11 @@ impl OzVideo {
                 self.soltar_na_timeline(ui, &p, &linhas, pista, tolerancia_ima);
             }
             Some(m) => {
+                // camadas que não cabem rolam na vertical (a altura total é a do quadro anterior)
+                let visivel_m = pista.bottom() - y;
+                self.rolagem_trilhas = self.rolagem_trilhas.clamp(0.0, (self.trilhas_altura.0 - visivel_m).max(0.0));
+                y -= self.rolagem_trilhas;
+                let y0_m = y;
                 // fora do clipe o motion não aparece: área escurecida
                 let ini = self.regua.x(m.mapa.inicio_clipe).max(pista.left());
                 let fim = self.regua.x(m.mapa.fim_clipe()).min(pista.right());
@@ -1893,6 +1907,7 @@ impl OzVideo {
                     }
                 }
                 let referencia = Rect::from_x_y_ranges(ini..=fim, linha.top()..=audio.bottom());
+                self.trilhas_altura = (audio.bottom() + 8.0 - y0_m, visivel_m);
 
                 let sombra = Color32::from_black_alpha(150);
                 p.rect_filled(Rect::from_x_y_ranges(pista.left()..=ini, regua_r.bottom()..=y), 0.0, sombra);
@@ -1989,9 +2004,10 @@ impl OzVideo {
             for r in &self.transicoes_tela {
                 desenhar_transicao(&p, *r);
             }
+            self.transicoes_na_timeline(ui, &p);
         }
         // trilhas roladas para cima passam por baixo da régua: ela é desenhada de novo por cima
-        if self.motion.is_none() && self.rolagem_trilhas > 0.0 {
+        if self.rolagem_trilhas > 0.0 {
             p.rect_filled(regua_r, 0.0, PAINEL);
             self.desenhar_regua(&p, regua_r);
             ui.painter().rect_filled(Rect::from_min_max(Pos2::new(corpo.left(), regua_r.top()), Pos2::new(pista.left(), regua_r.bottom())), 0.0, PAINEL);
@@ -2009,9 +2025,11 @@ impl OzVideo {
         }
         // barras de rolagem e a divisória dos nomes (por cima da área de clipes: ganham o mouse)
         self.barra_tempo(ui, barra_h, pista.width());
+        let (total, visivel) = self.trilhas_altura;
+        self.barra_trilhas(ui, barra_v, total, visivel);
+        self.roda_nas_cabecas(ui, cabecas);
         if self.motion.is_none() {
-            let (total, visivel) = self.trilhas_altura;
-            self.barra_trilhas(ui, barra_v, total, visivel);
+            self.marcadores_na_regua(ui, regua_r);
         }
         self.divisoria_cabeca(ui, corpo, cabecas.right());
         self.tela_rolagem = [barra_h, barra_v, Rect::from_x_y_ranges(cabecas.right()..=cabecas.right(), corpo.y_range())];
@@ -2031,8 +2049,21 @@ impl OzVideo {
                 if !r.x_range().contains(x) {
                     continue;
                 }
+                // antes do começo do motion não há tempo: sem números negativos (anotação do dono)
+                if q < 0 {
+                    continue;
+                }
                 p.vline(x, (r.top() + 6.0)..=(r.top() + 19.0), Stroke::new(1.0, Color32::from_gray(0x2A)));
-                p.text(Pos2::new(x + 4.0, r.top() + 6.0), Align2::LEFT_TOP, format!("{q}f"), tema::mono(10.0), if q < 0 { BORDA_FORTE } else { ROTULO });
+                p.text(Pos2::new(x + 4.0, r.top() + 6.0), Align2::LEFT_TOP, format!("{q}f"), tema::mono(10.0), ROTULO);
+            }
+            // fora do motion a régua fica escurecida, como as linhas
+            let comeco = self.regua.x(m.mapa.inicio_clipe);
+            if comeco > r.left() {
+                p.rect_filled(Rect::from_x_y_ranges(r.left()..=comeco.min(r.right()), r.y_range()), 0.0, Color32::from_black_alpha(110));
+            }
+            let final_m = self.regua.x(m.mapa.fim_clipe());
+            if final_m < r.right() {
+                p.rect_filled(Rect::from_x_y_ranges(final_m.max(r.left())..=r.right(), r.y_range()), 0.0, Color32::from_black_alpha(110));
             }
             let a = self.regua.x(m.mapa.inicio_clipe).max(r.left());
             let b = self.regua.x(m.mapa.fim_clipe()).min(r.right());
@@ -2053,13 +2084,8 @@ impl OzVideo {
             p.vline(x, (r.top() + 6.0)..=(r.top() + 19.0), Stroke::new(1.0, Color32::from_gray(0x2A)));
             p.text(Pos2::new(x + 4.0, r.top() + 6.0), Align2::LEFT_TOP, regua::rotulo(s), tema::mono(10.0), ROTULO);
         }
-        // marcadores (M): losango verde na base da régua
-        for (t, _) in edicao::marcadores(&self.sessao) {
-            let x = self.regua.x(t);
-            if r.x_range().contains(x) {
-                losango(p, Pos2::new(x, r.bottom() - 6.0), COR_MUSICA);
-            }
-        }
+        // marcadores (M): alfinete colorido na base da régua
+        self.desenhar_marcadores(p, r);
         if let Some(m) = &self.motion {
             // barra fina de "trecho do motion" na régua
             let a = self.regua.x(m.mapa.inicio_clipe).max(r.left());
@@ -2599,6 +2625,8 @@ impl OzVideo {
         if !mudar(&mut projeto, m.fonte.comp(), &m.mapa) {
             return;
         }
+        // sublinhado/tachado acompanham o texto (oz_ponte::estilos_texto)
+        oz_ponte::estilos_texto::refazer_decoracoes(&mut projeto, m.fonte.comp());
         let nova = VersaoMotion { projeto, comp: m.fonte.comp(), legendas: m.legendas.clone() };
         self.trocar_versao_motion(passo_novo, nova);
     }
@@ -2631,6 +2659,7 @@ impl OzVideo {
         self.revisao_motion += 1;
         self.miniaturas.clear();
         self.ler_palavras_das_legendas();
+        self.sincronizar_mescla_do_clipe();
         Ok(())
     }
 
@@ -2740,8 +2769,7 @@ impl OzVideo {
                     self.cursor = *t;
                 }
             } else {
-                let r = edicao::alternar_marcador(&mut self.sessao, self.cursor);
-                self.depois_de_editar(r);
+                self.marcador_no_cursor();
             }
             return;
         }
@@ -2801,6 +2829,10 @@ impl OzVideo {
             if let Some(id) = self.selecionado {
                 self.selecionar(id);
             }
+            return;
+        }
+        if (tecla(egui::Key::Delete) || tecla(egui::Key::Backspace)) && self.selecionado.is_none() && self.tr_ui.selecionada.is_some() {
+            self.apagar_transicao_escolhida();
             return;
         }
         if (tecla(egui::Key::Delete) || tecla(egui::Key::Backspace))
@@ -3713,6 +3745,9 @@ impl OzVideo {
                 }
             }
         });
+        ui.add_space(4.0);
+        // estilos (TT, Tt, sublinhado, tachado, itálico, sobrescrito, subscrito) do texto inteiro
+        self.linha_estilos_texto(ui, i, None);
         ui.add_space(6.0);
         ui.add_space(4.0);
         rotulo(ui, "CORES");
@@ -4299,11 +4334,6 @@ fn cartao_preset(ui: &mut Ui, p: &oz_ponte::legendas::Preset, largura: f32, esco
     let pintor = ui.painter();
     let (fundo, borda) = if escolhido { (SELECIONADO, Stroke::new(1.0, Color32::from_gray(0x8A))) } else if resp.hovered() { (SUPERFICIE, Stroke::new(1.0, BORDA_FORTE)) } else { (FUNDO, Stroke::new(1.0, DIVISOR)) };
     pintor.rect(r, 7.0, fundo, borda, StrokeKind::Inside);
-    // com o mouse em cima, a legenda toca em loop no lugar da amostra parada
-    if resp.hovered() && previa_hover::animacao_legenda(ui, Rect::from_min_max(r.min, Pos2::new(r.right(), r.bottom() - 24.0)), p) {
-        pintor.text(Pos2::new(r.center().x, r.bottom() - 13.0), Align2::CENTER_CENTER, p.nome, tema::mono(10.0), TEXTO);
-        return resp;
-    }
     let e = &p.estilo;
     let cor = |c: [f32; 4]| Color32::from_rgba_unmultiplied((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8, (c[3] * 255.0) as u8);
     let caixa = |t: &str| if e.maiusculas { t.to_uppercase() } else { t.to_string() };
@@ -4322,7 +4352,9 @@ fn cartao_preset(ui: &mut Ui, p: &oz_ponte::legendas::Preset, largura: f32, esco
     }
     pintor.galley(pos, galeria, TEXTO);
     pintor.text(Pos2::new(r.center().x, r.bottom() - 13.0), Align2::CENTER_CENTER, p.nome, tema::mono(10.0), if escolhido { TEXTO } else { ROTULO });
-    resp
+    // com o mouse em cima, a legenda toca em loop numa dica ao lado, com o quadro inteiro: a
+    // animação (o "Pop" crescendo, por exemplo) nunca sai cortada pelo cartão
+    resp.on_hover_ui(|ui| previa_hover::previa_legenda_grande(ui, p))
 }
 
 impl OzVideo {
@@ -6198,7 +6230,7 @@ impl OzVideo {
             });
             ui.menu_button("Janela", |ui| {
                 ui.style_mut().visuals.override_text_color = Some(TEXTO);
-                for (a, nome) in [(AbaEsquerda::Camadas, "Camadas"), (AbaEsquerda::Midia, "Mídia"), (AbaEsquerda::Presets, "Presets")] {
+                for (a, nome) in [(AbaEsquerda::Camadas, "Camadas"), (AbaEsquerda::Midia, "Mídia"), (AbaEsquerda::Presets, "Presets"), (AbaEsquerda::Transicoes, "Transições")] {
                     if ui.button(nome).clicked() {
                         self.mostrar_aba(a);
                     }
@@ -6267,6 +6299,7 @@ enum AbaEsquerda {
     Camadas,
     Midia,
     Presets,
+    Transicoes,
 }
 
 /// Controle segmentado (fundo escuro, a opção escolhida em branco), como no protótipo.
@@ -6386,7 +6419,7 @@ impl OzVideo {
         let mut a = self.aba_esquerda;
         ui.scope(|ui| {
             ui.set_width(ui.available_width());
-            segmentado_largo(ui, &mut a, &[(AbaEsquerda::Camadas, "Camadas"), (AbaEsquerda::Midia, "Mídia"), (AbaEsquerda::Presets, "Presets")]);
+            segmentado_largo(ui, &mut a, &[(AbaEsquerda::Camadas, "Camadas"), (AbaEsquerda::Midia, "Mídia"), (AbaEsquerda::Presets, "Presets"), (AbaEsquerda::Transicoes, "Transições")]);
         });
         self.aba_esquerda = a;
         ui.add_space(14.0);
@@ -6396,6 +6429,7 @@ impl OzVideo {
             }
             AbaEsquerda::Midia => self.painel_midia(ui),
             AbaEsquerda::Presets => self.painel_presets(ui),
+            AbaEsquerda::Transicoes => self.painel_transicoes(ui),
         }
     }
 
@@ -7272,6 +7306,8 @@ impl OzVideo {
                 passo |= fc;
             }
             ui.add_space(6.0);
+            self.linha_estilos_texto(ui, i, Some((a, b)));
+            ui.add_space(6.0);
             if ui.small_button("Voltar ao estilo do texto inteiro").clicked() {
                 self.editar_motion(true, move |p, c, _| oz_ponte::criar::limpar_estilo_trecho(p, c, i, a, b));
             }
@@ -7843,7 +7879,11 @@ impl OzVideo {
         if let Some(fechado) = terminar {
             let pts = std::mem::take(&mut self.caneta);
             if let Some(alvo) = mascaras_ui::tomar_alvo_caneta(ui.ctx()) {
-                self.editar_motion(true, move |p, c, _| oz_ponte::mascaras::adicionar_pontos(p, c, alvo, &pts).is_some());
+                if pts.len() < 3 {
+                    self.aviso = Some("A máscara precisa de pelo menos 3 pontos: clique mais pontos e feche no primeiro.".into());
+                }
+                let t = self.cursor;
+                self.editar_motion(true, move |p, c, mp| oz_ponte::mascaras::adicionar_pontos_no_tempo(p, c, alvo, &pts, mp, t).is_some());
                 self.ferramenta = Ferramenta::Selecao;
                 return;
             }
@@ -7967,51 +8007,7 @@ impl OzVideo {
 impl OzVideo {
     /// COR do clipe de vídeo: exposição, contraste, saturação, temperatura e um visual pronto.
     fn painel_cor(&mut self, ui: &mut Ui, c: &Clipe) {
-        let atual = propriedades_clipe::ler_cor(&self.sessao, c.id);
-        ui.horizontal(|ui| {
-            rotulo(ui, "COR");
-            if atual != propriedades_clipe::Cor::default() {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("Zerar").on_hover_text("Tira a correção de cor do clipe").clicked() {
-                        let r = propriedades_clipe::zerar_cor(&mut self.sessao, c.id);
-                        self.depois_de_editar(r);
-                    }
-                });
-            }
-        });
-        ui.add_space(6.0);
-        let mut nova = atual;
-        let mut comeco = false;
-        let largura = (ui.available_width() - 96.0).max(80.0);
-        for (nome, v, faixa, passo) in [
-            ("Exposição", &mut nova.exposicao, -3.0..=3.0, 0.05),
-            ("Contraste", &mut nova.contraste, -100.0..=100.0, 1.0),
-            ("Saturação", &mut nova.saturacao, 0.0..=200.0, 1.0),
-            ("Temperatura", &mut nova.temperatura, -100.0..=100.0, 1.0),
-        ] {
-            ui.horizontal(|ui| {
-                ui.add_sized(vec2(84.0, 18.0), egui::Label::new(egui::RichText::new(nome).size(12.0).color(TEXTO_FRACO)));
-                ui.spacing_mut().slider_width = largura - 50.0;
-                let r = ui.add(egui::Slider::new(v, faixa).step_by(passo));
-                comeco |= comeco_de_gesto(&r);
-            });
-        }
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.add_sized(vec2(84.0, 18.0), egui::Label::new(egui::RichText::new("Visual").size(12.0).color(TEXTO_FRACO)));
-            egui::ComboBox::from_id_salt(("visual-cor", c.id)).width(largura).selected_text(propriedades_clipe::VISUAIS[nova.visual as usize % propriedades_clipe::VISUAIS.len()]).show_ui(ui, |ui| {
-                for (i, nome) in propriedades_clipe::VISUAIS.iter().enumerate() {
-                    if ui.selectable_label(nova.visual == i as u32, *nome).clicked() {
-                        nova.visual = i as u32;
-                        comeco = true;
-                    }
-                }
-            });
-        });
-        if nova != atual {
-            let r = propriedades_clipe::escrever_cor(&mut self.sessao, c.id, &nova, comeco);
-            self.depois_de_editar(r);
-        }
+        self.painel_cor_completo(ui, c);
     }
 }
 

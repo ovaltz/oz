@@ -173,9 +173,39 @@ pub fn adicionar_pontos(p: &mut EcProject, comp: EcItemId, i: usize, pontos_comp
         return None;
     }
     let l = p.comp(comp)?.layers.get(i)?;
-    let (pos, anc, esc, rot) = transformacao(l, effectcraft_time::Tick(0));
-    let pts: Vec<[f64; 2]> = pontos_comp.iter().map(|q| comp_para_camada(*q, pos, anc, esc, rot)).collect();
+    let tc = l.comp_time(effectcraft_time::Tick(0));
+    adicionar_pontos_em(p, comp, i, pontos_comp, tc)
+}
+
+/// Máscara por pontos desenhada no visor no instante `t` (tempo do vídeo): os pontos são
+/// convertidos com a transformação da camada **naquele instante**, com pai e tudo (BUG-0015: a
+/// conversão usava o começo da camada, quando o texto ainda está no meio da entrada, e ignorava o
+/// pai; a máscara caía fora do lugar desenhado e a camada sumia).
+pub fn adicionar_pontos_no_tempo(p: &mut EcProject, comp: EcItemId, i: usize, pontos_comp: &[[f64; 2]], mapa: &MapaTempo, t: Tick) -> Option<usize> {
+    let tc = effectcraft_time::Tick(mapa.video_para_motion(t).0);
+    adicionar_pontos_em(p, comp, i, pontos_comp, tc)
+}
+
+fn adicionar_pontos_em(p: &mut EcProject, comp: EcItemId, i: usize, pontos_comp: &[[f64; 2]], tc: effectcraft_time::Tick) -> Option<usize> {
+    if pontos_comp.len() < 3 {
+        return None;
+    }
+    let inv = matriz(p, comp, i, tc)?.inverse()?;
+    let pts: Vec<[f64; 2]> = pontos_comp.iter().map(|q| aplicar(&inv, *q)).collect();
     inserir(p, comp, i, ShapePath::polygon(&pts, true), "Desenho")
+}
+
+/// Camada → composição no instante `tc` (tempo do motion), com âncora, escala, rotação e pai.
+fn matriz(p: &EcProject, comp: EcItemId, i: usize, tc: effectcraft_time::Tick) -> Option<effectcraft_geom::Mat3> {
+    let c = p.comp(comp)?;
+    let l = c.layers.get(i)?;
+    let ctx = effectcraft_render::EvalCtx::new(p, comp, c, tc);
+    Some(ctx.layer_to_comp(l).0)
+}
+
+fn aplicar(m: &effectcraft_geom::Mat3, q: [f64; 2]) -> [f64; 2] {
+    let v = m.apply(effectcraft_geom::vec2(q[0], q[1]));
+    [v.x, v.y]
 }
 
 fn transformacao(l: &Layer, t: effectcraft_time::Tick) -> ([f64; 2], [f64; 2], [f64; 2], f64) {
@@ -185,12 +215,6 @@ fn transformacao(l: &Layer, t: effectcraft_time::Tick) -> ([f64; 2], [f64; 2], [
     let esc = v2("transform/scale", [100.0, 100.0]);
     let rot = l.props.prop("transform/rotation").map(|p| p.value_at(t).as_f64()).unwrap_or(0.0);
     (pos, anc, [esc[0] / 100.0, esc[1] / 100.0], rot.to_radians())
-}
-
-fn camada_para_comp(q: [f64; 2], pos: [f64; 2], anc: [f64; 2], esc: [f64; 2], rot: f64) -> [f64; 2] {
-    let (x, y) = ((q[0] - anc[0]) * esc[0], (q[1] - anc[1]) * esc[1]);
-    let (s, c) = rot.sin_cos();
-    [pos[0] + x * c - y * s, pos[1] + x * s + y * c]
 }
 
 fn comp_para_camada(q: [f64; 2], pos: [f64; 2], anc: [f64; 2], esc: [f64; 2], rot: f64) -> [f64; 2] {
@@ -324,10 +348,10 @@ pub fn escrever_caminho(p: &mut EcProject, comp: EcItemId, i: usize, m: usize, m
 /// Move um ponto do caminho para `para` (pixels da composição). As tangentes vão junto.
 pub fn mover_ponto(p: &mut EcProject, comp: EcItemId, i: usize, m: usize, ponto: usize, mapa: &MapaTempo, t: Tick, para: [f64; 2]) -> bool {
     let Some(mut c) = caminho(p, comp, i, m, mapa, t) else { return false };
-    let Some(l) = p.comp(comp).and_then(|cc| cc.layers.get(i)) else { return false };
-    let (pos, anc, esc, rot) = transformacao(l, tempo(l, mapa, t));
+    let tc = effectcraft_time::Tick(mapa.video_para_motion(t).0);
+    let Some(inv) = matriz(p, comp, i, tc).and_then(|m| m.inverse()) else { return false };
     let Some(v) = c.vertices.get_mut(ponto) else { return false };
-    *v = comp_para_camada(para, pos, anc, esc, rot);
+    *v = aplicar(&inv, para);
     escrever_caminho(p, comp, i, m, mapa, t, c)
 }
 
@@ -335,8 +359,7 @@ pub fn mover_ponto(p: &mut EcProject, comp: EcItemId, i: usize, m: usize, ponto:
 /// e os vértices (para pegar e arrastar).
 pub fn contorno_na_comp(p: &EcProject, comp: EcItemId, i: usize, m: usize, mapa: &MapaTempo, t: Tick) -> Option<(Vec<[f64; 2]>, Vec<[f64; 2]>)> {
     let c = caminho(p, comp, i, m, mapa, t)?;
-    let l = p.comp(comp)?.layers.get(i)?;
-    let (pos, anc, esc, rot) = transformacao(l, tempo(l, mapa, t));
+    let m = matriz(p, comp, i, effectcraft_time::Tick(mapa.video_para_motion(t).0))?;
     let n = c.vertices.len();
     let mut linha = Vec::new();
     let segs = if c.closed { n } else { n.saturating_sub(1) };
@@ -350,13 +373,13 @@ pub fn contorno_na_comp(p: &EcProject, comp: EcItemId, i: usize, m: usize, mapa:
             let u = k as f64 / 12.0;
             let w = [(1.0 - u).powi(3), 3.0 * (1.0 - u).powi(2) * u, 3.0 * (1.0 - u) * u * u, u.powi(3)];
             let q = [w[0] * a[0] + w[1] * p1[0] + w[2] * p2[0] + w[3] * b[0], w[0] * a[1] + w[1] * p1[1] + w[2] * p2[1] + w[3] * b[1]];
-            linha.push(camada_para_comp(q, pos, anc, esc, rot));
+            linha.push(aplicar(&m, q));
         }
     }
     if let Some(&f) = linha.first() {
         linha.push(f);
     }
-    let verts = c.vertices.iter().map(|v| camada_para_comp(*v, pos, anc, esc, rot)).collect();
+    let verts = c.vertices.iter().map(|v| aplicar(&m, *v)).collect();
     Some((linha, verts))
 }
 
@@ -460,5 +483,37 @@ mod tests {
         assert!(mover_ponto(&mut p, comp, 0, 0, 0, &mp, fim, [10.0, 10.0]));
         let (_, v) = contorno_na_comp(&p, comp, 0, 0, &mp, fim).unwrap();
         assert!((v[0][0] - 10.0).abs() < 0.5);
+    }
+
+    /// BUG-0015: "+ Desenhar" num texto com entrada animada (o caso real): a máscara desenhada em
+    /// volta do texto no meio do motion deixa o texto aparecer, e o contorno fica onde foi desenhado.
+    #[test]
+    fn desenhar_no_texto_animado_fica_onde_foi_desenhado() {
+        let (mut p, comp) = crate::criar::motion_texto(640, 360, (30, 1), 3.0, "OOOO");
+        let mp = mapa(&p, comp);
+        let t = Tick(effectcraft_time::TICKS_PER_SECOND * 3 / 2);
+        let antes = alfa_max(&p, comp, 1.5);
+        assert!(antes > 0.9, "o texto aparece no meio");
+        // quadrado grande em volta do centro da tela (onde o texto está no meio do motion)
+        let pts = [[170.0, 100.0], [470.0, 100.0], [470.0, 260.0], [170.0, 260.0]];
+        assert_eq!(adicionar_pontos_no_tempo(&mut p, comp, 0, &pts, &mp, t), Some(0));
+        assert!(alfa_max(&p, comp, 1.5) > 0.9, "o texto continua aparecendo dentro da máscara");
+        let (_, verts) = contorno_na_comp(&p, comp, 0, 0, &mp, t).unwrap();
+        for (a, b) in verts.iter().zip(pts.iter()) {
+            assert!((a[0] - b[0]).abs() < 0.5 && (a[1] - b[1]).abs() < 0.5, "contorno onde foi desenhado: {verts:?}");
+        }
+        // e um quadrado longe do texto esconde o texto
+        let (mut q, c2) = crate::criar::motion_texto(640, 360, (30, 1), 3.0, "OOOO");
+        adicionar_pontos_no_tempo(&mut q, c2, 0, &[[0.0, 0.0], [60.0, 0.0], [60.0, 60.0]], &mp, t);
+        assert!(alfa_max(&q, c2, 1.5) < 0.05);
+    }
+
+    /// Maior alfa do quadro (o texto aparece em algum lugar?).
+    fn alfa_max(p: &EcProject, comp: EcItemId, seg: f64) -> f32 {
+        let arq = crate::escrever_arquivo(p, comp);
+        let f = crate::FonteMotion::from_bytes("m", arq.as_bytes()).unwrap();
+        let q = f.quadro_com(Tick((seg * effectcraft_time::TICKS_PER_SECOND as f64) as i64), 0.5, false);
+        let filmcraft_frame::PixelData::RgbaF32(px) = &q.data else { panic!() };
+        px.chunks(4).map(|c| c[3]).fold(0.0, f32::max)
     }
 }

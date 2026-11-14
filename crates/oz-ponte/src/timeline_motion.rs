@@ -236,6 +236,28 @@ pub fn caixas_camadas(projeto: &EcProject, comp: EcItemId, t: effectcraft_time::
         .collect()
 }
 
+/// Como [`caixas_camadas`], com os **nulos** também (um quadrado de 100×100 na âncora, como o
+/// After desenha): o nulo não tem pixels, mas precisa ser clicado e arrastado no visor para levar
+/// os filhos (BUG-0013). Só para a seleção no visor; a adaptação de conteúdo usa a outra.
+pub fn caixas_para_selecao(projeto: &EcProject, comp: EcItemId, t: effectcraft_time::Tick) -> Vec<(usize, [[f64; 2]; 4])> {
+    let mut v = caixas_camadas(projeto, comp, t);
+    let Some(c) = projeto.comp(comp) else { return v };
+    let ctx = effectcraft_render::EvalCtx::new(projeto, comp, c, t);
+    for (i, l) in c.layers.iter().enumerate() {
+        if !matches!(l.source, effectcraft_project::LayerSource::Null) || !l.is_active_at(t) || !l.switches.video {
+            continue;
+        }
+        let (m, _) = ctx.layer_to_comp(l);
+        let canto = |x: f64, y: f64| {
+            let p = m.apply(effectcraft_geom::vec2(x, y));
+            [p.x, p.y]
+        };
+        v.push((i, [canto(0.0, 0.0), canto(100.0, 0.0), canto(100.0, 100.0), canto(0.0, 100.0)]));
+    }
+    v.sort_by_key(|(i, _)| *i);
+    v
+}
+
 #[cfg(test)]
 mod tests_caixas {
     use super::*;

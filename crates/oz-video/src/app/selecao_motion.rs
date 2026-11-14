@@ -187,7 +187,7 @@ impl OzVideo {
         let Some(m) = &self.motion else { return };
         let sel = self.selecao();
         let t = effectcraft_time::Tick(m.mapa.video_para_motion(self.cursor).0);
-        let caixas: Vec<(usize, selecao::Cantos)> = oz_ponte::timeline_motion::caixas_camadas(m.fonte.projeto(), m.fonte.comp(), t).into_iter().filter(|(i, _)| sel.contains(i)).collect();
+        let caixas: Vec<(usize, selecao::Cantos)> = oz_ponte::timeline_motion::caixas_para_selecao(m.fonte.projeto(), m.fonte.comp(), t).into_iter().filter(|(i, _)| sel.contains(i)).collect();
         let quadro = m.fonte.projeto().comp(m.fonte.comp()).map(|c| (f64::from(c.width), f64::from(c.height)));
         let d = match (modo, distribuir_h) {
             (Some(a), _) => selecao::alinhar(&caixas, a, if ao_video || caixas.len() < 2 { quadro } else { None }),
@@ -219,7 +219,7 @@ impl OzVideo {
         let t_motion = effectcraft_time::Tick(m.mapa.video_para_motion(self.cursor).0);
         let travadas: Vec<bool> = m.fonte.projeto().comp(m.fonte.comp()).map(|c| c.layers.iter().map(|l| l.switches.locked).collect()).unwrap_or_default();
         // elementos travados ficam de fora da prancheta (só se escolhe pela lista)
-        let caixas: Vec<(usize, selecao::Cantos)> = oz_ponte::timeline_motion::caixas_camadas(m.fonte.projeto(), m.fonte.comp(), t_motion).into_iter().filter(|(i, _)| !travadas.get(*i).copied().unwrap_or(false)).collect();
+        let caixas: Vec<(usize, selecao::Cantos)> = oz_ponte::timeline_motion::caixas_para_selecao(m.fonte.projeto(), m.fonte.comp(), t_motion).into_iter().filter(|(i, _)| !travadas.get(*i).copied().unwrap_or(false)).collect();
         let clip = m.clip;
         let sob = |p: [f64; 2]| caixas.iter().find(|(_, c)| alcas::Caixa { clip: clip, cantos: *c }.contem(p)).map(|(i, _)| *i);
         let sel = self.selecao();
@@ -344,7 +344,7 @@ impl OzVideo {
         // desenho (depois da edição deste quadro: caixas atualizadas)
         let pintor = ui.painter_at(r.expand(PEGA_ALCA + 30.0));
         let Some(m) = &self.motion else { return };
-        let caixas: Vec<(usize, selecao::Cantos)> = oz_ponte::timeline_motion::caixas_camadas(m.fonte.projeto(), m.fonte.comp(), t_motion);
+        let caixas: Vec<(usize, selecao::Cantos)> = oz_ponte::timeline_motion::caixas_para_selecao(m.fonte.projeto(), m.fonte.comp(), t_motion);
         let sel = self.selecao();
         if let Some(h) = resp.hover_pos().and_then(|h| caixas.iter().find(|(i, c)| !travadas.get(*i).copied().unwrap_or(false) && alcas::Caixa { clip: m.clip, cantos: *c }.contem(da_tela(h))))
             && !sel.contains(&h.0)

@@ -2,6 +2,27 @@
 
 > Atualizado em: 2026-11-14 · por: Claude Code (visual v2, seleção múltipla, barras, curva)
 
+## Anotações da 0.1.8: timeline, marcadores, configurações, legendas (14/11)
+
+- **Rolagem vertical:** a timeline do motion (camadas + sub-linhas + VÍDEO/ÁUDIO) também ganha a
+  barra vertical quando não cabe; nas duas, a roda do mouse sobre a coluna dos nomes rola na
+  vertical (Shift+roda na área dos clipes continua valendo). A régua é redesenhada por cima ao rolar.
+- **Régua do motion sem tempo negativo:** antes do começo (e depois do fim) do motion a régua fica
+  escurecida e sem números.
+- **Marcadores com nota ("pin")** (`app/marcadores_ui.rs`, funções em `edicao.rs`): botão ou M põe
+  um marcador no cursor e abre a caixinha de nota (opcional, Enter guarda, Esc fecha); 6 cores;
+  alfinete na régua (com ponto quando tem nota); mouse em cima mostra a nota; dois cliques editam;
+  arrastar move; botão direito troca a cor, edita ou apaga; botão "Lista de marcadores" na barra da
+  timeline abre a lista para navegar e apagar. Guardados nos marcadores da sequência do FilmCraft
+  (comentário + cor), então vão no projeto e entram no Ctrl+Z. M num marcador existente abre a nota
+  (não apaga mais). Marcadores dentro do motion (comp.markers) ficaram para depois.
+- **Configurações do projeto refeitas no visual v2:** título e subtítulo, seções em cartões,
+  proporção em cartões com o desenho do formato, resolução e FPS como controle segmentado, tamanho
+  do quadro com cadeado de proporção, resumo ("1080×1920 · 30 FPS · 9:16"), Cancelar/Aplicar.
+- **Legendas automáticas:** a prévia animada dos estilos saiu de dentro do cartão (cortava o "Pop")
+  e virou uma dica ao lado com o quadro inteiro (288×162); vale para a janela e o painel.
+- Falta: conferir no app real.
+
 ## Prévias ao passar o mouse e qualidade da prévia (14/11)
 
 - **Catálogo de efeitos:** a dica mostra uma prévia animada (220×124, 12 quadros a 12 fps) do efeito
@@ -18,6 +39,11 @@
   Cheia → Metade → 1/4, aviso "Prévia em 1/2 · rascunho" no canto do visor. Exportando, o rascunho
   é desligado para todos os motions (registro de exportações em andamento): sai sempre completo.
 - Falta: conferir no app real (visual do botão no transporte, fluidez das prévias).
+
+## Cor de verdade e galeria de transições (14/11)
+- **COR** do clipe de vídeo virou color grading (o Lumetri do FilmCraft por baixo; vai no desfazer, um gesto = um passo, e na exportação): Look pronto no topo; cartões Básico (exposição, contraste, realces, sombras, brancos, pretos, temperatura, matiz, vibração, saturação), Rodas de cor (3 rodas desenhadas + luminância), Curvas (RGB, vermelho, verde, azul; clicar cria ponto, dois cliques tiram), HSL (8 faixas de cor; matiz/saturação/luminância só daquela cor, montado com as curvas Matiz×… do Lumetri), LUT (.cube 1D/3D conferido pelo leitor próprio `lut.rs`, intensidade, lista da pasta %APPDATA%/oz-video/luts com amostra de cores) e Antes/depois (segurar o botão; não entra no desfazer). Código: `cor.rs`, `lut.rs`, `app/cor_ui.rs`.
+- **Transições**: aba nova no painel da esquerda e botão no trilho; 15 tipos (os 7 de antes + Zoom, Giro, Íris, Cortina, Desfoque de movimento, Chicote, Clarão, Glitch) com prévia A→B feita pelo motor do FilmCraft numa thread. Arrastar para o corte aplica centrada (destaque do corte durante o arraste); dois cliques aplicam no corte mais perto do cursor; bloquinho na timeline clicável (tipo e duração no inspetor), Delete tira. Código: `app/transicoes_ui.rs`, funções de corte em `edicao.rs`.
+- Fora por ora: conta-gotas no visor para o HSL; LUT de entrada (só a criativa está na tela).
 
 ## Onde estamos
 
@@ -244,3 +270,10 @@ Instalado como **0.1.4** neste PC (não publicado). Tudo no Git, 165 + 81 testes
 - **Batidas salvas**: `<projeto>.ozbatidas.json` ao lado do .ozvideo (clipe, mídia, BPM, batidas); voltam ao abrir (`batidas_salvas.rs`).
 - **Pack OZ Textos**: 18 textos animados (`presets_texto.rs`, ficha em `docs/testes/presets-oz-textos.md`).
 - Testes: `cargo test --workspace` tudo ok (oz-ponte 108, oz-video 235). Sem commit.
+
+## Motion: estilos de texto, bugs da 0.1.8 e opções em ícones (14/11, agente M)
+
+- **Estilos de texto** (`oz_ponte::estilos_texto`): Tudo em maiúsculas, Versalete, Itálico (usa o estilo Italic/Bold Italic da família se existir; senão inclina), Sobrescrito, Subscrito (do próprio motor, sem reescrever o texto), Sublinhado e Tachado (o EffectCraft não desenha: camada de forma fina "Sublinhado · Nome", filha do texto, travada, refeita a cada edição em `editar_motion`; não acompanha animador letra por letra). Texto inteiro e por palavra; linha de ícones no cartão TEXTO e no da palavra (`app/estilos_texto_ui.rs`).
+- **Bugs**: BUG-0012 (modo de mesclagem vai para o clipe quando todas as camadas usam o mesmo), BUG-0013 (nulo clicável no visor; arrastar filho no espaço do pai), BUG-0014 (recorte esconde o molde), BUG-0015 (máscara desenhada usa a transformação do cursor, com pai).
+- **Ícones** (`app/icones_motion.rs`, desenhados no app, tons de cinza): entradas prontas, efeitos e ordem do animar por parte, modos de máscara.
+- Testes: oz-ponte 118 ok. oz-video 255 ok e 1 falha que não é desta parte (`testes_tela::painel_liga_a_animacao_e_cria_keyframe`: o clique no cronômetro "Animar rotação" não liga; continua falhando com a linha de estilos e a sincronização do modo desligadas; o botão está dentro da janela; provável mudança de outro agente no painel, a conferir). Sem commit.

@@ -558,7 +558,7 @@ mod tests_copiar {
 }
 
 /// Transições oferecidas (id no FilmCraft, nome no OZ). As mais usadas em vídeo curto.
-pub const TRANSICOES: [(&str, &str); 7] = [
+pub const TRANSICOES: [(&str, &str); 15] = [
     ("cross_dissolve", "Dissolver"),
     ("dip_to_black", "Preto"),
     ("dip_to_white", "Branco"),
@@ -566,7 +566,99 @@ pub const TRANSICOES: [(&str, &str); 7] = [
     ("push", "Empurrar"),
     ("slide", "Deslizar"),
     ("film_dissolve", "Filme"),
+    ("cross_zoom", "Zoom"),
+    ("spin_3d", "Giro"),
+    ("iris_round", "Íris"),
+    ("linear_wipe", "Cortina"),
+    ("directional_blur_transition", "Desfoque de movimento"),
+    ("whip", "Chicote"),
+    ("flash", "Clarão"),
+    ("glitch", "Glitch"),
 ];
+
+/// Nome na tela de uma transição do FilmCraft.
+pub fn nome_transicao(efeito: &str) -> &str {
+    TRANSICOES.iter().find(|(id, _)| *id == efeito).map_or(efeito, |(_, n)| *n)
+}
+
+/// Um corte entre dois clipes de vídeo encostados na mesma trilha.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Corte {
+    pub trilha: usize,
+    pub antes: ClipId,
+    pub depois: ClipId,
+    pub tempo: Tick,
+}
+
+/// Os cortes das trilhas de vídeo (índice da trilha no FilmCraft: 0 = V1).
+pub fn cortes(s: &Session) -> Vec<Corte> {
+    let Some(q) = s.active_sequence() else { return Vec::new() };
+    let mut v = Vec::new();
+    for (i, t) in q.video_tracks.iter().enumerate() {
+        for par in t.items.windows(2) {
+            if par[0].end() == par[1].start {
+                v.push(Corte { trilha: i, antes: par[0].id, depois: par[1].id, tempo: par[1].start });
+            }
+        }
+    }
+    v
+}
+
+/// O corte mais perto de `t` numa trilha (`None` = qualquer trilha), até `raio` de distância.
+pub fn corte_perto(s: &Session, trilha: Option<usize>, t: Tick, raio: Tick) -> Option<Corte> {
+    cortes(s).into_iter().filter(|c| trilha.is_none_or(|i| i == c.trilha)).filter(|c| (c.tempo.0 - t.0).abs() <= raio.0).min_by_key(|c| (c.tempo.0 - t.0).abs())
+}
+
+/// Aplica a transição no corte: saída do clipe de antes + entrada do de depois, centrada no corte.
+pub fn aplicar_no_corte(s: &mut Session, corte: &Corte, efeito: &str, quadros: i64) -> Resultado {
+    let antiga = transicao_do_clipe(s, corte.antes, false).map(|t| t.0);
+    let quadros = quadros.clamp(2, 240);
+    s.edit_group("Transição", |s| {
+        if let Some(id) = antiga {
+            s.execute("sequence.removeTransition", json!({"transitions": [id.0]}))?;
+        }
+        if let Some(id) = transicao_do_clipe(s, corte.depois, true).map(|t| t.0) {
+            s.execute("sequence.removeTransition", json!({"transitions": [id.0]}))?;
+        }
+        s.execute("sequence.applyVideoTransition", json!({"clip": corte.depois.0, "edge": "in", "effect": efeito, "frames": quadros}))?;
+        Ok(())
+    })
+    .map_err(|e| e.to_string())
+}
+
+/// Uma transição pelo id: (efeito, duração em quadros, início, fim, de, para).
+pub fn transicao_por_id(s: &Session, id: filmcraft_project::TransitionId) -> Option<(String, i64, Tick, Tick, Option<ClipId>, Option<ClipId>)> {
+    let q = s.active_sequence()?;
+    let taxa = q.settings.frame_rate;
+    q.all_tracks().flat_map(|t| t.transitions.iter()).find(|tr| tr.id == id).map(|tr| {
+        let quadros = (tr.duration.0 as f64 / taxa.frame_duration().0.max(1) as f64).round() as i64;
+        (tr.effect.effect.clone(), quadros, tr.start, tr.end(), tr.from, tr.to)
+    })
+}
+
+/// Todas as transições de vídeo: (id, início, fim, índice da trilha de vídeo).
+pub fn transicoes_video(s: &Session) -> Vec<(filmcraft_project::TransitionId, Tick, Tick, usize)> {
+    let Some(q) = s.active_sequence() else { return Vec::new() };
+    q.video_tracks.iter().enumerate().flat_map(|(i, t)| t.transitions.iter().map(move |tr| (tr.id, tr.start, tr.end(), i))).collect()
+}
+
+pub fn tirar_transicao_id(s: &mut Session, id: filmcraft_project::TransitionId) -> Resultado {
+    exec(s, "sequence.removeTransition", json!({"transitions": [id.0]}))
+}
+
+/// Troca o tipo ou a duração de uma transição (mantém o lugar).
+pub fn mudar_transicao(s: &mut Session, id: filmcraft_project::TransitionId, efeito: &str, quadros: i64) -> Resultado {
+    let Some((_, _, _, _, de, para)) = transicao_por_id(s, id) else { return Ok(()) };
+    match (de, para) {
+        (Some(a), Some(b)) => {
+            let corte = Corte { trilha: 0, antes: a, depois: b, tempo: Tick::ZERO };
+            aplicar_no_corte(s, &corte, efeito, quadros)
+        }
+        (None, Some(b)) => aplicar_transicao(s, b, true, efeito, quadros),
+        (Some(a), None) => aplicar_transicao(s, a, false, efeito, quadros),
+        _ => Ok(()),
+    }
+}
 
 /// A transição na entrada (`entrada`) ou na saída do clipe: (id, efeito, duração em quadros).
 pub fn transicao_do_clipe(s: &Session, clipe: ClipId, entrada: bool) -> Option<(filmcraft_project::TransitionId, String, i64)> {
@@ -627,6 +719,7 @@ pub fn marcadores(s: &Session) -> Vec<(Tick, String)> {
 }
 
 /// Põe um marcador em `t`; se já houver um ali (até meio quadro de distância), tira.
+#[cfg(test)]
 pub fn alternar_marcador(s: &mut Session, t: Tick) -> Resultado {
     let meio_quadro = s.active_sequence().map_or(0, |q| q.settings.frame_rate.frame_duration().0 / 2);
     if let Some((m, _)) = marcadores(s).into_iter().find(|(m, _)| (m.0 - t.0).abs() <= meio_quadro) {
@@ -636,6 +729,127 @@ pub fn alternar_marcador(s: &mut Session, t: Tick) -> Resultado {
     // no quadro certo (o cursor e o "tirar" trabalham em quadros)
     let t = s.active_sequence().map_or(t, |q| q.settings.frame_rate.snap_nearest(t));
     exec(s, "markers.add", json!({"time": t.0}))
+}
+
+/// Cores dos marcadores (as 6 que o OZ Vídeo oferece), guardadas como etiqueta do FilmCraft.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CorMarcador {
+    Verde,
+    Azul,
+    Amarelo,
+    Laranja,
+    Vermelho,
+    Roxo,
+}
+
+impl CorMarcador {
+    pub const TODAS: [CorMarcador; 6] = [CorMarcador::Verde, CorMarcador::Azul, CorMarcador::Amarelo, CorMarcador::Laranja, CorMarcador::Vermelho, CorMarcador::Roxo];
+    pub fn nome(self) -> &'static str {
+        match self {
+            CorMarcador::Verde => "Verde",
+            CorMarcador::Azul => "Azul",
+            CorMarcador::Amarelo => "Amarelo",
+            CorMarcador::Laranja => "Laranja",
+            CorMarcador::Vermelho => "Vermelho",
+            CorMarcador::Roxo => "Roxo",
+        }
+    }
+    /// Cor de tela (mais viva que a etiqueta do Premiere, para ler sobre o cinza).
+    pub fn rgb(self) -> [u8; 3] {
+        match self {
+            CorMarcador::Verde => [0x4C, 0xC3, 0x6A],
+            CorMarcador::Azul => [0x4A, 0x9B, 0xF5],
+            CorMarcador::Amarelo => [0xF2, 0xC9, 0x4C],
+            CorMarcador::Laranja => [0xF0, 0x8A, 0x3C],
+            CorMarcador::Vermelho => [0xE8, 0x55, 0x5A],
+            CorMarcador::Roxo => [0xA8, 0x7B, 0xF0],
+        }
+    }
+    fn etiqueta(self) -> filmcraft_project::Label {
+        use filmcraft_project::Label;
+        match self {
+            CorMarcador::Verde => Label::Green,
+            CorMarcador::Azul => Label::Blue,
+            CorMarcador::Amarelo => Label::Yellow,
+            CorMarcador::Laranja => Label::Mango,
+            CorMarcador::Vermelho => Label::Rose,
+            CorMarcador::Roxo => Label::Purple,
+        }
+    }
+    fn de_etiqueta(l: filmcraft_project::Label) -> Self {
+        use filmcraft_project::Label;
+        match l {
+            Label::Blue | Label::Cerulean | Label::Iris | Label::Caribbean | Label::Teal => CorMarcador::Azul,
+            Label::Yellow | Label::Tan => CorMarcador::Amarelo,
+            Label::Mango | Label::Brown => CorMarcador::Laranja,
+            Label::Rose | Label::Magenta => CorMarcador::Vermelho,
+            Label::Violet | Label::Lavender | Label::Purple => CorMarcador::Roxo,
+            Label::Green | Label::Forest => CorMarcador::Verde,
+        }
+    }
+}
+
+/// Um marcador com nota (o "pin" da timeline). Fica na sequência do FilmCraft e vai junto no projeto.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Marcador {
+    pub id: u64,
+    pub t: Tick,
+    pub nota: String,
+    pub cor: CorMarcador,
+}
+
+/// Marcadores da sequência aberta, com nota e cor, em ordem de tempo.
+pub fn marcadores_com_nota(s: &Session) -> Vec<Marcador> {
+    s.active_sequence()
+        .map(|q| {
+            q.markers
+                .iter()
+                .map(|m| Marcador { id: m.id.0, t: m.start, nota: if m.comment.is_empty() { m.name.clone() } else { m.comment.clone() }, cor: CorMarcador::de_etiqueta(m.color) })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Põe um marcador novo no quadro de `t` (com cor e nota) e devolve o id dele.
+pub fn adicionar_marcador(s: &mut Session, t: Tick, cor: CorMarcador, nota: &str) -> Result<u64, String> {
+    let t = s.active_sequence().map_or(t, |q| q.settings.frame_rate.snap_nearest(t));
+    let v = s.execute("markers.add", json!({"time": t.0, "comment": nota, "color": cor.etiqueta().name()})).map_err(|e| e.to_string())?;
+    v["marker"].as_u64().ok_or_else(|| "o marcador não voltou id".to_string())
+}
+
+/// Troca a nota e/ou a cor de um marcador.
+pub fn editar_marcador(s: &mut Session, id: u64, nota: Option<&str>, cor: Option<CorMarcador>) -> Resultado {
+    let mut p = json!({"marker": id});
+    if let Some(n) = nota {
+        p["comment"] = json!(n);
+        p["name"] = json!("");
+    }
+    if let Some(c) = cor {
+        p["color"] = json!(c.etiqueta().name());
+    }
+    exec(s, "markers.edit", p)
+}
+
+/// Leva um marcador para o quadro de `t` (sem passar do 00:00).
+pub fn mover_marcador(s: &mut Session, id: u64, t: Tick) -> Resultado {
+    let t = s.active_sequence().map_or(t, |q| q.settings.frame_rate.snap_nearest(Tick(t.0.max(0))));
+    s.edit_sequence("Mover marcador", |q, _, _| {
+        if let Some(m) = q.markers.iter_mut().find(|m| m.id.0 == id) {
+            m.start = t;
+        }
+        q.markers.sort_by_key(|m| m.start);
+        Ok(())
+    })
+    .map_err(|e| e.to_string())
+}
+
+/// Apaga só este marcador (mesmo que haja outro no mesmo quadro).
+pub fn apagar_marcador(s: &mut Session, id: u64) -> Resultado {
+    s.edit_sequence("Apagar marcador", |q, _, _| {
+        q.markers.retain(|m| m.id.0 != id);
+        Ok(())
+    })
+    .map_err(|e| e.to_string())
 }
 
 /// Tratamento da voz (Essential Sound "Dialogue"): cada ajuste ligado ou não, com a intensidade
@@ -744,6 +958,30 @@ mod tests_fade_marcadores {
     use super::*;
 
     #[test]
+    fn marcador_com_nota_cor_move_e_apaga() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        let id = adicionar_marcador(&mut s, Tick(1000), CorMarcador::Azul, "entra a música").unwrap();
+        let outro = adicionar_marcador(&mut s, Tick(1000), CorMarcador::Verde, "").unwrap();
+        let m = marcadores_com_nota(&s).into_iter().find(|m| m.id == id).unwrap();
+        assert_eq!((m.nota.as_str(), m.cor), ("entra a música", CorMarcador::Azul));
+        editar_marcador(&mut s, id, Some("corte aqui"), Some(CorMarcador::Vermelho)).unwrap();
+        let m = marcadores_com_nota(&s).into_iter().find(|m| m.id == id).unwrap();
+        assert_eq!((m.nota.as_str(), m.cor), ("corte aqui", CorMarcador::Vermelho));
+        let dois_seg = s.active_sequence().unwrap().settings.frame_rate.snap_nearest(Tick(filmcraft_time::TICKS_PER_SECOND * 2));
+        mover_marcador(&mut s, id, dois_seg).unwrap();
+        assert_eq!(marcadores_com_nota(&s).into_iter().find(|m| m.id == id).unwrap().t, dois_seg);
+        mover_marcador(&mut s, id, Tick(-50)).unwrap();
+        assert_eq!(marcadores_com_nota(&s).into_iter().find(|m| m.id == id).unwrap().t, Tick::ZERO, "nunca antes do 00:00");
+        apagar_marcador(&mut s, id).unwrap();
+        let ids: Vec<u64> = marcadores_com_nota(&s).iter().map(|m| m.id).collect();
+        assert!(!ids.contains(&id) && ids.contains(&outro), "apaga só o escolhido");
+        for c in CorMarcador::TODAS {
+            assert_eq!(CorMarcador::de_etiqueta(c.etiqueta()), c, "a cor vai e volta");
+        }
+    }
+
+    #[test]
     fn fade_de_audio_entra_troca_e_sai_e_marcador_alterna() {
         let mut s = oz_motor::nova_sessao();
         s.execute("file.openDemoProject", json!({})).unwrap();
@@ -785,6 +1023,38 @@ mod tests_transicao {
         tirar_transicao(&mut s, segundo, true).unwrap();
         assert!(transicao_do_clipe(&s, segundo, true).is_none());
         assert!(TRANSICOES.iter().all(|(id, _)| filmcraft_project::vtransition::find_transition(id, filmcraft_project::EffectKind::VideoTransition).is_some()), "todas existem no FilmCraft");
+    }
+
+    #[test]
+    fn transicao_no_corte_fica_centrada_troca_e_sai() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        let c = cortes(&s);
+        assert!(!c.is_empty(), "a demo tem clipes encostados");
+        let corte = c[0];
+        assert_eq!(corte_perto(&s, None, Tick(corte.tempo.0 + 1000), Tick(5000)), Some(corte));
+        assert_eq!(corte_perto(&s, None, Tick(corte.tempo.0 + crate::regua::tick(50.0).0), Tick(5000)).map(|c| c.tempo), None);
+        let n = s.history.undo.len();
+        aplicar_no_corte(&mut s, &corte, "cross_zoom", 20).unwrap();
+        assert_eq!(s.history.undo.len(), n + 1, "um passo");
+        let ja = transicoes_video(&s).len().saturating_sub(1);
+        let v = transicoes_video(&s);
+        let (id, ini, fim, _) = *v.iter().find(|t| transicao_por_id(&s, t.0).is_some_and(|x| x.5 == Some(corte.depois))).expect("a transição no corte");
+        let (efeito, q, _, _, de, para) = transicao_por_id(&s, id).unwrap();
+        assert_eq!((efeito.as_str(), q, de, para), ("cross_zoom", 20, Some(corte.antes), Some(corte.depois)));
+        // centrada no corte (meio quadro de folga)
+        assert!(((ini.0 + fim.0) / 2 - corte.tempo.0).abs() <= crate::regua::tick(1.0 / 48.0).0, "{ini:?}..{fim:?} corte {:?}", corte.tempo);
+        // soltar outra no mesmo corte troca, não soma
+        aplicar_no_corte(&mut s, &corte, "iris_round", 20).unwrap();
+        assert_eq!(transicoes_video(&s).len(), ja + 1);
+        let no_corte = |s: &Session| transicao_do_clipe(s, corte.depois, true).map(|t| t.0);
+        let id = no_corte(&s).unwrap();
+        mudar_transicao(&mut s, id, "iris_round", 30).unwrap();
+        assert_eq!(transicao_por_id(&s, no_corte(&s).unwrap()).unwrap().1, 30);
+        assert_eq!(nome_transicao("iris_round"), "Íris");
+        let id = no_corte(&s).unwrap();
+        tirar_transicao_id(&mut s, id).unwrap();
+        assert_eq!(transicoes_video(&s).len(), ja);
     }
 }
 

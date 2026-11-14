@@ -161,8 +161,9 @@ fn estado_rotacao(h: &Harness<'_, OzVideo>) -> propriedades::Estado {
 #[test]
 fn painel_liga_a_animacao_e_cria_keyframe() {
     use egui_kittest::kittest::Queryable;
-    // o painel do texto é alto (palavras, cores, sombra): janela alta para o losango caber
-    let mut h = Harness::builder().with_size(egui::vec2(1920.0, 1400.0)).build_eframe(|cc| OzVideo::new(cc));
+    // o painel do texto é alto (palavras, estilos, cores, sombra, entradas): janela alta para o losango caber
+    // dentro da área visível do inspetor
+    let mut h = Harness::builder().with_size(egui::vec2(1920.0, 2000.0)).build_eframe(|cc| OzVideo::new(cc));
     h.run_steps(4);
     esperar_visor(&mut h);
     abrir_motion(&mut h);
@@ -1220,6 +1221,9 @@ fn m_poe_marcador_no_cursor_e_shift_m_vai_ao_proximo() {
     h.key_press(Key::M);
     h.run_steps(2);
     assert_eq!(edicao::marcadores(&h.state().sessao).len(), antes + 1);
+    // o M abre a caixinha de nota; fechando, Shift+M volta a navegar
+    h.state_mut().marcador_nota = None;
+    h.run_steps(1);
     let proximo = edicao::marcadores(&h.state().sessao).into_iter().map(|(t, _)| t).find(|t| *t > h.state().cursor).unwrap();
     h.key_press_modifiers(Modifiers::SHIFT, Key::M);
     h.run_steps(2);

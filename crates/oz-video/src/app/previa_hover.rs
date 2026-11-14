@@ -261,23 +261,31 @@ pub fn miniatura_preset(ui: &Ui, img: Rect, arquivo: &std::path::Path, parada: O
     }
 }
 
-/// Com o mouse no cartão de um preset de legenda: a legenda tocando em loop por cima do cartão.
-/// Devolve se desenhou (enquanto gera, o cartão fica como era).
-pub fn animacao_legenda(ui: &Ui, r: Rect, p: &oz_ponte::legendas::Preset) -> bool {
+/// Tamanho da prévia grande de legenda (na dica ao lado do cartão): o quadro inteiro, para a
+/// animação nunca sair cortada (o "Pop" cresce além da faixa do cartão).
+pub const LARGURA_LEGENDA: f32 = 288.0;
+pub const ALTURA_LEGENDA: f32 = 162.0;
+
+/// A legenda tocando em loop numa dica flutuante, com o quadro inteiro (16:9) e o nome.
+pub fn previa_legenda_grande(ui: &mut Ui, p: &oz_ponte::legendas::Preset) {
+    let (r, _) = ui.allocate_exact_size(vec2(LARGURA_LEGENDA, ALTURA_LEGENDA), egui::Sense::hover());
     match pedir(ui.ctx(), format!("legenda:{}", p.id), Pedido::Legenda(p.estilo.clone())) {
         Mostrar::Quadros(q, uv) if !q.is_empty() => {
             let k = quadro_agora(ui.ctx(), q.len());
-            // mostra a faixa de baixo do quadro, onde a legenda fica
-            let alt = (r.height() / r.width() * 320.0 / 180.0).clamp(0.2, 1.0);
-            let uv = Rect::from_min_max(Pos2::new(uv.left(), (uv.bottom() - alt).max(0.0)), uv.max);
-            ui.painter().image(q[k].id(), r.shrink(1.0), uv, Color32::WHITE);
-            true
+            ui.painter().image(q[k].id(), r, uv, Color32::WHITE);
+        }
+        Mostrar::Nada => {
+            ui.painter().rect_filled(r, 6.0, SUPERFICIE);
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, "sem prévia", tema::mono(10.0), ROTULO);
         }
         _ => {
+            ui.painter().rect_filled(r, 6.0, SUPERFICIE);
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, "gerando…", tema::mono(10.0), ROTULO);
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(80));
-            false
         }
     }
+    ui.add_space(6.0);
+    ui.label(egui::RichText::new(p.nome).font(tema::mono(10.5)).color(TEXTO));
 }
 
 #[cfg(test)]

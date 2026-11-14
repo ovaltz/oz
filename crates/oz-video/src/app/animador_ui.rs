@@ -50,25 +50,24 @@ impl OzVideo {
             }
         });
         ui.add_space(4.0);
-        egui::ComboBox::from_id_salt(("efeito-parte", i)).width(largura).selected_text(cfg.efeito.nome()).show_ui(ui, |ui| {
-            for e in Efeito::TODOS {
-                if ui.selectable_label(cfg.efeito == e, e.nome()).clicked() && cfg.efeito != e {
-                    cfg.efeito = e;
-                    mudou_base = true;
-                }
-            }
-        });
+        // efeitos prontos em ícones (desenho do movimento + nome)
+        let atual_efeito = cfg.efeito;
+        if let Some(e) = super::icones_motion::grade(ui, &Efeito::TODOS, 3, 50.0, |e| e.nome(), |e| e == atual_efeito, "", super::icones_motion::efeito_parte)
+            && cfg.efeito != e
+        {
+            cfg.efeito = e;
+            mudou_base = true;
+        }
         if mudou_base {
             let ordem = cfg.ordem;
             cfg = Config::novo(cfg.unidade, cfg.efeito);
             cfg.ordem = ordem;
         }
         ui.add_space(4.0);
-        egui::ComboBox::from_id_salt(("ordem-parte", i)).width(largura).selected_text(cfg.ordem.nome()).show_ui(ui, |ui| {
-            for o in Ordem::TODAS {
-                ui.selectable_value(&mut cfg.ordem, o, o.nome());
-            }
-        });
+        let atual_ordem = cfg.ordem;
+        if let Some(o) = super::icones_motion::grade(ui, &Ordem::TODAS, 4, 46.0, |o| o.nome(), |o| o == atual_ordem, "Qual parte começa", super::icones_motion::ordem) {
+            cfg.ordem = o;
+        }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Atraso").size(11.5).color(ROTULO));

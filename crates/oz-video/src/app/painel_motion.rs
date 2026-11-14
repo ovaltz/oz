@@ -743,6 +743,34 @@ fn linha_parametro(ui: &mut Ui, p: &Param, camadas_do_motion: &[(u64, String)], 
     });
 }
 
+impl OzVideo {
+    /// O modo de mesclagem das camadas só mistura com o que está **dentro** do motion; sobre o
+    /// fundo transparente não muda nada no visor (BUG-0012). Para misturar com o vídeo de baixo,
+    /// o clipe do motion na timeline recebe o modo (parâmetro "blend" do efeito Opacity do
+    /// FilmCraft) quando todas as camadas visíveis usam o mesmo ([`camadas::modo_para_o_clipe`]).
+    /// Chamado a cada versão gravada do motion (editar, desfazer).
+    pub(super) fn sincronizar_mescla_do_clipe(&mut self) {
+        let Some(m) = &self.motion else { return };
+        let Some(alvo) = camadas::indice_mescla_filmcraft(camadas::modo_para_o_clipe(m.fonte.projeto(), m.fonte.comp())) else { return };
+        let clip = m.clip;
+        let atual = self.sessao.active_sequence().and_then(|s| s.find_item(clip)).and_then(|(_, c)| {
+            let e = c.effects.iter().find(|e| e.effect == "opacity")?;
+            match e.param("blend").map(|p| &p.value) {
+                Some(filmcraft_project::keyframe::ParamValue::Choice(k)) => Some(*k),
+                _ => Some(0),
+            }
+        });
+        let Some(atual) = atual else { return };
+        if atual == alvo {
+            return;
+        }
+        let r = self.sessao.execute("effects.setParam", json!({"clip": clip.0, "effect": "opacity", "param": "blend", "value": alvo, "time": self.cursor.0, "begin": true, "merge": false, "mask": null}));
+        if let Err(e) = r {
+            self.aviso = Some(format!("Não consegui aplicar o modo de mesclagem no clipe: {e}"));
+        }
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -846,5 +874,57 @@ mod testes {
         let app = h.state();
         assert_eq!(app.motion.as_ref().unwrap().faixas.len(), n + 3);
         assert_eq!(app.camada_sel, Some(0));
+    }
+
+    /// BUG-0012, pelo caminho do usuário: aba Camada → caixa "Modo de mesclagem" → Multiplicar. A
+    /// camada muda, o clipe do motion na timeline ganha o modo (mistura com o vídeo) e o Ctrl+Z
+    /// volta os dois.
+    #[test]
+    fn modo_de_mesclagem_pelo_menu_vai_para_o_clipe() {
+        let mut h = com_motion_aberto();
+        h.state_mut().pm.direita = AbaDireita::Camada;
+        h.run_steps(3);
+        let ler = |h: &Harness<'_, OzVideo>| {
+            let app = h.state();
+            let m = app.motion.as_ref().unwrap();
+            let modo = camadas::ler(m.fonte.projeto(), m.fonte.comp(), app.camada_sel.unwrap()).unwrap().modo;
+            let clipe = app.sessao.active_sequence().and_then(|s| s.find_item(m.clip)).and_then(|(_, c)| c.effects.iter().find(|e| e.effect == "opacity").and_then(|e| e.param("blend")).map(|p| p.value.clone()));
+            let modo_motion = camadas::modo_para_o_clipe(m.fonte.projeto(), m.fonte.comp());
+            (modo, clipe, modo_motion)
+        };
+        let (modo, _, _) = ler(&h);
+        assert_eq!(camadas::nome_do_modo(modo), "Normal");
+        h.get_all_by_value("Normal").next().expect("a caixa do modo de mesclagem").click();
+        h.run_steps(3);
+        h.get_by_label("Multiplicar").click();
+        h.run_steps(3);
+        let (modo, clipe, modo_motion) = ler(&h);
+        assert_eq!(camadas::nome_do_modo(modo), "Multiplicar", "a camada mudou");
+        // o exemplo tem mais de uma camada: com modos diferentes o clipe fica Normal
+        assert_eq!(camadas::nome_do_modo(modo_motion), "Normal");
+        assert_eq!(clipe, Some(filmcraft_project::keyframe::ParamValue::Choice(0)));
+        // as outras camadas no mesmo modo: o clipe passa a misturar com o vídeo
+        let (sel, n) = {
+            let app = h.state();
+            (app.camada_sel.unwrap(), app.motion.as_ref().unwrap().faixas.len())
+        };
+        for k in (0..n).filter(|k| *k != sel) {
+            h.state_mut().editar_motion(true, move |p, c, _| {
+                let Some(mut cfg) = camadas::ler(p, c, k) else { return false };
+                cfg.modo = camadas::MODOS[2].0;
+                camadas::escrever(p, c, k, &cfg)
+            });
+        }
+        h.run_steps(3);
+        let (_, clipe, modo_motion) = ler(&h);
+        assert_eq!(camadas::nome_do_modo(modo_motion), "Multiplicar");
+        assert_eq!(clipe, Some(filmcraft_project::keyframe::ParamValue::Choice(3)), "o clipe mistura com o vídeo em Multiplicar");
+        for _ in 0..n {
+            h.state_mut().desfazer();
+        }
+        h.run_steps(3);
+        let (modo, clipe, _) = ler(&h);
+        assert_eq!(camadas::nome_do_modo(modo), "Normal");
+        assert_eq!(clipe, Some(filmcraft_project::keyframe::ParamValue::Choice(0)), "Ctrl+Z volta o clipe também");
     }
 }

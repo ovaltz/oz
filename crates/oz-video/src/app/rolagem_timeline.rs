@@ -126,6 +126,19 @@ impl OzVideo {
         }
     }
 
+    /// Roda do mouse sobre a coluna dos nomes (trilhas ou camadas do motion): rola na vertical.
+    pub(super) fn roda_nas_cabecas(&mut self, ui: &Ui, cabecas: Rect) {
+        if !ui.rect_contains_pointer(cabecas) {
+            return;
+        }
+        let (rolagem, zoom) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta()));
+        let roda = if rolagem.y.abs() >= rolagem.x.abs() { rolagem.y } else { rolagem.x };
+        if zoom == 1.0 && roda != 0.0 {
+            let (total, visivel) = self.trilhas_altura;
+            self.rolagem_trilhas = rolar_vertical(self.rolagem_trilhas, roda, total, visivel);
+        }
+    }
+
     /// Barra vertical das trilhas (só quando não cabem na altura).
     pub(super) fn barra_trilhas(&mut self, ui: &Ui, r: Rect, total: f32, visivel: f32) {
         if total <= visivel + 0.5 {
@@ -137,9 +150,22 @@ impl OzVideo {
     }
 }
 
+/// Nova rolagem vertical depois de girar a roda (`roda` > 0 sobe), presa entre o topo e o fim.
+pub(super) fn rolar_vertical(atual: f32, roda: f32, total: f32, visivel: f32) -> f32 {
+    (atual - roda).clamp(0.0, (total - visivel).max(0.0))
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn roda_nas_cabecas_rola_e_para_nas_pontas() {
+        assert_eq!(rolar_vertical(0.0, -40.0, 300.0, 200.0), 40.0);
+        assert_eq!(rolar_vertical(90.0, -40.0, 300.0, 200.0), 100.0, "não passa do fim");
+        assert_eq!(rolar_vertical(10.0, 40.0, 300.0, 200.0), 0.0, "não passa do topo");
+        assert_eq!(rolar_vertical(0.0, -40.0, 150.0, 200.0), 0.0, "cabendo tudo, não rola");
+    }
 
     #[test]
     fn limites_da_coluna_dos_nomes() {

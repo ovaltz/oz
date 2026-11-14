@@ -69,16 +69,16 @@ impl OzVideo {
                     self.editar_motion(true, move |pj, co, _| mk::apagar(pj, co, i, k));
                 }
             });
-            ui.horizontal(|ui| {
-                let mut modo = mascara.modo;
-                egui::ComboBox::from_id_salt(("modo-mascara", i, k)).width(110.0).selected_text(modo.nome()).show_ui(ui, |ui| {
-                    for x in ModoMascara::TODOS {
-                        ui.selectable_value(&mut modo, x, x.nome());
-                    }
-                });
-                if modo != mascara.modo {
+            // modos em ícones: o que fica da camada (círculo da esquerda) com a máscara nova
+            let atual = mascara.modo;
+            ui.push_id(("modos-mascara", i, k), |ui| {
+                if let Some(modo) = super::icones_motion::grade(ui, &ModoMascara::TODOS, 4, 46.0, |m| m.nome(), |m| m == atual, "", super::icones_motion::modo_mascara)
+                    && modo != atual
+                {
                     self.editar_motion(true, move |pj, co, _| mk::definir_modo(pj, co, i, k, modo));
                 }
+            });
+            ui.horizontal(|ui| {
                 let mut inv = mascara.invertida;
                 if ui.checkbox(&mut inv, "Inverter").changed() {
                     self.editar_motion(true, move |pj, co, _| mk::definir_invertida(pj, co, i, k, inv));

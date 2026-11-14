@@ -5,6 +5,8 @@ mod alcas;
 mod analise;
 mod app;
 mod configuracoes;
+mod cor;
+mod lut;
 mod cortes;
 mod cortes_fluxo;
 mod edicao;

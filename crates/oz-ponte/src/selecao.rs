@@ -198,7 +198,8 @@ pub fn girar(p: &mut EcProject, comp: EcItemId, bases: &[Base], mapa: &MapaTempo
 pub fn deslocar(p: &mut EcProject, comp: EcItemId, sel: &[usize], dx: f64, dy: f64) -> bool {
     let mut mudou = false;
     for i in raizes(p, comp, sel) {
-        mudou |= propriedades::deslocar(p, comp, i, dx, dy);
+        let (x, y) = no_espaco_do_pai(p, comp, i, dx, dy);
+        mudou |= propriedades::deslocar(p, comp, i, x, y);
     }
     mudou
 }
@@ -207,9 +208,22 @@ pub fn deslocar(p: &mut EcProject, comp: EcItemId, sel: &[usize], dx: f64, dy: f
 pub fn aplicar_deslocamentos(p: &mut EcProject, comp: EcItemId, d: &[(usize, f64, f64)]) -> bool {
     let mut mudou = false;
     for (i, dx, dy) in d {
-        mudou |= propriedades::deslocar(p, comp, *i, *dx, *dy);
+        let (x, y) = no_espaco_do_pai(p, comp, *i, *dx, *dy);
+        mudou |= propriedades::deslocar(p, comp, *i, x, y);
     }
     mudou
+}
+
+/// Um deslocamento na tela (pixels do motion) no espaço do pai da camada: a posição de um filho
+/// é medida no pai, então com o pai em 50% ou girado o filho andava pela metade ou torto no
+/// arraste (BUG-0013). Sem pai, igual.
+fn no_espaco_do_pai(p: &EcProject, comp: EcItemId, i: usize, dx: f64, dy: f64) -> (f64, f64) {
+    let Some(c) = p.comp(comp) else { return (dx, dy) };
+    let Some(pai) = c.layers.get(i).and_then(|l| l.parent).and_then(|id| c.layers.iter().find(|l| l.id == id)) else { return (dx, dy) };
+    let ctx = effectcraft_render::EvalCtx::new(p, comp, c, effectcraft_time::Tick(c.duration.0 / 2));
+    let Some(inv) = ctx.layer_to_comp(pai).0.inverse() else { return (dx, dy) };
+    let v = inv.apply_vec(effectcraft_geom::vec2(dx, dy));
+    (v.x, v.y)
 }
 
 #[cfg(test)]
@@ -294,5 +308,23 @@ mod tests {
         assert_eq!(pos(&p, comp, 1), antes, "o filho segue o pai, a posição dele não muda");
         adicionar_texto(&mut p, comp, "Solto");
         assert_eq!(raizes(&p, comp, &[0, 1, 2]).len(), 2);
+    }
+
+    /// BUG-0013: arrastar o filho de um pai em 50% anda o mesmo tanto que o mouse.
+    #[test]
+    fn arrastar_filho_de_pai_escalado_segue_o_mouse() {
+        let (mut p, comp) = motion_texto(640, 360, (30, 1), 2.0, "Filho");
+        crate::camadas::adicionar_nulo(&mut p, comp);
+        p.comp_mut(comp).unwrap().layers[0].props.prop_mut("transform/scale").unwrap().value = effectcraft_keyframe::Value::Vec3([50.0, 50.0, 100.0]);
+        let mut c = crate::camadas::ler(&p, comp, 1).unwrap();
+        c.pai = Some(0);
+        crate::camadas::escrever(&mut p, comp, 1, &c);
+        let t = effectcraft_time::Tick(effectcraft_time::TICKS_PER_SECOND);
+        let x = |p: &EcProject| crate::timeline_motion::caixas_camadas(p, comp, t).into_iter().find(|(i, _)| *i == 1).unwrap().1[0][0];
+        let antes = x(&p);
+        assert!(deslocar(&mut p, comp, &[1], 40.0, 0.0));
+        assert!((x(&p) - antes - 40.0).abs() < 0.01, "andou {} em vez de 40", x(&p) - antes);
+        // o nulo aparece na seleção do visor (para ser arrastado)
+        assert!(crate::timeline_motion::caixas_para_selecao(&p, comp, t).iter().any(|(i, _)| *i == 0));
     }
 }
