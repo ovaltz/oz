@@ -1,6 +1,6 @@
 # Estado do projeto
 
-> Atualizado em: 2026-11-14 · por: Claude Code (motion na lógica do After + Criar com IA)
+> Atualizado em: 2026-11-14 · por: Claude Code (visual v2, seleção múltipla, barras, curva)
 
 ## Onde estamos
 
@@ -127,6 +127,19 @@ Pedido do dono: adiantar ao máximo a parte "After Effects + IA". Feito, testado
 **Limites conhecidos:** parâmetros de caminho, degradê e arquivo aparecem como "—" (sem editor ainda); nomes de efeito e parâmetro em inglês; trocar de pai lê o pai no meio do motion (se o pai tem animação longa, pode haver diferença em outros instantes); o pacote para o After ainda não leva efeitos, modo, pai e recorte.
 
 **Falta do After (por ordem de valor):** máscaras desenhadas na camada (com modos e suavização); editor de curvas (Graph Editor); aparar começo e fim de cada camada na timeline do motion; animadores de texto (letra por letra); precomposição; expressões; câmera e 3D; marcadores.
+
+## Visual v2 e ferramentas de motion (14/11, tarde)
+
+Instalado como **0.1.4** neste PC (não publicado). Tudo no Git, 165 + 81 testes passando.
+
+- **Visual v2** (protótipo aprovado em `docs/prototipo/v2/`): tons de cinza, cada função num painel com cantos de 10 px e 10 px de espaço; trilho de ferramentas à esquerda com ícone e nome (`app/trilho.rs`); inspetor em cartões; barra de ferramentas da timeline (`app/barra_timeline.rs`).
+- **Seleção múltipla no motion** (`app/selecao_motion.rs`, `oz-ponte/src/selecao.rs`): prancheta (Shift/Ctrl, caixa de seleção, mover/escalar/girar o grupo), lista no jeito do After (olho, solo, cadeado), timeline (Ctrl soma, Shift intervalo), Ctrl+A, Esc, setas, Delete, Ctrl+D, painel Alinhar/Distribuir.
+- **Barras do motion** (`oz-ponte/src/barras.rs`): pontas aparam, meio desliza com a animação; Alt+[ / Alt+]; Escalonar N quadros.
+- **Editor de curva** (`oz-ponte/src/curva.rs`, `app/curva_ui.rs`): alças de influência/velocidade e 6 modelos.
+- **Agente `motion-designer`** em `.claude/agents/`; primeiro relatório em `docs/testes/motion-designer-2026-11-14.md`. Estudo da Mister Horse em `docs/estudos/mister-horse.md`.
+- Conferência sem mouse nova: `--abrir-motion --curva-demo`.
+
+**Falta (pelo relatório do agente):** máscaras; animadores de texto por letra/palavra; cores mestras do preset; pick whip do Pai; nomes dos efeitos (inglês × português: dono decide); tela inicial no visual v2; sistema de presets com entrada/saída/efeito (estudo Mister Horse).
 
 ## Próximo passo
 
