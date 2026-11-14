@@ -73,6 +73,14 @@ pub fn novo(nome: &str, formato: Formato, fps: f64) -> Result<Session, String> {
     Ok(s)
 }
 
+/// Muda o tamanho do quadro e os quadros por segundo da sequência ativa (um passo do Ctrl+Z).
+/// `ajustar`: o conteúdo acompanha o novo quadro (posição e escala dos clipes na mesma proporção).
+pub fn configurar(s: &mut Session, largura: u32, altura: u32, fps: f64, ajustar: bool) -> Result<(), String> {
+    // codificadores de vídeo pedem lados pares
+    let par = |v: u32| (v.clamp(16, 8192) / 2) * 2;
+    exec(s, "sequence.settings", json!({"width": par(largura), "height": par(altura), "fps": fps, "scaleMotion": ajustar})).map(|_| ())
+}
+
 pub fn abrir(caminho: &Path) -> Result<Session, String> {
     let mut s = oz_motor::nova_sessao();
     exec(&mut s, "file.open", json!({"path": caminho.to_string_lossy()}))?;
@@ -265,5 +273,25 @@ mod tests_personalizado {
         let s = novo("Livre", Formato::personalizado(2560, 1080), 30.0).unwrap();
         let q = s.active_sequence().unwrap();
         assert_eq!((q.settings.width, q.settings.height), (2560, 1080));
+    }
+}
+
+#[cfg(test)]
+mod tests_configurar {
+    use super::*;
+
+    #[test]
+    fn configurar_muda_tamanho_e_fps_e_ctrl_z_volta() {
+        let mut s = novo("Teste", Formato::Horizontal, 24.0).unwrap();
+        configurar(&mut s, 1080, 1921, 30.0, true).unwrap();
+        let q = &s.active_sequence().unwrap().settings;
+        assert_eq!((q.width, q.height), (1080, 1920), "lado ímpar vira par");
+        assert_eq!(q.frame_rate.num as f64 / q.frame_rate.den as f64, 30.0);
+        configurar(&mut s, 1920, 1080, 23.976, false).unwrap();
+        let f = s.active_sequence().unwrap().settings.frame_rate;
+        assert!((f.num as f64 / f.den as f64 - 23.976).abs() < 0.001, "23,976 vira 24000/1001: {f:?}");
+        s.execute("edit.undo", json!({})).unwrap();
+        let q = &s.active_sequence().unwrap().settings;
+        assert_eq!((q.width, q.height), (1080, 1920), "Ctrl+Z volta o tamanho anterior");
     }
 }

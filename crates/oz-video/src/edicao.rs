@@ -139,6 +139,72 @@ pub fn importar(s: &mut Session, caminho: &str, t: Tick) -> Result<serde_json::V
     colocar_item(s, item, t)
 }
 
+/// Só traz o arquivo para o painel Mídia, sem pôr na timeline (como no Premiere, CapCut e After:
+/// para a timeline a mídia vai quando a pessoa arrasta ou dá dois cliques). Devolve o item.
+pub fn importar_para_midia(s: &mut Session, caminho: &str) -> Result<filmcraft_project::ItemId, String> {
+    let r = s.execute("file.import", json!({"paths": [caminho]})).map_err(|e| e.to_string())?;
+    r["items"].as_array().and_then(|a| a.first()).and_then(|v| v.as_u64()).map(filmcraft_project::ItemId).ok_or_else(|| {
+        r["errors"].as_array().and_then(|e| e.first()).and_then(|v| v.as_str()).unwrap_or("o arquivo não pôde ser lido").to_string()
+    })
+}
+
+/// Põe um item da Mídia em `t`, de preferência na trilha `sigla` ("V2", "A1"…), que é onde a
+/// pessoa soltou o arraste. A trilha só vale se for do tipo certo (imagem em trilha de vídeo, só
+/// som em trilha de áudio) e estiver livre nesse trecho; senão vai para a primeira trilha do tipo
+/// livre (ou uma nova). O som de um vídeo vai para a primeira trilha de áudio livre.
+pub fn colocar_item_em(s: &mut Session, item: filmcraft_project::ItemId, t: Tick, sigla: Option<&str>) -> Result<serde_json::Value, String> {
+    let t = Tick(t.0.max(0));
+    let (imagem, _) = s.project.source_streams(item);
+    let dur = s.project.item(item).map(|i| i.duration()).unwrap_or(Tick::ZERO);
+    let fim = Tick(t.0.saturating_add(dur.0.max(1)));
+    let q = s.active_sequence().ok_or("sem sequência")?;
+    let ocupada = |tr: &filmcraft_project::Track| tr.items.iter().any(|i| i.start < fim && i.start + i.duration > t);
+    let pedida = |letra: char, trilhas: &[filmcraft_project::Track]| -> Option<serde_json::Value> {
+        let sg = sigla?;
+        let mut c = sg.chars();
+        if c.next()?.to_ascii_uppercase() != letra {
+            return None;
+        }
+        let n: usize = c.as_str().parse().ok()?;
+        let tr = trilhas.get(n.checked_sub(1)?)?;
+        (!ocupada(tr)).then(|| json!(tr.id.0))
+    };
+    let livre = |trilhas: &[filmcraft_project::Track]| trilhas.iter().find(|tr| !ocupada(tr)).map(|tr| json!(tr.id.0)).unwrap_or(json!("new"));
+    let trilha_v = pedida('V', &q.video_tracks).unwrap_or_else(|| livre(&q.video_tracks));
+    let trilha_a = if imagem { livre(&q.audio_tracks) } else { pedida('A', &q.audio_tracks).unwrap_or_else(|| livre(&q.audio_tracks)) };
+    let mut p = json!({"item": item.0, "time": t.0, "audioTrack": trilha_a});
+    if imagem {
+        p["track"] = trilha_v;
+    } else {
+        p["video"] = json!(false);
+    }
+    let r = s.execute("timeline.place", p).map_err(|e| e.to_string())?;
+    let clip = r["clips"].as_array().and_then(|c| c.first()).cloned().unwrap_or(serde_json::Value::Null);
+    Ok(json!({"clip": clip, "clips": r["clips"]}))
+}
+
+/// Move vários clipes juntos, cada um na sua trilha, `delta` para a direita (negativo: esquerda),
+/// num passo só do Ctrl+Z. Nenhum passa do começo do vídeo.
+pub fn mover_varios(s: &mut Session, clipes: &[ClipId], delta: Tick) -> Resultado {
+    let Some(q) = s.active_sequence() else { return Err("sem sequência".into()) };
+    let mut todos: Vec<ClipId> = clipes.to_vec();
+    todos.sort();
+    todos.dedup();
+    let inicios: Vec<(ClipId, Tick)> = todos.iter().filter_map(|c| q.find_item(*c).map(|(_, i)| (*c, i.start))).collect();
+    if inicios.is_empty() || delta.0 == 0 {
+        return Ok(());
+    }
+    // o grupo inteiro para no começo do vídeo (ninguém fica em tempo negativo)
+    let menor = inicios.iter().map(|(_, t)| t.0).min().unwrap_or(0);
+    let delta = delta.0.max(-menor);
+    let mut moves = Vec::new();
+    for (c, ini) in inicios {
+        let Some(tr) = trilha_do_clipe(s, c) else { continue };
+        moves.push(json!({"clip": c.0, "time": ini.0 + delta, "track": tr}));
+    }
+    exec(s, "timeline.move", json!({"moves": moves, "insert": false, "linked": true}))
+}
+
 /// Põe no cursor um item que já está no projeto (aba Mídia): imagem e som ligados, a imagem
 /// acima do que já aparece no trecho e o som na primeira trilha de áudio livre.
 pub fn colocar_item(s: &mut Session, item: filmcraft_project::ItemId, t: Tick) -> Result<serde_json::Value, String> {
@@ -242,6 +308,56 @@ mod tests {
         assert_eq!(achar(&s, c.id).unwrap().1.inicio, c.inicio);
         refazer(&mut s).unwrap();
         assert_eq!(achar(&s, c.id).unwrap().1.inicio, novo);
+    }
+
+    /// Um item de mídia do exemplo que tem imagem (vídeo).
+    fn item_video(s: &Session) -> filmcraft_project::ItemId {
+        let mut v: Vec<_> = s.project.items.iter().filter(|(_, i)| matches!(i.kind, filmcraft_project::ItemKind::Media(_))).map(|(id, _)| *id).collect();
+        v.sort();
+        v.into_iter().find(|id| s.project.source_streams(*id).0).expect("o exemplo tem vídeo")
+    }
+
+    #[test]
+    fn colocar_item_em_usa_a_trilha_e_o_tempo_onde_soltou() {
+        let mut s = demo();
+        let item = item_video(&s);
+        // bem depois de tudo, na V3: trilha livre e do tipo certo
+        let fim = clipes(&s).iter().map(|(_, c)| c.fim.0).max().unwrap();
+        let t = Tick(fim + tick(5.0).0);
+        let r = colocar_item_em(&mut s, item, t, Some("V3")).unwrap();
+        let id = ClipId(r["clip"].as_u64().unwrap());
+        let (tr, c) = achar(&s, id).unwrap();
+        assert_eq!(tr, "V3");
+        assert!((c.inicio.0 - t.0).abs() <= tick(1.0 / 23.0).0, "no tempo pedido (encaixado no quadro)");
+        desfazer(&mut s).unwrap();
+        assert!(achar(&s, id).is_none(), "Ctrl+Z tira");
+    }
+
+    #[test]
+    fn colocar_item_em_trilha_de_audio_vai_para_a_de_video() {
+        let mut s = demo();
+        let item = item_video(&s);
+        let fim = clipes(&s).iter().map(|(_, c)| c.fim.0).max().unwrap();
+        let t = Tick(fim + tick(5.0).0);
+        let r = colocar_item_em(&mut s, item, t, Some("A1")).unwrap();
+        let id = ClipId(r["clip"].as_u64().unwrap());
+        assert!(achar(&s, id).unwrap().0.starts_with('V'), "imagem não entra em trilha de áudio");
+    }
+
+    #[test]
+    fn mover_varios_anda_todos_juntos_num_passo() {
+        let mut s = demo();
+        let todos = clipes(&s);
+        let a = todos.iter().find(|(t, _)| t == "V2").unwrap().1.clone();
+        let b = todos.iter().find(|(t, c)| t == "V1" && c.id != a.id).unwrap().1.clone();
+        mover_varios(&mut s, &[a.id, b.id], tick(30.0)).unwrap();
+        let (a2, b2) = (achar(&s, a.id).unwrap(), achar(&s, b.id).unwrap());
+        assert_eq!(a2.1.inicio.0 - a.inicio.0, tick(30.0).0);
+        assert_eq!(b2.1.inicio.0 - b.inicio.0, tick(30.0).0);
+        assert_eq!((a2.0.as_str(), b2.0.as_str()), ("V2", "V1"), "cada um fica na sua trilha");
+        desfazer(&mut s).unwrap();
+        assert_eq!(achar(&s, a.id).unwrap().1.inicio, a.inicio, "um Ctrl+Z volta tudo");
+        assert_eq!(achar(&s, b.id).unwrap().1.inicio, b.inicio);
     }
 
     #[test]

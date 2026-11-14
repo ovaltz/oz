@@ -120,7 +120,8 @@ pub fn estilo(base: &egui::Style) -> Style {
     s.main_surface_border_stroke = egui::Stroke::NONE;
     // o espaço entre os painéis é a própria divisória (some no fundo; aparece ao passar o mouse)
     s.separator.width = 10.0;
-    s.separator.extra_interact_width = 2.0;
+    // área de pegar maior que o espaço visível: a divisória entre painéis é fácil de pegar
+    s.separator.extra_interact_width = 6.0;
     s.separator.color_idle = FUNDO;
     s.separator.color_hovered = BORDA_FORTE;
     s.separator.color_dragged = DESTAQUE;

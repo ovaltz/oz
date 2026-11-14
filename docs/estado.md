@@ -172,6 +172,17 @@ Instalado como **0.1.4** neste PC (não publicado). Tudo no Git, 165 + 81 testes
 - Testes: `cargo test -p oz-ponte` 94 ok; `cargo test -p oz-video` 188 ok. Sem commit (outro agente
   trabalhando em paralelo).
 
+## Ajustes do teste do dono 0.1.6 (14/11)
+
+- **Importar só põe na Mídia** (Ctrl+I, Arquivo › Importar, arrastar para a janela) e abre o painel Mídia; `.ozmotion` continua indo para o cursor e `.ozpack` instala. BUG-0006.
+- **Painel Mídia em grade**: cartões 16:10 com miniatura (quadro a 1/3 da duração, montado nas threads do servidor de quadros e guardado em cache), duração no canto e nome embaixo; áudio mostra uma onda; botão Lista/Grade. Pastas, renomear, botão direito e dois cliques continuam.
+- **Caixa de seleção na timeline**: arrastar num vazio das trilhas escolhe todos os clipes que a caixa encosta (Shift/Ctrl somam); clicar no vazio limpa; Ctrl+clique soma/tira; arrastar na régua move o cursor. Arrastar um clipe de uma seleção de vários move todos juntos (um passo do Ctrl+Z, `edicao::mover_varios`; cada um fica na sua trilha). BUG-0007.
+- **Arrastar da Mídia (e dos Presets) para a timeline**, com fantasma no tempo de destino e ímã; trilha incompatível ou ocupada → primeira trilha livre do tipo (`edicao::colocar_item_em`). Presets entram no tempo, mas a trilha é escolhida pelo motor.
+- **Configurações do projeto** (clicar na pílula do topo ou Arquivo › Configurações do projeto): proporção 16:9/9:16/1:1/4:5/21:9, 720p/1080p/4K, largura e altura livres, FPS 23,976–60, "Ajustar o conteúdo ao novo quadro" (`sequence.settings` com `scaleMotion`). Ctrl+Z desfaz. Cor de fundo ficou de fora: o FilmCraft não tem cor de fundo da sequência.
+- **Barras de rolagem** na timeline: horizontal (janela de tempo, polegar do tamanho do que cabe, junto com o zoom; também no motion) e vertical (só quando as trilhas não cabem; só na timeline principal).
+- **Divisória arrastável** entre os nomes das trilhas e os clipes (90 px até 40% da timeline), guardada em `%APPDATA%/oz-video/timeline.json`; nomes cortam com "…" só quando não cabem. Área de pegar das divisórias entre painéis aumentada (6 px a mais de cada lado).
+- Falta: teste real do dono; publicar.
+
 ## Próximo passo
 
 1. Com o dono na frente do PC: abrir o OZ Vídeo (`target/release/oz-video.exe`), testar dois cliques no motion, zoom e play, e dar opinião sobre a timeline de motion.

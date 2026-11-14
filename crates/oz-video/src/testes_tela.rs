@@ -3,6 +3,7 @@
 
 use egui::{Key, Modifiers, Pos2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use filmcraft_time::Tick;
 
 use super::*;
@@ -1267,4 +1268,224 @@ fn projeto_novo_personalizado_com_tamanho_livre() {
     h.run_steps(3);
     let q = h.state().sessao.active_sequence().expect("projeto criado");
     assert_eq!((q.settings.width, q.settings.height), (2560, 1080));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ajustes do teste do dono (0.1.6): importar só para a Mídia, caixa de seleção, arrastar da
+// Mídia para a timeline e configurações do projeto
+// ---------------------------------------------------------------------------------------------
+
+/// Um .wav curto (1 s de silêncio) numa pasta temporária só deste teste.
+fn wav_de_teste(nome: &str) -> String {
+    let pasta = std::env::temp_dir().join(format!("oz-video-teste-{}-{nome}", std::process::id()));
+    std::fs::create_dir_all(&pasta).unwrap();
+    let arq = pasta.join(format!("{nome}.wav"));
+    let (taxa, n) = (48_000u32, 48_000u32);
+    let mut b: Vec<u8> = Vec::new();
+    b.extend(b"RIFF");
+    b.extend((36 + n * 2).to_le_bytes());
+    b.extend(b"WAVEfmt ");
+    b.extend(16u32.to_le_bytes());
+    b.extend(1u16.to_le_bytes());
+    b.extend(1u16.to_le_bytes());
+    b.extend(taxa.to_le_bytes());
+    b.extend((taxa * 2).to_le_bytes());
+    b.extend(2u16.to_le_bytes());
+    b.extend(16u16.to_le_bytes());
+    b.extend(b"data");
+    b.extend((n * 2).to_le_bytes());
+    b.extend(std::iter::repeat_n(0u8, (n * 2) as usize));
+    std::fs::write(&arq, b).unwrap();
+    arq.to_string_lossy().to_string()
+}
+
+fn n_clipes(h: &Harness<'_, OzVideo>) -> usize {
+    h.state().trilhas.iter().map(|t| t.clipes.len()).sum()
+}
+
+fn n_midias(h: &Harness<'_, OzVideo>) -> usize {
+    h.state().sessao.project.items.values().filter(|i| matches!(i.kind, filmcraft_project::ItemKind::Media(_))).count()
+}
+
+/// BUG-0006: importar jogava tudo na timeline.
+#[test]
+fn importar_so_poe_no_painel_midia() {
+    let mut h = abrir();
+    let (clipes, midias) = (n_clipes(&h), n_midias(&h));
+    let wav = wav_de_teste("importar");
+    h.state_mut().importar_arquivos(vec![wav]);
+    h.run_steps(2);
+    assert_eq!(n_clipes(&h), clipes, "importar não põe nada na timeline");
+    assert_eq!(n_midias(&h), midias + 1, "o arquivo entra no painel Mídia");
+    assert!(h.state().aba_esquerda == AbaEsquerda::Midia, "o painel Mídia aparece");
+}
+
+/// Um ponto vazio (sem clipe) na linha da trilha `sigla`.
+fn vazio_na_trilha(h: &Harness<'_, OzVideo>, sigla: &str) -> Option<Pos2> {
+    let app = h.state();
+    let (_, linha) = app.linhas_tela.iter().find(|(s, _)| s == sigla)?;
+    let mut x = linha.left() + 4.0;
+    while x < linha.right() - 4.0 {
+        let pt = Pos2::new(x, linha.center().y);
+        if app.clipe_em(pt, &app.linhas_tela).is_none() {
+            return Some(pt);
+        }
+        x += 6.0;
+    }
+    None
+}
+
+/// Caixa da V3 (num vazio) até o meio do clipe da V2, descendo até a V1.
+fn caixa_v3_ate_v1(h: &mut Harness<'_, OzVideo>) {
+    let (_, r) = clipe_v2(h);
+    let de = vazio_na_trilha(h, "V3").expect("um vazio na V3");
+    let v1 = h.state().linhas_tela.iter().find(|(s, _)| s == "V1").unwrap().1;
+    arrastar(h, de, Pos2::new(r.center().x, v1.center().y));
+}
+
+/// BUG-0007: arrastar no vazio das trilhas não fazia caixa de seleção (movia o cursor).
+#[test]
+fn caixa_de_selecao_escolhe_varios_e_delete_apaga_todos() {
+    let mut h = abrir();
+    let (c, _) = clipe_v2(&h);
+    let cursor = h.state().cursor;
+    caixa_v3_ate_v1(&mut h);
+    assert_eq!(h.state().cursor, cursor, "a caixa não arrasta o cursor");
+    let esc = h.state().escolhidos();
+    assert!(esc.contains(&c.id), "o clipe da V2 que a caixa encostou fica escolhido: {esc:?}");
+    assert!(esc.len() >= 2, "a caixa pega vários clipes: {esc:?}");
+    h.key_press(Key::Delete);
+    h.run_steps(2);
+    for id in esc {
+        assert!(achar(&h, id).is_none(), "Delete apaga todos os escolhidos");
+    }
+}
+
+#[test]
+fn clicar_no_vazio_limpa_e_ctrl_clique_soma() {
+    let mut h = abrir();
+    let (c, r) = clipe_v2(&h);
+    clicar(&mut h, r.center());
+    assert_eq!(h.state().escolhidos(), vec![c.id]);
+    let outro = h.state().trilhas.iter().find(|t| t.sigla == "V1").unwrap().clipes[0].clone();
+    let v1 = h.state().linhas_tela.iter().find(|(s, _)| s == "V1").unwrap().1;
+    let (xi, xf) = (h.state().regua.x(outro.inicio), h.state().regua.x(outro.fim));
+    let pt = Pos2::new((xi + xf) / 2.0, v1.center().y);
+    h.event(egui::Event::ModifiersChanged(Modifiers::COMMAND));
+    clicar(&mut h, pt);
+    h.event(egui::Event::ModifiersChanged(Modifiers::NONE));
+    let esc = h.state().escolhidos();
+    assert!(esc.contains(&c.id) && esc.contains(&outro.id), "Ctrl + clique soma: {esc:?}");
+    let vazio = vazio_na_trilha(&h, "V3").unwrap();
+    clicar(&mut h, vazio);
+    assert!(h.state().escolhidos().is_empty(), "clicar no vazio limpa a seleção");
+}
+
+#[test]
+fn arrastar_um_da_selecao_move_todos() {
+    let mut h = abrir();
+    let (c, r) = clipe_v2(&h);
+    caixa_v3_ate_v1(&mut h);
+    let esc = h.state().escolhidos();
+    assert!(esc.len() >= 2);
+    let antes: Vec<(ClipId, Tick)> = esc.iter().filter_map(|id| achar(&h, *id).map(|x| (*id, x.inicio))).collect();
+    let dx = 1.3 * h.state().regua.px_por_seg;
+    arrastar(&mut h, r.center(), r.center() + egui::vec2(dx, 0.0));
+    let andou_c = achar(&h, c.id).unwrap().inicio.0 - c.inicio.0;
+    assert!(andou_c > 0, "o clipe pego anda");
+    for (id, t0) in antes {
+        assert_eq!(achar(&h, id).unwrap().inicio.0 - t0.0, andou_c, "todos andam o mesmo tanto");
+    }
+}
+
+#[test]
+fn arrastar_cartao_da_midia_para_a_timeline() {
+    let mut h = abrir();
+    let wav = wav_de_teste("arrastar");
+    h.state_mut().importar_arquivos(vec![wav]);
+    h.run_steps(3);
+    let antes = n_clipes(&h);
+    let alvo = h.state().linhas_tela.iter().find(|(s, _)| s.starts_with('A')).unwrap().1;
+    let de = h.get_by_label("arrastar.wav").rect().center();
+    let para = alvo.center();
+    h.hover_at(de);
+    h.run_steps(1);
+    h.drag_at(de);
+    h.run_steps(1);
+    for i in 1..=8 {
+        h.hover_at(de + (para - de) * (i as f32 / 8.0));
+        h.run_steps(1);
+    }
+    let fantasma = h.state().soltar.fantasma.clone();
+    assert!(fantasma.as_ref().is_some_and(|f| f.2.starts_with('A')), "o fantasma aparece numa trilha de áudio: {fantasma:?}");
+    h.drop_at(para);
+    h.run_steps(2);
+    assert_eq!(n_clipes(&h), antes + 1, "soltar põe o clipe na timeline");
+    let novo = h.state().selecionado.and_then(|id| achar(&h, id)).expect("o clipe novo fica escolhido");
+    assert_eq!(novo.inicio, fantasma.unwrap().0, "entra no tempo do fantasma");
+}
+
+#[test]
+fn pilula_abre_configuracoes_e_aplicar_muda_o_quadro() {
+    let mut h = abrir();
+    let q = h.state().sessao.active_sequence().unwrap().settings.clone();
+    let pilula = h.get_by_label_contains("FPS").rect().center();
+    clicar(&mut h, pilula);
+    assert!(h.state().config_proj.is_some(), "clicar na pílula abre as configurações");
+    h.get_by_label("9:16").click();
+    h.run_steps(2);
+    h.get_by_label("30").click();
+    h.run_steps(2);
+    assert_eq!(h.state().config_proj.as_ref().map(|r| r.fps), Some(30.0), "o 30 fica escolhido");
+    h.get_by_label("Aplicar").click();
+    h.run_steps(3);
+    let n = h.state().sessao.active_sequence().unwrap().settings.clone();
+    let base = q.width.min(q.height);
+    assert_eq!((n.width, n.height), config_projeto::tamanho((9, 16), base));
+    assert!((h.state().fps - 30.0).abs() < 0.01, "o FPS muda: {}", h.state().fps);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(2);
+    let d = h.state().sessao.active_sequence().unwrap().settings.clone();
+    assert_eq!((d.width, d.height), (q.width, q.height), "Ctrl+Z volta");
+}
+
+#[test]
+fn barra_horizontal_rola_o_tempo_com_zoom() {
+    let mut h = abrir();
+    // zoom de perto: o vídeo não cabe mais
+    h.state_mut().regua.px_por_seg *= 6.0;
+    h.state_mut().regua.inicio_seg = 0.0;
+    h.run_steps(2);
+    let barra = h.state().tela_rolagem[0];
+    assert!(barra.width() > 50.0);
+    let de = Pos2::new(barra.left() + 8.0, barra.center().y);
+    arrastar(&mut h, de, de + egui::vec2(120.0, 0.0));
+    assert!(h.state().regua.inicio_seg > 0.5, "arrastar a barra anda no tempo: {}", h.state().regua.inicio_seg);
+}
+
+#[test]
+fn barra_vertical_rola_as_trilhas_quando_nao_cabem() {
+    let mut h = abrir();
+    h.state_mut().altura_trilha = 110.0;
+    h.run_steps(2);
+    let (total, visivel) = h.state().trilhas_altura;
+    assert!(total > visivel, "com trilhas altas não cabe tudo");
+    let barra = h.state().tela_rolagem[1];
+    let de = Pos2::new(barra.center().x, barra.top() + 6.0);
+    arrastar(&mut h, de, de + egui::vec2(0.0, 60.0));
+    assert!(h.state().rolagem_trilhas > 10.0, "arrastar a barra rola as trilhas: {}", h.state().rolagem_trilhas);
+}
+
+#[test]
+fn divisoria_dos_nomes_muda_a_largura_com_limites() {
+    let mut h = abrir();
+    let x = h.state().tela_rolagem[2].left();
+    let y = h.state().tela_rolagem[2].center().y;
+    let antes = h.state().largura_cabeca;
+    arrastar(&mut h, Pos2::new(x, y), Pos2::new(x + 80.0, y));
+    let depois = h.state().largura_cabeca;
+    assert!((depois - antes - 80.0).abs() < 4.0, "a coluna cresce o que o mouse andou: {antes} -> {depois}");
+    let x = h.state().tela_rolagem[2].left();
+    arrastar(&mut h, Pos2::new(x, y), Pos2::new(x - 400.0, y));
+    assert_eq!(h.state().largura_cabeca, rolagem_timeline::CABECA_MIN, "não passa do mínimo");
 }

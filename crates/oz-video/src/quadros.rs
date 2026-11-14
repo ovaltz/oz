@@ -62,6 +62,23 @@ impl Quadros {
         Some((FrameKey { frame: -1, ..chave }, img))
     }
 
+    /// Miniatura de um arquivo da Mídia no tempo `t` da própria mídia, com `largura` px. Montada
+    /// nas threads do servidor de quadros (`None` enquanto não fica pronta; já fica pedida).
+    pub fn miniatura_item(&self, s: &Session, item: ItemId, t: Tick, largura: f32) -> Option<Arc<Rgba>> {
+        let w = s.project.item(item).and_then(|i| match &i.kind {
+            filmcraft_project::ItemKind::Media(m) => m.info.video.as_ref().map(|v| v.width),
+            _ => None,
+        })?;
+        let escala = (largura / w.max(1) as f32).clamp(0.02, 1.0);
+        // a chave não precisa do quadro de verdade: um por arquivo
+        let chave = FrameKey { target: Target::Item(item), frame: t.0 / 1000, size: (escala * 1000.0) as u32, revision: 0, draft: false };
+        let img = self.servidor.get(&chave);
+        if img.is_none() {
+            self.servidor.request(chave, t, escala, &s.project, PRIORIDADE_MINIATURA);
+        }
+        img
+    }
+
     /// Miniatura da sequência em `t` (`None` enquanto não fica pronta; já fica pedida).
     pub fn miniatura(&self, s: &Session, seq: ItemId, t: Tick, escala: f32, revisao: u64) -> Option<Arc<Rgba>> {
         let q = s.project.sequence(seq)?;

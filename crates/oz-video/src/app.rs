@@ -54,6 +54,11 @@ mod barra_timeline;
 mod batidas_ui;
 mod movimentos_ui;
 mod animador_ui;
+mod midia_ui;
+mod rolagem_timeline;
+mod soltar_midia;
+mod config_projeto;
+use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
 /// Zoom do visor: limites (fração do tamanho real do vídeo).
@@ -168,6 +173,14 @@ pub struct OzVideo {
     shift_no_clique: bool,
     /// Pastas abertas na aba Mídia e a pasta sendo renomeada (id, texto).
     pastas_abertas: std::collections::HashSet<u64>,
+    midia_ui: midia_ui::EstadoMidia,
+    largura_cabeca: f32,
+    /// Onde estão a barra horizontal, a vertical e a divisória dos nomes (testes e dicas).
+    tela_rolagem: [Rect; 3],
+    /// Altura total das trilhas e a parte visível (para a barra de rolagem vertical).
+    trilhas_altura: (f32, f32),
+    soltar: soltar_midia::EstadoSoltar,
+    config_proj: Option<config_projeto::Rascunho>,
     renomear_pasta: Option<(filmcraft_project::BinId, String)>,
     /// Menu da ferramenta Forma aberto (botão direito), na posição do clique.
     /// Palavra escolhida no painel de texto (estilo só dela); `None` = texto inteiro.
@@ -337,6 +350,12 @@ impl OzVideo {
             ctx_ultimo: cc.egui_ctx.clone(),
             shift_no_clique: false,
             pastas_abertas: std::collections::HashSet::new(),
+            midia_ui: Default::default(),
+            largura_cabeca: rolagem_timeline::carregar_largura_cabeca(),
+            tela_rolagem: [Rect::NOTHING; 3],
+            trilhas_altura: (0.0, 0.0),
+            soltar: Default::default(),
+            config_proj: None,
             renomear_pasta: None,
             palavra_sel: None,
             fora_do_quadro: ForaDoQuadro::Escurecer,
@@ -913,21 +932,6 @@ Fecha com a cidade à noite e o convite para seguir o canal.".into();
         }
     }
 
-    fn arquivos_soltos(&mut self, ctx: &egui::Context) {
-        let soltos: Vec<String> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_string_lossy().to_string()).filter(|p| !p.is_empty()).collect());
-        for caminho in soltos {
-            if caminho.to_ascii_lowercase().ends_with(&format!(".{}", packs::EXTENSAO_PACK)) {
-                self.importar_pack(std::path::Path::new(&caminho));
-                continue;
-            }
-            let r = edicao::importar(&mut self.sessao, &caminho, self.cursor);
-            if let Err(e) = r {
-                self.aviso = Some(format!("Não consegui importar: {e}"));
-            }
-            self.recarregar();
-        }
-    }
-
     fn teclado(&mut self, ctx: &egui::Context) {
         // digitando numa caixa (nome, texto): as teclas são da caixa
         if ctx.egui_wants_keyboard_input() {
@@ -1135,6 +1139,7 @@ impl eframe::App for OzVideo {
         self.janela_salvar_antes(&ctx);
         self.janela_configuracoes(&ctx);
         self.janela_salvar_preset(&ctx);
+        self.janela_config_projeto(&ctx);
     }
 }
 
@@ -1189,7 +1194,7 @@ impl OzVideo {
     /// Nome do projeto · tamanho · FPS (com o motion aberto: projeto › motion).
     fn pilula_do_projeto(&mut self, ui: &mut Ui, r: Rect) {
         let marca = if projeto::tem_mudancas(&self.sessao) { " •" } else { "" };
-        let detalhe = self.sessao.active_sequence().map(|q| format!("{}×{} · {:.0} FPS", q.settings.width, q.settings.height, self.fps)).unwrap_or_default();
+        let detalhe = self.sessao.active_sequence().map(|q| format!("{}×{} · {} FPS", q.settings.width, q.settings.height, config_projeto::fps_texto(self.fps))).unwrap_or_default();
         let p = ui.painter();
         let (texto_a, texto_b) = match &self.motion {
             None => (format!("{}{marca}", self.nome_projeto), detalhe),
@@ -1198,7 +1203,16 @@ impl OzVideo {
         let ga = p.layout_no_wrap(texto_a, tema::forte(12.0), TEXTO);
         let gb = p.layout_no_wrap(texto_b, tema::mono(10.5), ROTULO);
         let caixa = Rect::from_center_size(r.center(), vec2(ga.size().x + gb.size().x + 32.0, 28.0));
-        p.rect(caixa, 14.0, Color32::TRANSPARENT, Stroke::new(1.0, DIVISOR), StrokeKind::Inside);
+        // clicar na pílula abre as Configurações do projeto (tamanho, proporção, FPS)
+        let clique = ui.interact(caixa, ui.id().with("pilula_projeto"), Sense::click());
+        let rotulo_pilula = format!("{} {}", ga.text(), gb.text());
+        clique.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &rotulo_pilula));
+        let clique = clique.on_hover_text("Configurações do projeto: tamanho, proporção e quadros por segundo");
+        let p = ui.painter();
+        p.rect(caixa, 14.0, if clique.hovered() { SUPERFICIE } else { Color32::TRANSPARENT }, Stroke::new(1.0, DIVISOR), StrokeKind::Inside);
+        if clique.clicked() && self.motion.is_none() {
+            self.abrir_config_projeto();
+        }
         let y = caixa.center().y;
         let xa = caixa.left() + 12.0;
         p.galley(Pos2::new(xa, y - ga.size().y / 2.0), ga.clone(), TEXTO);
@@ -1586,8 +1600,12 @@ impl OzVideo {
         b.label(egui::RichText::new("Ímã").size(12.0).color(TEXTO_FRACO));
         ui.painter().hline(area.x_range(), cabecalho.bottom(), Stroke::new(1.0, DIVISOR_FRACO));
 
-        let cabecas = Rect::from_min_max(corpo.min, Pos2::new(corpo.left() + LARGURA_CABECA, corpo.bottom()));
-        let pista = Rect::from_min_max(Pos2::new(cabecas.right(), corpo.top()), Pos2::new(corpo.right() - 16.0, corpo.bottom()));
+        // a coluna dos nomes tem a largura escolhida na divisória; embaixo e à direita, as barras de rolagem
+        self.largura_cabeca = rolagem_timeline::limitar_cabeca(self.largura_cabeca, corpo.width());
+        let cabecas = Rect::from_min_max(corpo.min, Pos2::new(corpo.left() + self.largura_cabeca, corpo.bottom()));
+        let pista = Rect::from_min_max(Pos2::new(cabecas.right(), corpo.top()), Pos2::new(corpo.right() - 16.0, corpo.bottom() - rolagem_timeline::BARRA - 2.0));
+        let barra_h = Rect::from_min_max(Pos2::new(pista.left(), pista.bottom() + 1.0), Pos2::new(pista.right(), pista.bottom() + 1.0 + rolagem_timeline::BARRA));
+        let barra_v = Rect::from_min_max(Pos2::new(pista.right() + 3.0, pista.top() + ALTURA_REGUA), Pos2::new(pista.right() + 3.0 + rolagem_timeline::BARRA, pista.bottom()));
         self.regua.x0 = pista.left();
         self.largura_pista = pista.width();
         if !self.regua_ajustada && self.duracao > Tick::ZERO && self.motion.is_none() {
@@ -1636,8 +1654,9 @@ impl OzVideo {
                 // 1) onde cada trilha está na tela
                 let mut linhas: Vec<(String, Rect)> = Vec::new();
                 let altura = self.altura_trilha;
-                let visivel = corpo.bottom() - y;
+                let visivel = pista.bottom() - y;
                 let total = altura * self.trilhas.len() as f32 + 8.0;
+                self.trilhas_altura = (total, visivel);
                 self.rolagem_trilhas = self.rolagem_trilhas.clamp(0.0, (total - visivel).max(0.0));
                 y -= self.rolagem_trilhas;
                 for tr in &self.trilhas {
@@ -1687,12 +1706,19 @@ impl OzVideo {
                     .collect();
                 // no arraste de um clipe, o áudio ligado e os do grupo andam junto já na prévia
                 let (junto, delta_junto) = match &self.arraste {
-                    Some(Arraste::Clipe { id, novo_inicio, .. }) => (self.companheiros(*id), self.clipe(*id).map_or(0, |c| novo_inicio.0 - c.inicio.0)),
+                    Some(Arraste::Clipe { id, novo_inicio, .. }) => {
+                        let mut v = self.companheiros(*id);
+                        if self.escolhidos().len() > 1 && self.esta_selecionado(*id) {
+                            v.extend(self.escolhidos());
+                        }
+                        (v, self.clipe(*id).map_or(0, |c| novo_inicio.0 - c.inicio.0))
+                    }
                     _ => (Vec::new(), 0),
                 };
                 for (tr, (sigla, linha)) in self.trilhas.iter().zip(&linhas) {
                     cab.text(Pos2::new(cabecas.left() + 12.0, linha.center().y), Align2::LEFT_CENTER, sigla, tema::mono(10.5), ROTULO);
-                    cab.text(Pos2::new(cabecas.left() + 38.0, linha.center().y), Align2::LEFT_CENTER, self.nome_da_trilha(tr), egui::FontId::proportional(12.0), TEXTO_2);
+                    let nome_tr = rolagem_timeline::caber(&cab, &self.nome_da_trilha(tr), egui::FontId::proportional(12.0), cabecas.width() - 46.0);
+                    cab.text(Pos2::new(cabecas.left() + 38.0, linha.center().y), Align2::LEFT_CENTER, nome_tr, egui::FontId::proportional(12.0), TEXTO_2);
                     linhas_h.hline(corpo.x_range(), linha.top(), Stroke::new(1.0, DIVISOR_FRACO));
                     for c in &tr.clipes {
                         let (mut ini, mut fim, mut destino) = (c.inicio, c.fim, *linha);
@@ -1743,6 +1769,11 @@ impl OzVideo {
                         }
                     }
                 }
+                if let Some(Arraste::Caixa { de, ate }) = &self.arraste {
+                    let r = Rect::from_two_pos(*de, *ate);
+                    p.rect(r, 2.0, Color32::from_white_alpha(18), Stroke::new(1.0, Color32::from_white_alpha(140)), StrokeKind::Inside);
+                }
+                self.soltar_na_timeline(ui, &p, &linhas, pista, tolerancia_ima);
             }
             Some(m) => {
                 // fora do clipe o motion não aparece: área escurecida
@@ -1759,7 +1790,7 @@ impl OzVideo {
                     if escolhida {
                         cab.rect_filled(Rect::from_x_y_ranges(cabecas.x_range(), linha.y_range()), 0.0, SUPERFICIE_2);
                     }
-                    cab.text(Pos2::new(cabecas.left() + 16.0, linha.center().y), Align2::LEFT_CENTER, cortar(&f.nome, 18), if escolhida { tema::forte(12.5) } else { egui::FontId::proportional(12.5) }, if escolhida { TEXTO } else { TEXTO_2 });
+                    cab.text(Pos2::new(cabecas.left() + 16.0, linha.center().y), Align2::LEFT_CENTER, rolagem_timeline::caber(&cab, &f.nome, if escolhida { tema::forte(12.5) } else { egui::FontId::proportional(12.5) }, cabecas.width() - 24.0), if escolhida { tema::forte(12.5) } else { egui::FontId::proportional(12.5) }, if escolhida { TEXTO } else { TEXTO_2 });
                     linhas_h.hline(corpo.x_range(), linha.top(), Stroke::new(1.0, DIVISOR_FRACO));
                     let (mut ini_b, mut fim_b) = (f.inicio, f.fim);
                     if let Some(Arraste::Barra { camada, modo, delta, .. }) = &self.arraste
@@ -1962,6 +1993,14 @@ impl OzVideo {
             p.vline(x, regua_r.top()..=corpo.bottom(), Stroke::new(1.0, CURSOR));
             p.rect_filled(Rect::from_center_size(Pos2::new(x, regua_r.top() + 10.0), vec2(11.0, 14.0)), CornerRadius { nw: 3, ne: 3, sw: 6, se: 6 }, CURSOR);
         }
+        // barras de rolagem e a divisória dos nomes (por cima da área de clipes: ganham o mouse)
+        self.barra_tempo(ui, barra_h, pista.width());
+        if self.motion.is_none() {
+            let (total, visivel) = self.trilhas_altura;
+            self.barra_trilhas(ui, barra_v, total, visivel);
+        }
+        self.divisoria_cabeca(ui, corpo, cabecas.right());
+        self.tela_rolagem = [barra_h, barra_v, Rect::from_x_y_ranges(cabecas.right()..=cabecas.right(), corpo.y_range())];
     }
 
     fn desenhar_regua(&self, p: &egui::Painter, r: Rect) {
@@ -2241,8 +2280,24 @@ impl OzVideo {
         if o.y <= regua_r.bottom() || self.ferramenta == Ferramenta::Navalha {
             return Arraste::Cursor;
         }
-        let Some((c, _)) = self.clipe_em(o, linhas) else { return Arraste::Cursor };
-        self.selecionar(c.id);
+        let Some((c, _)) = self.clipe_em(o, linhas) else {
+            // espaço vazio das trilhas: caixa de seleção (Shift/Ctrl somam ao que já está escolhido)
+            if linhas.iter().any(|(_, r)| o.y <= r.bottom()) || o.y > regua_r.bottom() {
+                let somar = self.ctx_ultimo.input(|i| i.modifiers.shift || i.modifiers.command);
+                if !somar {
+                    self.selecao.clear();
+                    self.selecionado = None;
+                }
+                return Arraste::Caixa { de: o, ate: o };
+            }
+            return Arraste::Cursor;
+        };
+        // pegar um clipe que já está numa seleção de vários mantém a seleção (todos andam juntos)
+        if self.escolhidos().len() > 1 && self.esta_selecionado(c.id) {
+            self.selecionado = Some(c.id);
+        } else {
+            self.selecionar(c.id);
+        }
         let (xi, xf) = (self.regua.x(c.inicio), self.regua.x(c.fim));
         // clipe curto na tela: o meio sempre move, para não virar só borda
         let pega = PEGA_BORDA.min((xf - xi) / 4.0);
@@ -2347,6 +2402,12 @@ impl OzVideo {
 
     fn terminar_arraste(&mut self) {
         let resultado = match self.arraste.take() {
+            Some(Arraste::Clipe { id, novo_inicio, .. }) if self.escolhidos().len() > 1 && self.esta_selecionado(id) => {
+                // seleção de vários: todos andam o mesmo tanto, cada um na sua trilha
+                let delta = self.clipe(id).map_or(0, |c| novo_inicio.0 - c.inicio.0);
+                let todos = self.escolhidos();
+                edicao::mover_varios(&mut self.sessao, &todos, Tick(delta))
+            }
             Some(Arraste::Clipe { id, novo_inicio, trilha, .. }) => {
                 let c = self.clipe(id).cloned();
                 let mesma_trilha = c.as_ref().and_then(|_| edicao::trilha_do_clipe(&self.sessao, id)).is_some_and(|t| t == trilha);
@@ -2398,6 +2459,10 @@ impl OzVideo {
             }
             Some(Arraste::Caixa { de, ate }) => {
                 let r = Rect::from_two_pos(de, ate);
+                if self.motion.is_none() {
+                    self.selecionar_caixa(r, true);
+                    return;
+                }
                 if let Some(m) = &self.motion {
                     for (i, linha) in self.camadas_tela.iter().enumerate() {
                         if !linha.y_range().intersects(r.y_range()) {
@@ -2443,8 +2508,8 @@ impl OzVideo {
         }
         match self.ferramenta {
             Ferramenta::Selecao | Ferramenta::Mao | Ferramenta::Recorte | Ferramenta::SelecaoDireta | Ferramenta::Caneta => {
-                if self.shift_no_clique {
-                    // Shift + clique soma (ou tira) da seleção
+                if self.shift_no_clique || self.ctx_ultimo.input(|i| i.modifiers.command) {
+                    // Shift/Ctrl + clique soma (ou tira) da seleção
                     let grupo = edicao::membros_do_grupo(&self.sessao, c.id);
                     if self.selecao.contains(&c.id) {
                         self.selecao.retain(|x| !grupo.contains(x));
@@ -3217,21 +3282,6 @@ impl OzVideo {
                 false
             }
         }
-    }
-
-    fn dialogo_importar(&mut self) {
-        let arquivos = rfd::FileDialog::new()
-            .set_title("Importar mídia")
-            .add_filter("Vídeo, áudio, imagem e motion", &["mp4", "mov", "mkv", "webm", "avi", "mp3", "wav", "m4a", "aac", "flac", "png", "jpg", "jpeg", "webp", "ozmotion"])
-            .pick_files()
-            .unwrap_or_default();
-        for a in arquivos {
-            let r = edicao::importar(&mut self.sessao, &a.to_string_lossy(), self.cursor);
-            if let Err(e) = r {
-                self.aviso = Some(format!("Não consegui importar {}: {e}", a.display()));
-            }
-        }
-        self.recarregar();
     }
 
     /// Faz a ação, perguntando antes se há mudanças não salvas.
@@ -5377,7 +5427,7 @@ impl OzVideo {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(60));
             }
         }
-        ui.label(egui::RichText::new("Clique para pôr no cursor.").small().color(TEXTO_FRACO));
+        ui.label(egui::RichText::new("Clique para pôr no cursor ou arraste para a timeline.").small().color(TEXTO_FRACO));
         ui.add_space(8.0);
         let mut aplicar: Option<packs::Preset> = None;
         let mut exportar_pack: Option<packs::Pack> = None;
@@ -5403,7 +5453,11 @@ impl OzVideo {
                 for linha in pack.presets.chunks(2) {
                     ui.horizontal(|ui| {
                         for pr in linha {
-                            if cartao_pack(ui, &pr.nome, self.miniaturas_presets.get(&pr.arquivo), largura).clicked() {
+                            let rc = cartao_pack(ui, &pr.nome, self.miniaturas_presets.get(&pr.arquivo), largura);
+                            if rc.drag_started() || rc.dragged() {
+                                rc.dnd_set_drag_payload(Carga::Preset(pr.clone()));
+                            }
+                            if rc.clicked() {
                                 aplicar = Some(pr.clone());
                             }
                         }
@@ -5461,6 +5515,11 @@ impl OzVideo {
 
     /// Põe o preset no cursor (uma cópia na pasta de motions do projeto) e seleciona.
     fn aplicar_preset(&mut self, preset: &packs::Preset) {
+        self.aplicar_preset_em(preset, self.cursor);
+    }
+
+    /// Põe o preset em `t` (no cursor ou onde foi solto na timeline).
+    fn aplicar_preset_em(&mut self, preset: &packs::Preset, t: Tick) {
         let pasta = self.pasta_de_motions_novos();
         let tamanho = self.sessao.active_sequence().map(|q| (q.settings.width, q.settings.height));
         let r = packs::copia_para_projeto(preset, &pasta)
@@ -5471,7 +5530,7 @@ impl OzVideo {
                 }
                 Ok(arq)
             })
-            .and_then(|arq| self.sessao.execute("graphics.newFromFile", json!({"path": arq.to_string_lossy(), "time": self.cursor.0})).map_err(|e| e.to_string()));
+            .and_then(|arq| self.sessao.execute("graphics.newFromFile", json!({"path": arq.to_string_lossy(), "time": t.0})).map_err(|e| e.to_string()));
         match r {
             Ok(v) => {
                 self.recarregar();
@@ -5587,7 +5646,7 @@ fn enquadrar_conteudo(q: &filmcraft_frame::VideoFrame) -> Rect {
 
 fn cartao_pack(ui: &mut Ui, nome: &str, mini: Option<&(TextureHandle, Rect)>, largura: f32) -> egui::Response {
     let alt_img = (largura * 63.0 / 112.0).round();
-    let (r, resp) = ui.allocate_exact_size(vec2(largura, alt_img + 23.0), Sense::click());
+    let (r, resp) = ui.allocate_exact_size(vec2(largura, alt_img + 23.0), Sense::click_and_drag());
     let img = Rect::from_min_size(r.min, vec2(largura, alt_img));
     let borda = if resp.hovered() { DESTAQUE } else { BORDA };
     match mini {
@@ -5941,6 +6000,10 @@ impl OzVideo {
                 }
                 if item(ui, "Importar pack (.ozpack)…", "") {
                     self.dialogo_importar_pack();
+                }
+                ui.separator();
+                if item(ui, "Configurações do projeto…", "") {
+                    self.abrir_config_projeto();
                 }
                 ui.separator();
                 if item(ui, "Montar com IA (roteiro)…", "") {
@@ -6309,149 +6372,6 @@ impl OzVideo {
             }
             AbaEsquerda::Midia => self.painel_midia(ui),
             AbaEsquerda::Presets => self.painel_presets(ui),
-        }
-    }
-
-    /// Mídia do projeto em pastas (como no Premiere): dois cliques põem no cursor, botão direito
-    /// move entre pastas; pastas abrem e fecham, e se renomeiam e apagam pelo botão direito.
-    fn painel_midia(&mut self, ui: &mut Ui) {
-        let arvore = midia::arvore(&self.sessao);
-        let todas = midia::pastas(&self.sessao);
-        let n_itens = self.sessao.project.items.values().filter(|i| matches!(i.kind, filmcraft_project::ItemKind::Media(_))).count();
-        ui.horizontal(|ui| {
-            rotulo(ui, &format!("MÍDIA · {n_itens}"));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("+ Pasta").on_hover_text("Nova pasta para organizar a mídia").clicked() {
-                    let nome = format!("Pasta {}", todas.len() + 1);
-                    match midia::criar_pasta(&mut self.sessao, &nome, None) {
-                        Ok(id) => {
-                            self.pastas_abertas.insert(id.0);
-                            self.renomear_pasta = Some((id, nome));
-                        }
-                        Err(e) => self.aviso = Some(e),
-                    }
-                }
-            });
-        });
-        ui.add_space(8.0);
-        let mut acao: Option<AcaoMidia> = None;
-        egui::ScrollArea::vertical().auto_shrink([false, false]).max_height(ui.available_height() - 40.0).show(ui, |ui| {
-            if arvore.is_empty() {
-                ui.label(egui::RichText::new("Nada importado ainda.").color(TEXTO_FRACO));
-            }
-            self.linhas_midia(ui, &arvore, 0, &todas, &mut acao);
-        });
-        if ui.small_button("Importar mídia…").clicked() {
-            self.dialogo_importar();
-        }
-        match acao {
-            Some(AcaoMidia::Colocar(id)) => {
-                let r = edicao::colocar_item(&mut self.sessao, id, self.cursor).map(|_| ());
-                self.depois_de_editar(r);
-            }
-            Some(AcaoMidia::Mover(id, pasta)) => {
-                let r = midia::mover(&mut self.sessao, id, pasta);
-                if let Err(e) = r {
-                    self.aviso = Some(e);
-                }
-            }
-            Some(AcaoMidia::Renomear(id, nome)) => {
-                if let Err(e) = midia::renomear_pasta(&mut self.sessao, id, &nome) {
-                    self.aviso = Some(e);
-                }
-            }
-            Some(AcaoMidia::Apagar(id)) => {
-                if let Err(e) = midia::apagar_pasta(&mut self.sessao, id) {
-                    self.aviso = Some(e);
-                }
-            }
-            None => {}
-        }
-    }
-
-    fn linhas_midia(&mut self, ui: &mut Ui, nos: &[midia::No], nivel: usize, todas: &[(filmcraft_project::BinId, String, usize)], acao: &mut Option<AcaoMidia>) {
-        use filmcraft_project::ItemKind;
-        for no in nos {
-            match no {
-                midia::No::Pasta { id, nome, filhos } => {
-                    let aberta = self.pastas_abertas.contains(&id.0);
-                    // pasta sendo renomeada: caixa de texto no lugar do nome
-                    if let Some((rid, texto)) = &mut self.renomear_pasta
-                        && rid == id
-                    {
-                        let mut t = texto.clone();
-                        let r = ui.horizontal(|ui| {
-                            ui.add_space(nivel as f32 * 14.0);
-                            ui.add(egui::TextEdit::singleline(&mut t).desired_width(ui.available_width()))
-                        }).inner;
-                        if !r.has_focus() && !r.lost_focus() {
-                            r.request_focus();
-                        }
-                        *texto = t.clone();
-                        if r.lost_focus() {
-                            *acao = Some(AcaoMidia::Renomear(*id, t));
-                            self.renomear_pasta = None;
-                        }
-                        continue;
-                    }
-                    let r = linha_pasta(ui, nivel, nome, filhos.len(), aberta);
-                    if r.clicked() {
-                        if aberta {
-                            self.pastas_abertas.remove(&id.0);
-                        } else {
-                            self.pastas_abertas.insert(id.0);
-                        }
-                    }
-                    r.context_menu(|ui| {
-                        if ui.button("Renomear pasta").clicked() {
-                            self.renomear_pasta = Some((*id, nome.clone()));
-                            ui.close();
-                        }
-                        if ui.button("Apagar pasta (os arquivos ficam)").clicked() {
-                            *acao = Some(AcaoMidia::Apagar(*id));
-                            ui.close();
-                        }
-                    });
-                    if aberta {
-                        self.linhas_midia(ui, filhos, nivel + 1, todas, acao);
-                    }
-                }
-                midia::No::Item(item) => {
-                    let Some(pi) = self.sessao.project.item(*item) else { continue };
-                    let ItemKind::Media(m) = &pi.kind else { continue };
-                    let motion = modelo::caminho_motion(&self.sessao.project, *item).is_some();
-                    let (tipo, cor) = if motion {
-                        ("MOTION", COR_MOTION)
-                    } else if m.info.has_video() && m.info.duration.0 <= 0 {
-                        ("IMAGEM", COR_VIDEO)
-                    } else if m.info.has_video() {
-                        ("VÍDEO", COR_VIDEO)
-                    } else {
-                        ("ÁUDIO", COR_MUSICA)
-                    };
-                    let nome = pi.name.clone();
-                    let r = ui.horizontal(|ui| {
-                        ui.add_space(nivel as f32 * 14.0);
-                        linha_lista(ui, cor, &nome, tipo, false)
-                    }).inner.on_hover_text("Dois cliques: põe no cursor · botão direito: mover para pasta");
-                    if r.double_clicked() {
-                        *acao = Some(AcaoMidia::Colocar(*item));
-                    }
-                    r.context_menu(|ui| {
-                        ui.label(egui::RichText::new("MOVER PARA").font(tema::mono(10.0)).color(ROTULO));
-                        if ui.button("Fora das pastas").clicked() {
-                            *acao = Some(AcaoMidia::Mover(*item, None));
-                            ui.close();
-                        }
-                        for (pid, pnome, pn) in todas {
-                            if ui.button(format!("{}{pnome}", "   ".repeat(*pn))).clicked() {
-                                *acao = Some(AcaoMidia::Mover(*item, Some(*pid)));
-                                ui.close();
-                            }
-                        }
-                    });
-                }
-            }
         }
     }
 
@@ -7516,12 +7436,6 @@ impl OzVideo {
     }
 }
 
-enum AcaoMidia {
-    Colocar(filmcraft_project::ItemId),
-    Mover(filmcraft_project::ItemId, Option<filmcraft_project::BinId>),
-    Renomear(filmcraft_project::BinId, String),
-    Apagar(filmcraft_project::BinId),
-}
 
 /// Linha de pasta (seta, ícone de pasta, nome e quantos itens).
 fn linha_pasta(ui: &mut Ui, nivel: usize, nome: &str, n: usize, aberta: bool) -> egui::Response {
