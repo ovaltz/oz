@@ -139,6 +139,8 @@ Instalado como **0.1.4** neste PC (não publicado). Tudo no Git, 165 + 81 testes
 - **Agente `motion-designer`** em `.claude/agents/`; primeiro relatório em `docs/testes/motion-designer-2026-11-14.md`. Estudo da Mister Horse em `docs/estudos/mister-horse.md`.
 - Conferência sem mouse nova: `--abrir-motion --curva-demo`.
 
+**Pedido do dono (14/11): no fim de tudo, passar as skills `impeccable` (auditoria e acabamento visual do app inteiro) e `emil-design-eng` (micro-interações: alças, arrastes, transições).**
+
 **Falta (pelo relatório do agente):** máscaras; animadores de texto por letra/palavra; cores mestras do preset; pick whip do Pai; nomes dos efeitos (inglês × português: dono decide); tela inicial no visual v2; sistema de presets com entrada/saída/efeito (estudo Mister Horse).
 
 ## Próximo passo
