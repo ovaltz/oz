@@ -1694,3 +1694,33 @@ fn nivel_rapido_mostra_outros_textos_e_cores_das_formas() {
     let _ = h.get_by_label("OUTROS TEXTOS");
     let _ = h.get_by_label("CORES DAS FORMAS");
 }
+
+/// Seletor de cor: abrir a cor do texto, digitar um HEXA e Enter muda a cor; Ctrl+Z volta.
+#[test]
+fn hex_no_seletor_da_cor_do_texto_muda_e_ctrl_z_volta() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = Harness::builder().with_size(egui::vec2(1440.0, 1600.0)).build_eframe(|cc| OzVideo::new(cc));
+    h.run_steps(4);
+    esperar_visor(&mut h);
+    h.key_press(Key::T);
+    h.run_steps(4);
+    h.state_mut().focar_texto = false;
+    h.run_steps(1);
+    let antes = texto_aberto(&h).0.cor;
+    // o chip "Texto" do inspetor (o último com esse nome: o primeiro é a ferramenta do trilho)
+    let chip = h.get_all_by_label("Texto").last().expect("chip Texto").rect().center();
+    clicar(&mut h, chip);
+    h.run_steps(2);
+    h.get_by_label("Hex").click();
+    h.run_steps(2);
+    h.event(egui::Event::Text("#FF8800".into()));
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    let depois = texto_aberto(&h).0.cor;
+    assert_eq!(seletor_cor::escrever_hex(depois, false), "#FF8800", "a cor do texto virou a do HEXA");
+    assert_ne!(depois, antes);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(3);
+    assert_eq!(texto_aberto(&h).0.cor, antes, "um Ctrl+Z volta a cor de antes");
+}

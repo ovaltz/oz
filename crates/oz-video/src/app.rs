@@ -69,6 +69,7 @@ mod previa_hover;
 mod marcadores_ui;
 mod cor_ui;
 mod transicoes_ui;
+mod seletor_cor;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
@@ -904,6 +905,7 @@ Fecha com a cidade à noite e o convite para seguir o canal.".into();
                     } else {
                         ctx.request_repaint_after(std::time::Duration::from_millis(16));
                     }
+                    seletor_cor::guardar_imagem(ctx, seletor_cor::ImagemVisor::Quadro(img.clone()));
                     let imagem = quadros::para_tela(&img);
                     match &mut self.visor {
                         Some(t) => t.set(imagem, TextureOptions::LINEAR),
@@ -919,6 +921,7 @@ Fecha com a cidade à noite e o convite para seguir o canal.".into();
             None
         };
         if let Some(img) = imagem {
+            seletor_cor::guardar_imagem(ctx, seletor_cor::ImagemVisor::Tela(std::sync::Arc::new(img.clone())));
             match &mut self.visor {
                 Some(t) => t.set(img, TextureOptions::LINEAR),
                 None => self.visor = Some(ctx.load_texture("visor", img, TextureOptions::LINEAR)),
@@ -1559,7 +1562,11 @@ impl OzVideo {
             self.aviso_qualidade_visor(ui, palco, r);
             imagem = Some(r);
         }
-        if let Some(r) = imagem.filter(|_| self.ferramenta == Ferramenta::SelecaoDireta && self.motion.is_none()) {
+        if let Some(r) = imagem.filter(|_| seletor_cor::conta_gotas_ativo(ui.ctx())) {
+            // conta-gotas ligado por um seletor de cor: o clique no visor pega a cor
+            self.visor_tela = Some(r);
+            self.conta_gotas_no_visor(ui, r);
+        } else if let Some(r) = imagem.filter(|_| self.ferramenta == Ferramenta::SelecaoDireta && self.motion.is_none()) {
             self.visor_tela = Some(r);
             self.selecao_direta_no_visor(ui, r);
         } else if let Some(r) = imagem.filter(|_| self.ferramenta == Ferramenta::Recorte && self.motion.is_none()) {
@@ -2702,7 +2709,8 @@ impl OzVideo {
         let (ctrl, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
         let tecla = |k: egui::Key| ctx.input(|i| i.key_pressed(k));
         // Ctrl+C / X / V chegam como eventos próprios no Windows (BUG-0011)
-        let (copiar, recortar, colar) = copiar_colar::pedidos(ctx);
+        // com um seletor de cor aberto, Ctrl+C / Ctrl+V copiam e colam a cor
+        let (copiar, recortar, colar) = if seletor_cor::seletor_aberto(ctx) { (false, false, false) } else { copiar_colar::pedidos(ctx) };
         if ctrl && tecla(egui::Key::Z) {
             if shift { self.refazer() } else { self.desfazer() }
             return;
@@ -3989,10 +3997,10 @@ impl OzVideo {
                         ui.end_row();
                         ui.label(egui::RichText::new("Cores").color(TEXTO_FRACO));
                         ui.horizontal(|ui| {
-                            ui.color_edit_button_rgba_unmultiplied(&mut e.cor);
+                            seletor_cor::botao_cor(ui, &mut e.cor, true);
                             ui.label(egui::RichText::new("texto").small().color(TEXTO_FRACO));
                             ui.add_space(8.0);
-                            ui.color_edit_button_rgba_unmultiplied(&mut e.cor_destaque);
+                            seletor_cor::botao_cor(ui, &mut e.cor_destaque, true);
                             ui.label(egui::RichText::new("palavra falada").small().color(TEXTO_FRACO));
                         });
                         ui.end_row();
@@ -4384,8 +4392,8 @@ impl OzVideo {
         });
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Cores").color(TEXTO_FRACO));
-            let a = ui.color_edit_button_rgba_unmultiplied(&mut e.cor);
-            let b = ui.color_edit_button_rgba_unmultiplied(&mut e.cor_destaque);
+            let a = seletor_cor::botao_cor(ui, &mut e.cor, true);
+            let b = seletor_cor::botao_cor(ui, &mut e.cor_destaque, true);
             if (a.changed() && !a.dragged()) || (b.changed() && !b.dragged()) || a.drag_stopped() || b.drag_stopped() {
                 novo = Some(e.clone());
             }
@@ -6636,59 +6644,9 @@ fn sem_moldura(ui: &mut Ui) {
     }
 }
 
-/// Botão de cor do protótipo: amostra + nome; o clique abre o seletor. Devolve se mudou e se
-/// terminou (soltou o arraste ou fechou).
+/// Botão de cor com o seletor completo (HEXA, copiar/colar, conta-gotas): `app/seletor_cor.rs`.
 fn chip_cor(ui: &mut Ui, nome: &str, cor: &mut [f32; 4], ligado: Option<&mut bool>, largura: f32) -> (bool, bool) {
-    let (r, resp) = ui.allocate_exact_size(vec2(largura, 28.0), Sense::click());
-    let ativo = ligado.as_ref().is_none_or(|l| **l);
-    ui.painter().rect(r, 6.0, if resp.hovered() { SELECIONADO } else { SUPERFICIE_2 }, Stroke::new(1.0, DIVISOR), StrokeKind::Inside);
-    let amostra = Rect::from_center_size(r.left_center() + vec2(15.0, 0.0), vec2(14.0, 14.0));
-    let c32: Color32 = egui::Rgba::from_rgba_unmultiplied(cor[0], cor[1], cor[2], cor[3]).into();
-    if ativo {
-        ui.painter().rect_filled(amostra, 5.0, c32);
-    }
-    ui.painter().rect_stroke(amostra, 5.0, Stroke::new(1.0, BORDA_FORTE), StrokeKind::Inside);
-    if !ativo {
-        ui.painter().line_segment([amostra.left_bottom(), amostra.right_top()], Stroke::new(1.2, ROTULO));
-    }
-    ui.painter().text(r.left_center() + vec2(29.0, 0.0), Align2::LEFT_CENTER, nome, egui::FontId::proportional(11.5), if ativo { TEXTO_2 } else { ROTULO });
-    if resp.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, nome));
-    let mut mudou = false;
-    let mut fim = false;
-    let mut ligado = ligado;
-    if resp.clicked()
-        && let Some(l) = ligado.as_deref_mut()
-        && !*l
-    {
-        // desligado: o clique só liga (o seletor abre no próximo clique)
-        *l = true;
-        return (true, true);
-    }
-    egui::Popup::from_toggle_button_response(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-        if let Some(l) = ligado.as_deref_mut()
-            && ui.checkbox(l, "Ligado").changed()
-        {
-            mudou = true;
-            fim = true;
-        }
-        let mut c = egui::Color32::from(egui::Rgba::from_rgba_unmultiplied(cor[0], cor[1], cor[2], cor[3]));
-        let r = egui::widgets::color_picker::color_picker_color32(ui, &mut c, egui::widgets::color_picker::Alpha::Opaque);
-        if r {
-            let f = egui::Rgba::from(c).to_rgba_unmultiplied();
-            *cor = [f[0], f[1], f[2], f[3]];
-            mudou = true;
-            if let Some(l) = ligado.as_mut() {
-                **l = true;
-            }
-        }
-        if ui.input(|i| i.pointer.any_released()) {
-            fim = true;
-        }
-    });
-    (mudou, fim)
+    seletor_cor::chip_cor(ui, nome, cor, ligado, largura)
 }
 
 impl OzVideo {

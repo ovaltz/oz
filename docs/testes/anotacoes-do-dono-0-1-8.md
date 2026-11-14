@@ -23,3 +23,8 @@ Lista do que o dono for falando enquanto testa. Itens marcados [x] foram feitos 
 ## Perguntas do dono
 - Transições: onde estão e o que temos? (respondido na conversa: cartão TRANSIÇÃO do clipe, 7 tipos; falta galeria/arrastar entre clipes) **→ VIROU FUNCIONALIDADE:** aba "Transições" (painel da esquerda e botão no trilho) com 15 tipos e prévia animada ao passar o mouse; arrastar para o corte aplica centrada no corte (com destaque), dois cliques aplicam no corte mais perto do cursor; bloquinho na timeline clicável (tipo/duração no inspetor) e Delete tira.
 - Ajustes de cor, LUT e color grading: o que temos? (respondido na conversa: cartão COR do clipe + 8 visuais prontos + pack OZ Looks; LUT só como efeito dentro do motion) **→ VIROU FUNCIONALIDADE:** COR do clipe com Look pronto, Básico (10 controles), Rodas de cor (sombras/meios-tons/realces + luminância), Curvas (RGB/R/G/B com pontos), HSL por faixa de cor (8 cores), LUT .cube (carregar, intensidade, lista de %APPDATA%/oz-video/luts) e Antes/depois (segurar). Conta-gotas no visor ficou para depois.
+
+## Cores
+- [x] **HEXA em todo seletor de cor**: campo "Hex" para digitar (#RRGGBB, RRGGBB, #RGB e #RRGGBBAA onde há transparência); Enter aplica e vira um passo do Ctrl+Z.
+- [x] **Copiar e colar a cor**: botões pequenos com ícone e Ctrl+C / Ctrl+V com o seletor aberto; colar acha o hex no texto da área de transferência.
+- [x] **Conta-gotas**: botão no seletor (e no HSL do painel COR, para escolher a faixa); o próximo clique no visor pega a cor do pixel do quadro mostrado, com lupa seguindo o cursor; Esc cancela.

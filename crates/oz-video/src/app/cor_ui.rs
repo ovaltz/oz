@@ -326,7 +326,12 @@ impl OzVideo {
 
     fn cor_hsl(&mut self, ui: &mut Ui, g: &mut Grade) -> bool {
         let mut comeco = false;
-        ui.label(egui::RichText::new("Escolha uma cor e mude só ela.").size(11.5).color(TEXTO_FRACO));
+        // conta-gotas: a faixa vem da cor clicada no visor
+        let id_gotas = egui::Id::new("hsl-conta-gotas");
+        if let Some(c) = super::seletor_cor::tirar_resultado(ui.ctx(), id_gotas) {
+            self.cor_ui.faixa = super::seletor_cor::faixa_mais_perto([0, 1, 2].map(|k| egui::ecolor::gamma_u8_from_linear_f32(c[k])));
+        }
+        ui.label(egui::RichText::new("Escolha uma cor e mude só ela (ou pegue no visor com o conta-gotas).").size(11.5).color(TEXTO_FRACO));
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
@@ -350,6 +355,7 @@ impl OzVideo {
                     self.cor_ui.faixa = i;
                 }
             }
+            super::seletor_cor::botao_conta_gotas(ui, id_gotas);
         });
         ui.add_space(8.0);
         let f = self.cor_ui.faixa.min(cor::FAIXAS.len() - 1);

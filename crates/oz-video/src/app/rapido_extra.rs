@@ -43,12 +43,11 @@ impl OzVideo {
             ui.add_space(6.0);
             for (i, nome, cor) in &formas {
                 ui.horizontal(|ui| {
-                    let mut c32 = egui::Rgba::from_rgba_unmultiplied(cor[0], cor[1], cor[2], cor[3]).into();
-                    let r = egui::color_picker::color_edit_button_srgba(ui, &mut c32, egui::color_picker::Alpha::OnlyBlend);
+                    let mut c = *cor;
+                    let r = super::seletor_cor::botao_cor(ui, &mut c, true);
                     ui.label(egui::RichText::new(nome).size(12.0).color(TEXTO_2));
                     if r.changed() {
-                        let rgba = egui::Rgba::from(c32);
-                        mudanca = Some((*i, None, Some([rgba.r(), rgba.g(), rgba.b(), rgba.a()]), r.drag_started() || !self.gesto_texto));
+                        mudanca = Some((*i, None, Some(c), r.drag_started() || !self.gesto_texto));
                         self.gesto_texto = true;
                     }
                 });

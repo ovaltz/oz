@@ -693,7 +693,7 @@ fn linha_parametro(ui: &mut Ui, p: &Param, camadas_do_motion: &[(u64, String)], 
             }
             (TipoParam::Cor, Value::Color(c)) => {
                 let mut cor = [c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32];
-                if ui.color_edit_button_rgba_unmultiplied(&mut cor).changed() {
+                if super::seletor_cor::botao_cor(ui, &mut cor, true).changed() {
                     mudar(p.uid, acoes, gesto, Value::Color([cor[0] as f64, cor[1] as f64, cor[2] as f64, cor[3] as f64]));
                 }
             }

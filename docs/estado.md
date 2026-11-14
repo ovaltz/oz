@@ -2,6 +2,10 @@
 
 > Atualizado em: 2026-11-14 · por: Claude Code (visual v2, seleção múltipla, barras, curva)
 
+## Cores: HEXA, copiar/colar e conta-gotas (14/11)
+
+- Seletor de cor único (`app/seletor_cor.rs`) em todos os lugares: HEXA, copiar/colar (botões e Ctrl+C/V), conta-gotas no visor com lupa (também escolhe a faixa no HSL). Falta conferir no app real.
+
 ## Anotações da 0.1.8: timeline, marcadores, configurações, legendas (14/11)
 
 - **Rolagem vertical:** a timeline do motion (camadas + sub-linhas + VÍDEO/ÁUDIO) também ganha a
