@@ -49,6 +49,7 @@ mod cortes_tela;
 mod painel_motion;
 mod selecao_motion;
 mod trilho;
+mod curva_ui;
 
 const ALTURA_TRILHA: f32 = 38.0;
 /// Zoom do visor: limites (fração do tamanho real do vídeo).
@@ -167,8 +168,7 @@ pub struct OzVideo {
     palavra_sel: Option<usize>,
     /// O que aparece fora da janela do formato no visor (protótipo: Escurecer/Ocultar/Mostrar).
     fora_do_quadro: ForaDoQuadro,
-    /// Curva mostrada na SUAVIZAÇÃO DO KEYFRAME (a última escolhida).
-    suavizacao_vista: Suavizacao,
+    /// Curva mostrada na SUAVIZAÇÃO DO KEYFRAME (a última escolhida). 
     /// Palavras da legenda de cada motion de legenda (arquivo → (início relativo, fim, texto)),
     /// para a timeline desenhar uma pílula por palavra.
     palavras_legenda: HashMap<String, Vec<(f64, f64, String)>>,
@@ -251,6 +251,9 @@ pub struct OzVideo {
     alinhar_ao_video: bool,
     /// ESCALONAR: quadros entre um elemento e o próximo.
     escalonar_quadros: u32,
+    /// Editor de curva: a alça sendo puxada (1 = saída, 2 = entrada) e se o gesto é novo.
+    curva_alca: Option<u8>,
+    curva_gesto_novo: bool,
     /// Onde a imagem do visor foi desenhada no último quadro (testes).
     visor_tela: Option<Rect>,
     escolha_legendas: EscolhaLegendas,
@@ -330,7 +333,6 @@ impl OzVideo {
             renomear_pasta: None,
             palavra_sel: None,
             fora_do_quadro: ForaDoQuadro::Escurecer,
-            suavizacao_vista: Suavizacao::Saida,
             palavras_legenda: HashMap::new(),
             motion_rapido: None,
             desfazer_rapido: Vec::new(),
@@ -374,6 +376,8 @@ impl OzVideo {
             sel_motion: Vec::new(),
             alinhar_ao_video: false,
             escalonar_quadros: 3,
+            curva_alca: None,
+            curva_gesto_novo: true,
             visor_tela: None,
             escolha_legendas: EscolhaLegendas::default(),
             transcritor_teste: None,
@@ -2759,6 +2763,7 @@ impl OzVideo {
         let (projeto, comp, mapa, t) = (m.fonte.projeto(), m.fonte.comp(), m.mapa, self.cursor);
         let estados: Vec<(Prop, propriedades::Estado)> = Prop::TODAS.iter().filter_map(|p| propriedades::ler(projeto, comp, i, *p, &mapa, t).map(|e| (*p, e))).collect();
         let algum_key_no_cursor = estados.iter().any(|(_, e)| e.key_no_cursor);
+        let tem_curva = oz_ponte::curva::ler(projeto, comp, i, &mapa, t).is_some();
 
         let lista: Vec<(Prop, Valor, bool, bool)> = estados.iter().map(|(p, e)| (*p, e.valor, e.animada, e.key_no_cursor)).collect();
         for (prop, acao) in grade_propriedades(ui, &lista) {
@@ -2793,16 +2798,8 @@ impl OzVideo {
         }
 
         ui.add_space(6.0);
-        if algum_key_no_cursor {
-            rotulo(ui, "SUAVIZAÇÃO DO KEYFRAME");
-            ui.add_space(8.0);
-            curva_suavizacao(ui, self.suavizacao_vista);
-            ui.add_space(8.0);
-            let mut escolha = self.suavizacao_vista;
-            if segmentado(ui, &mut escolha, &[(Suavizacao::Saida, "Ease out"), (Suavizacao::Entrada, "Ease in"), (Suavizacao::EntradaESaida, "In-out"), (Suavizacao::Linear, "Linear")]) {
-                self.suavizacao_vista = escolha;
-                self.editar_motion(true, move |p, c, mp| propriedades::suavizar(p, c, i, mp, t, escolha) > 0);
-            }
+        if algum_key_no_cursor || tem_curva {
+            self.editor_de_curva(ui, i);
         } else {
             ui.label(egui::RichText::new("Clique no losango de uma propriedade para animar; com ela animada, mudar o valor cria um keyframe no cursor.").size(11.5).color(ROTULO));
         }
@@ -7107,38 +7104,6 @@ fn grade_propriedades(ui: &mut Ui, lista: &[(Prop, Valor, bool, bool)]) -> Vec<(
     acoes
 }
 
-/// Gráfico da curva de suavização (tempo × valor), como no protótipo.
-fn curva_suavizacao(ui: &mut Ui, s: Suavizacao) {
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
-    ui.painter().rect(r, 12.0, SUPERFICIE_2, Stroke::new(1.0, BORDA), StrokeKind::Inside);
-    let a = Pos2::new(r.left() + 22.0, r.bottom() - 18.0);
-    let b = Pos2::new(r.right() - 22.0, r.top() + 18.0);
-    // alças da bézier (como no After: 0..1 nos dois eixos)
-    let (h1, h2) = match s {
-        Suavizacao::Linear => ((0.33, 0.33), (0.67, 0.67)),
-        Suavizacao::Entrada => ((0.0, 0.0), (0.42, 1.0)),
-        Suavizacao::Saida => ((0.58, 0.0), (1.0, 1.0)),
-        Suavizacao::EntradaESaida => ((0.42, 0.0), (0.58, 1.0)),
-        Suavizacao::Hold => ((0.0, 0.0), (1.0, 0.0)),
-    };
-    let ponto = |x: f32, y: f32| Pos2::new(egui::lerp(a.x..=b.x, x), egui::lerp(a.y..=b.y, y));
-    let (c1, c2) = (ponto(h1.0, h1.1), ponto(h2.0, h2.1));
-    let pts: Vec<Pos2> = (0..=40)
-        .map(|k| {
-            let t = k as f32 / 40.0;
-            let u = 1.0 - t;
-            let f = |p0: f32, p1: f32, p2: f32, p3: f32| u * u * u * p0 + 3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t * p3;
-            Pos2::new(f(a.x, c1.x, c2.x, b.x), f(a.y, c1.y, c2.y, b.y))
-        })
-        .collect();
-    let p = ui.painter();
-    p.line_segment([a, c1], Stroke::new(1.0, BORDA_FORTE));
-    p.line_segment([b, c2], Stroke::new(1.0, BORDA_FORTE));
-    p.add(egui::Shape::line(pts, Stroke::new(2.0, TEXTO)));
-    for c in [c1, c2] {
-        p.circle(c, 4.5, SUPERFICIE_2, Stroke::new(1.5, TEXTO));
-    }
-}
 
 #[derive(Clone, Copy)]
 enum IconeCamada {

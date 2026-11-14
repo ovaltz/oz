@@ -20,6 +20,7 @@ pub mod after;
 pub mod barras;
 pub mod camadas;
 pub mod criar;
+pub mod curva;
 pub mod efeitos;
 pub mod formas;
 pub mod legendas;
