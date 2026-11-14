@@ -795,7 +795,10 @@ fn texto_aberto(h: &Harness<'_, OzVideo>) -> (oz_ponte::criar::Texto, Option<oz_
 #[test]
 fn painel_de_texto_liga_contorno_sombra_e_alinha() {
     use egui_kittest::kittest::Queryable;
-    let mut h = abrir();
+    // janela alta: o inspetor em cartões passa de 900 px
+    let mut h = Harness::builder().with_size(egui::vec2(1440.0, 1600.0)).build_eframe(|cc| OzVideo::new(cc));
+    h.run_steps(4);
+    esperar_visor(&mut h);
     h.key_press(Key::T);
     h.run_steps(4);
     h.state_mut().focar_texto = false;
@@ -1035,7 +1038,7 @@ fn ferramenta_forma_cria_retangulo_e_o_painel_muda() {
     };
     let f = forma(&h);
     assert_eq!(f.tipo, oz_ponte::formas::TipoForma::Retangulo);
-    let _ = h.get_by_label_contains("FORMA");
+    let _ = h.get_by_label_contains("FORMA ·");
     let nova = oz_ponte::formas::Forma { largura: f.largura + 100.0, ..f.clone() };
     h.state_mut().editar_motion(true, move |p, c, _| oz_ponte::formas::escrever_forma(p, c, 0, &nova));
     h.run_steps(2);

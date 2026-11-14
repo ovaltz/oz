@@ -129,7 +129,7 @@ mod testes {
 
     #[test]
     fn modelo_forte_grava_a_curva_e_ctrl_z_volta() {
-        let mut h = Harness::builder().with_size(egui::vec2(1920.0, 1600.0)).build_eframe(|cc| OzVideo::new(cc));
+        let mut h = Harness::builder().with_size(egui::vec2(1920.0, 2600.0)).build_eframe(|cc| OzVideo::new(cc));
         h.run_steps(4);
         let motion = h.state().trilhas.iter().flat_map(|t| &t.clipes).find(|c| c.tipo == Tipo::Motion).expect("o exemplo tem um motion").clone();
         h.state_mut().abrir_motion(motion.id);

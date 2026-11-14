@@ -91,7 +91,7 @@ impl OzVideo {
         ui.add_space(12.0);
         match a {
             AbaDireita::Propriedades => {
-                self.painel_alinhar(ui);
+                cartao(ui, |ui| self.painel_alinhar(ui));
                 self.painel_propriedades_motion(ui);
             }
             AbaDireita::Efeitos => self.painel_controles_de_efeito(ui),

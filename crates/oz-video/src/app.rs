@@ -50,6 +50,7 @@ mod painel_motion;
 mod selecao_motion;
 mod trilho;
 mod curva_ui;
+mod barra_timeline;
 
 const ALTURA_TRILHA: f32 = 38.0;
 /// Zoom do visor: limites (fração do tamanho real do vídeo).
@@ -271,7 +272,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--efeitos-demo" | "--camada-demo" | "--ia-motion-demo" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido" | "--reposicionar-demo" | "--musica" | "--cor-demo" | "--voz-demo" | "--ia" | "--ia-feito" | "--rosto-demo"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--efeitos-demo" | "--camada-demo" | "--curva-demo" | "--ia-motion-demo" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido" | "--reposicionar-demo" | "--musica" | "--cor-demo" | "--voz-demo" | "--ia" | "--ia-feito" | "--rosto-demo"));
         let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
@@ -703,6 +704,13 @@ Fecha com a cidade à noite e o convite para seguir o canal.".into();
             if args.iter().any(|a| a == "--ia-motion-janela") {
                 app.abrir_ia_motion();
             }
+        }
+        // `--curva-demo` (com `--abrir-motion`): o cursor no primeiro keyframe de uma camada animada
+        if args.iter().any(|a| a == "--curva-demo")
+            && let Some((i, k)) = app.motion.as_ref().and_then(|m| m.faixas.iter().enumerate().find(|(_, f)| f.keyframes.len() >= 2).map(|(i, f)| (i, f.keyframes[0])))
+        {
+            app.selecionar_camada(i, selecao_motion::ModoSel::Unico);
+            app.cursor = k;
         }
         if args.iter().any(|a| a == "--camada-demo") && app.motion.is_some() {
             app.novo_elemento(oz_ponte::camadas::adicionar_nulo);
@@ -1371,37 +1379,37 @@ impl OzVideo {
                 return;
             }
             ui.add_space(14.0);
-            self.nivel_rapido(ui, &c);
+            cartao(ui, |ui| self.nivel_rapido(ui, &c));
         }
         if c.tipo != Tipo::Audio {
             ui.add_space(14.0);
-            self.painel_transformacao_clipe(ui, &c);
+            cartao(ui, |ui| self.painel_transformacao_clipe(ui, &c));
         }
         if c.tipo == Tipo::Video {
             ui.add_space(10.0);
-            self.painel_recorte(ui, &c);
+            cartao(ui, |ui| self.painel_recorte(ui, &c));
             ui.add_space(10.0);
-            self.painel_cor(ui, &c);
+            cartao(ui, |ui| self.painel_cor(ui, &c));
         }
         if c.tipo != Tipo::Audio {
             ui.add_space(10.0);
-            self.painel_transicao(ui, &c);
+            cartao(ui, |ui| self.painel_transicao(ui, &c));
         }
         if c.tipo == Tipo::Audio {
             ui.add_space(14.0);
-            self.painel_volume(ui, &c);
+            cartao(ui, |ui| self.painel_volume(ui, &c));
             if self.cor_do_clipe(&c) != COR_MUSICA {
                 ui.add_space(14.0);
-                self.painel_voz(ui, &c);
+                cartao(ui, |ui| self.painel_voz(ui, &c));
             }
         }
         if self.cor_do_clipe(&c) == COR_MUSICA {
             ui.add_space(14.0);
-            self.painel_musica(ui, &c);
+            cartao(ui, |ui| self.painel_musica(ui, &c));
         }
         if c.tipo != Tipo::Motion {
             ui.add_space(10.0);
-            self.painel_velocidade(ui, &c);
+            cartao(ui, |ui| self.painel_velocidade(ui, &c));
         }
         if c.tipo == Tipo::Motion {
             ui.add_space(18.0);
@@ -1547,7 +1555,13 @@ impl OzVideo {
             Some(m) => Tick((self.cursor.0 - m.mapa.inicio_clipe.0).max(0)),
             None => self.cursor,
         };
-        p0.text(Pos2::new(x + g.size().x + 14.0, cabecalho.center().y), Align2::LEFT_CENTER, regua::timecode(agora, self.fps), tema::mono(12.0), TEXTO);
+        let tc = p0.text(Pos2::new(x + g.size().x + 14.0, cabecalho.center().y), Align2::LEFT_CENTER, regua::timecode(agora, self.fps), tema::mono(12.0), TEXTO);
+        // ferramentas da timeline, logo depois do tempo
+        let ferr = Rect::from_min_max(Pos2::new(tc.right() + 18.0, cabecalho.top()), Pos2::new(cabecalho.right() - 540.0, cabecalho.bottom()));
+        if ferr.width() > 200.0 {
+            let mut f = ui.new_child(egui::UiBuilder::new().max_rect(ferr).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            self.barra_de_ferramentas_timeline(&mut f);
+        }
         let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 520.0, cabecalho.top()), Pos2::new(cabecalho.right() - 16.0, cabecalho.bottom()));
         let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra).layout(egui::Layout::right_to_left(egui::Align::Center)));
         self.barra_zoom_timeline(&mut b);
@@ -2027,7 +2041,7 @@ fn desenhar_clipe(p: &egui::Painter, r: Rect, cor: Color32, nome: &str, selecion
 /// Onda de um clipe de áudio: em cada coluna de pixel, o pico do trecho da mídia que ela cobre
 /// (`fonte_ini` = segundo da mídia no começo do clipe na tela).
 fn onda_do_clipe(p: &egui::Painter, r: Rect, regua: &Regua, inicio: Tick, fonte_ini: f64, velocidade: f64, picos: &[f32]) {
-    let cor = Color32::from_rgba_unmultiplied(0x9C, 0xC4, 0xE4, 170);
+    let cor = Color32::from_rgba_unmultiplied(0xB4, 0xB4, 0xBA, 150);
     let meio = r.center().y + 1.5;
     let altura = r.height() / 2.0 - 3.0;
     let por_seg = ondas::PONTOS_POR_SEG;
@@ -2053,7 +2067,7 @@ fn onda_do_clipe(p: &egui::Painter, r: Rect, regua: &Regua, inicio: Tick, fonte_
 /// de tempo que ela cobre.
 fn desenhar_onda(p: &egui::Painter, r: Rect, regua: &Regua, onda: &[f32], fim_video: f32) {
     let por_seg = f64::from(PONTOS_ONDA_POR_SEG);
-    let cor = Color32::from_rgb(0x7F, 0xA8, 0xC9);
+    let cor = Color32::from_rgb(0x8A, 0x8A, 0x92);
     let meio = r.center().y;
     let altura = r.height() / 2.0 - 3.0;
     let mut x = r.left().max(regua.x(Tick::ZERO));
@@ -2755,15 +2769,21 @@ impl OzVideo {
         }
         ui.label(egui::RichText::new(format!("NO CURSOR · {}", regua::timecode(self.cursor, self.fps))).font(tema::mono(10.5)).color(ROTULO));
         ui.add_space(10.0);
-        self.painel_estilo_legenda(ui);
-        self.painel_texto(ui, i);
-        self.painel_forma(ui, i);
+        cartao(ui, |ui| self.painel_estilo_legenda(ui));
+        cartao(ui, |ui| self.painel_texto(ui, i));
+        cartao(ui, |ui| self.painel_forma(ui, i));
+        cartao(ui, |ui| self.painel_transformar_motion(ui, i));
+        cartao(ui, |ui| self.painel_curva_motion(ui, i));
+    }
+
+    /// TRANSFORMAR do elemento escolhido: posição, escala, rotação e opacidade no cursor.
+    fn painel_transformar_motion(&mut self, ui: &mut Ui, i: usize) {
+        rotulo(ui, "TRANSFORMAR");
+        ui.add_space(8.0);
         let Some(m) = &self.motion else { return };
 
         let (projeto, comp, mapa, t) = (m.fonte.projeto(), m.fonte.comp(), m.mapa, self.cursor);
         let estados: Vec<(Prop, propriedades::Estado)> = Prop::TODAS.iter().filter_map(|p| propriedades::ler(projeto, comp, i, *p, &mapa, t).map(|e| (*p, e))).collect();
-        let algum_key_no_cursor = estados.iter().any(|(_, e)| e.key_no_cursor);
-        let tem_curva = oz_ponte::curva::ler(projeto, comp, i, &mapa, t).is_some();
 
         let lista: Vec<(Prop, Valor, bool, bool)> = estados.iter().map(|(p, e)| (*p, e.valor, e.animada, e.key_no_cursor)).collect();
         for (prop, acao) in grade_propriedades(ui, &lista) {
@@ -2797,7 +2817,14 @@ impl OzVideo {
             }
         }
 
-        ui.add_space(6.0);
+    }
+
+    /// A curva entre o keyframe no cursor e o próximo (ou a dica de como animar).
+    fn painel_curva_motion(&mut self, ui: &mut Ui, i: usize) {
+        let Some(m) = &self.motion else { return };
+        let (projeto, comp, mapa, t) = (m.fonte.projeto(), m.fonte.comp(), m.mapa, self.cursor);
+        let algum_key_no_cursor = Prop::TODAS.iter().any(|p| propriedades::ler(projeto, comp, i, *p, &mapa, t).is_some_and(|e| e.key_no_cursor));
+        let tem_curva = oz_ponte::curva::ler(projeto, comp, i, &mapa, t).is_some();
         if algum_key_no_cursor || tem_curva {
             self.editor_de_curva(ui, i);
         } else {
@@ -6585,6 +6612,26 @@ fn campo_caixa<R>(ui: &mut Ui, rotulo_txt: &str, largura: f32, dentro: impl FnOn
         .inner
     })
     .inner
+}
+
+/// Um cartão do inspetor (protótipo v2): fundo um tom acima do painel, borda fina, cantos de 8 px
+/// e respiro de 12 px. Se o conteúdo não desenhar nada, o cartão não aparece.
+fn cartao(ui: &mut Ui, conteudo: impl FnOnce(&mut Ui)) {
+    let fundo = ui.painter().add(egui::Shape::Noop);
+    let inicio = ui.cursor().min;
+    let largura = ui.available_width();
+    let mut filho = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(inicio + vec2(12.0, 12.0), vec2(largura - 24.0, f32::INFINITY))).layout(egui::Layout::top_down(egui::Align::Min)));
+    conteudo(&mut filho);
+    let usado = filho.min_rect();
+    if usado.height() < 0.5 {
+        return;
+    }
+    let caixa = Rect::from_min_max(inicio, Pos2::new(inicio.x + largura, usado.bottom() + 12.0));
+    ui.painter().set(fundo, egui::Shape::rect_filled(caixa, 8.0, SUPERFICIE));
+    ui.painter().rect_stroke(caixa, 8.0, Stroke::new(1.0, DIVISOR), StrokeKind::Inside);
+    // só avança o cursor: nenhum widget por cima do conteúdo (não rouba cliques)
+    ui.advance_cursor_after_rect(caixa);
+    ui.add_space(8.0);
 }
 
 /// Tira a moldura e o fundo dos controles dentro de uma caixa (o número aparece "solto" nela).

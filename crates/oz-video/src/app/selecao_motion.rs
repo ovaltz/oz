@@ -393,13 +393,13 @@ impl OzVideo {
         ui.add_space(6.0);
         let mut pedido: Option<(Option<Alinhar>, Option<bool>)> = None;
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.spacing_mut().item_spacing.x = 1.0;
             for a in Alinhar::TODOS {
                 if botao_alinhar_icone(ui, Some(a), None, a.nome(), true) {
                     pedido = Some((Some(a), None));
                 }
             }
-            ui.add_space(6.0);
+            ui.add_space(3.0);
             for (h, nome) in [(true, "Distribuir na horizontal"), (false, "Distribuir na vertical")] {
                 if botao_alinhar_icone(ui, None, Some(h), nome, sel.len() >= 3) {
                     pedido = Some((None, Some(h)));
@@ -444,7 +444,7 @@ fn afastar(c: &[Pos2; 4]) -> [Pos2; 4] {
 
 /// Botão de alinhar com o desenho do alinhamento (sem ícone de fora). Devolve se foi clicado.
 fn botao_alinhar_icone(ui: &mut Ui, a: Option<Alinhar>, dist_h: Option<bool>, dica: &str, ativo: bool) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(28.0, 26.0), if ativo { Sense::click() } else { Sense::hover() });
+    let (r, resp) = ui.allocate_exact_size(vec2(24.0, 26.0), if ativo { Sense::click() } else { Sense::hover() });
     let p = ui.painter();
     if ativo && resp.hovered() {
         p.rect_filled(r, 6.0, SELECIONADO);
