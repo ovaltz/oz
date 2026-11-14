@@ -182,16 +182,32 @@ pub fn pedido_para_o_site(roteiro: &str, lista: &[Midia], formato: (u32, u32)) -
     )
 }
 
-/// Acha o script dentro da resposta (com ou sem o bloco ```json e texto em volta).
-pub fn ler_script(resposta: &str) -> Result<Script, String> {
+/// Acha o JSON dentro de uma resposta colada (com ou sem o bloco ```json e texto em volta).
+pub fn achar_json(resposta: &str) -> Option<&str> {
     let t = resposta.trim();
     let dentro_do_bloco = t.split("```").skip(1).step_by(2).map(|b| b.trim_start_matches("json").trim()).find(|b| b.starts_with('{'));
-    let candidato = match dentro_do_bloco {
-        Some(b) => b,
+    match dentro_do_bloco {
+        Some(b) => Some(b),
         None => match (t.find('{'), t.rfind('}')) {
-            (Some(a), Some(b)) if b > a => &t[a..=b],
-            _ => return Err("Não achei o script na resposta. Cole a resposta inteira do Claude (o bloco que começa com {).".into()),
+            (Some(a), Some(b)) if b > a => Some(&t[a..=b]),
+            _ => None,
         },
+    }
+}
+
+/// O pedido para colar no claude.ai (conta grátis), para qualquer tarefa: instruções + conteúdo.
+pub fn pedido_site(sistema: &str, texto: &str, esquema: &Value) -> String {
+    format!(
+        "{sistema}\n\nResponda só com o JSON, dentro de um bloco ```json, sem nenhuma explicação, neste formato (JSON Schema):\n{}\n\n{}",
+        serde_json::to_string(esquema).unwrap_or_default(),
+        texto.trim()
+    )
+}
+
+/// Acha o script dentro da resposta (com ou sem o bloco ```json e texto em volta).
+pub fn ler_script(resposta: &str) -> Result<Script, String> {
+    let Some(candidato) = achar_json(resposta) else {
+        return Err("Não achei o script na resposta. Cole a resposta inteira do Claude (o bloco que começa com {).".into());
     };
     let script: Script = serde_json::from_str(candidato).map_err(|e| format!("O script veio com um erro: {e}"))?;
     if script.cenas.is_empty() {
@@ -235,13 +251,18 @@ pub fn apagar_chave() {
 /// O corpo do pedido à API: saída estruturada no esquema do script, e se o pedido for recusado
 /// pelos filtros de segurança, outro modelo tenta de novo no servidor (`fallbacks`).
 pub fn corpo_do_pedido(roteiro: &str, lista: &[Midia], formato: (u32, u32)) -> Value {
+    corpo_json(&instrucoes(lista, formato), &format!("Roteiro:\n\"\"\"\n{}\n\"\"\"", roteiro.trim()), &esquema())
+}
+
+/// O corpo de um pedido qualquer com saída estruturada: instruções + conteúdo + formato da resposta.
+pub fn corpo_json(sistema: &str, texto: &str, esquema: &Value) -> Value {
     json!({
         "model": MODELO,
         "max_tokens": 16000,
         "fallbacks": "default",
-        "system": instrucoes(lista, formato),
-        "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": esquema()}},
-        "messages": [{"role": "user", "content": format!("Roteiro:\n\"\"\"\n{}\n\"\"\"", roteiro.trim())}]
+        "system": sistema,
+        "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": esquema}},
+        "messages": [{"role": "user", "content": texto}]
     })
 }
 
@@ -279,8 +300,18 @@ pub(crate) fn agente_https() -> ureq::Agent {
 
 /// Pede o script ao Claude (bloqueia: chamar numa thread).
 pub fn pedir_ao_claude(chave: &str, roteiro: &str, lista: &[Midia], formato: (u32, u32)) -> Result<Script, String> {
+    ler_script(&enviar(chave, &corpo_do_pedido(roteiro, lista, formato))?)
+}
+
+/// Pede ao Claude uma resposta em JSON no formato dado (bloqueia: chamar numa thread). Serve para
+/// qualquer tarefa (roteiro, cortes...). Devolve o texto do JSON.
+pub fn pedir_json(chave: &str, sistema: &str, texto: &str, esquema: &Value) -> Result<String, String> {
+    enviar(chave, &corpo_json(sistema, texto, esquema))
+}
+
+fn enviar(chave: &str, corpo: &Value) -> Result<String, String> {
     let agente = agente_https();
-    let corpo = serde_json::to_string(&corpo_do_pedido(roteiro, lista, formato)).map_err(|e| e.to_string())?;
+    let corpo = serde_json::to_string(corpo).map_err(|e| e.to_string())?;
     let mut resp = agente
         .post(URL_API)
         .header("x-api-key", chave.trim())
@@ -295,7 +326,7 @@ pub fn pedir_ao_claude(chave: &str, roteiro: &str, lista: &[Midia], formato: (u3
     if status == 401 {
         return Err("A chave não foi aceita. Confira a chave em console.anthropic.com.".into());
     }
-    ler_script(&texto_da_resposta(&v)?)
+    texto_da_resposta(&v)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -500,6 +531,13 @@ mod tests {
         assert!(pedido.contains("Ocean_Sunset.mp4") && pedido.contains("1080×1920") && pedido.contains("Fala galera") && pedido.contains("```json"));
         let corpo = corpo_do_pedido("Fala galera", &lista, (1080, 1920));
         assert_eq!(corpo["model"], MODELO);
+        let outro = corpo_json("regras", "conteúdo", &json!({"type": "object"}));
+        assert_eq!(outro["system"], "regras");
+        assert_eq!(outro["messages"][0]["content"], "conteúdo");
+        assert_eq!(outro["output_config"]["format"]["schema"]["type"], "object");
+        assert_eq!(achar_json("texto ```json\n{\"a\":1}\n``` fim"), Some("{\"a\":1}"));
+        assert_eq!(achar_json("sem nada"), None);
+        assert!(pedido_site("regras", "conteúdo", &json!({"type": "object"})).contains("```json"));
         assert_eq!(corpo["output_config"]["format"]["type"], "json_schema");
         assert_eq!(corpo["output_config"]["format"]["schema"]["additionalProperties"], false);
         // a resposta da API: só os blocos de texto; recusa e erro viram mensagem
