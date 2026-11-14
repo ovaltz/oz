@@ -1,6 +1,6 @@
 # Estado do projeto
 
-> Atualizado em: 2026-11-13 · por: Claude Code (Cortes dentro do OZ Vídeo)
+> Atualizado em: 2026-11-14 · por: Claude Code (motion na lógica do After + Criar com IA)
 
 ## Onde estamos
 
@@ -108,6 +108,25 @@ Decisão do dono: os cortes estilo OpusClip ficam **dentro do OZ Vídeo** (não 
 **Ainda não testado:** o caminho pela fala com a chave do Claude numa chamada real (este PC não tem chave salva); "pelo site" e "Abrir no editor" só passaram pela compilação e pelos testes de lógica; live longa de verdade com relatório real.
 
 **Falta / depois:** prévia com som e play; link do VOD baixando só as janelas; aba Desempenho; publicação direta; trocar o detector de rosto pelo YuNet; relatório com `deslocamentoVodMs` de várias plataformas (hoje usa "obs" ou o primeiro).
+
+## Motion na lógica do After (14/11): painéis e IA
+
+Pedido do dono: adiantar ao máximo a parte "After Effects + IA". Feito, testado e no Git:
+
+- **Efeitos (esquerda, com o motion aberto):** o catálogo inteiro do motor (mais de 300 efeitos, os mesmos do After), em categorias em português, com busca. Dois cliques (ou o "+") aplicam no elemento escolhido.
+- **Controles de efeito (direita, aba Efeitos):** cada efeito com liga/desliga, subir/descer, duplicar, voltar ao padrão e remover; todos os parâmetros editáveis (número, ponto, cor, chave, lista, outra camada, texto), com cronômetro e keyframe nos que animam. Parâmetros que não valem para a opção escolhida somem, como no After.
+- **Camada (direita):** modo de mesclagem (19 modos), pai, recorte por outro elemento (track matte: transparência ou brilho, normal ou invertido), desfoque de movimento, efeitos ligados, camada de ajuste, solo e guia. Embaixo, o motion inteiro: chave geral do desfoque de movimento, obturador e amostras.
+- **Novo elemento:** texto, forma, sólido, camada de ajuste, nulo e duplicar o escolhido.
+- **Criar com IA:** a pessoa descreve a animação; o Claude devolve um roteiro que vira elementos, keyframes, entradas prontas, efeitos, modo e pai. Com a chave, um clique; sem ela, pelo site (copiar o pedido, colar a resposta). Um Ctrl+Z desfaz tudo.
+- **Código:** `oz-ponte/src/efeitos.rs`, `camadas.rs`, `roteiro_motion.rs`; tela em `oz-video/src/app/painel_motion.rs`.
+- **Conferência sem mouse:** `--abrir-motion --efeitos-demo`, `--abrir-motion --camada-demo`, `--abrir-motion --ia-motion-demo` (com `--ia-motion-janela` para ver a janela).
+- 230 testes passando (`cargo test --workspace`). Roteiro para o dono: `docs/testes/roteiro-motion-after.md`.
+
+**Ainda não testado:** "Criar com IA" com uma resposta real do Claude (nem pela chave, nem pelo site: só roteiros escritos à mão); a maioria dos 300 efeitos só foi conferida por "entra na camada e aparece no painel", não pelo resultado na imagem; exportação de um motion com efeitos, recorte e desfoque de movimento.
+
+**Limites conhecidos:** parâmetros de caminho, degradê e arquivo aparecem como "—" (sem editor ainda); nomes de efeito e parâmetro em inglês; trocar de pai lê o pai no meio do motion (se o pai tem animação longa, pode haver diferença em outros instantes); o pacote para o After ainda não leva efeitos, modo, pai e recorte.
+
+**Falta do After (por ordem de valor):** máscaras desenhadas na camada (com modos e suavização); editor de curvas (Graph Editor); aparar começo e fim de cada camada na timeline do motion; animadores de texto (letra por letra); precomposição; expressões; câmera e 3D; marcadores.
 
 ## Próximo passo
 

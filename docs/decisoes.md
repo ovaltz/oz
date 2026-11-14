@@ -3,6 +3,17 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-11-14 — Motion na lógica do After Effects, com IA própria
+
+### Pedido do dono
+- **Adiantar ao máximo a parte de motion: a base é a interface do After Effects e a versão de IA dela**, com os painéis internos e as configurações que essas ferramentas têm.
+
+### Como a IA resolveu (o dono pode mudar)
+- **Painéis dentro dos dois painéis que já existiam**, em vez de painéis novos no layout: esquerda vira "Elementos · Efeitos" e direita vira "Propriedades · Efeitos · Camada". · Não quebra o layout salvo de quem já usa e mantém a tela limpa; separar em painéis soltos fica para quando houver mais deles.
+- **Nomes dos efeitos e dos parâmetros ficam em inglês, como no After**; categorias, modos de mesclagem e o resto em português. · Quem vem do After acha pelo nome que conhece; traduzir 300 efeitos e milhares de parâmetros à mão geraria nome errado.
+- **"Criar com IA" devolve um roteiro de motion** (JSON) que vira camadas, keyframes e efeitos de verdade, tudo editável; nunca um vídeo pronto. · Segue a regra "nada fica travado". Mesmos dois caminhos da IA do editor: chave do Claude ou pelo site.
+- **Trocar de pai não tira o elemento do lugar** (posição, rotação e escala são refeitas no espaço do pai novo, lidas no meio do motion).
+
 ## 2026-11-13 — Cortes entram dentro do OZ Vídeo
 
 ### Decidido pelo dono
