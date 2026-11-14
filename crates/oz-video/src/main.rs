@@ -14,6 +14,7 @@ mod ia;
 mod previa_gpu;
 mod ondas;
 mod packs;
+mod presets_motion;
 mod projeto;
 mod quadros;
 mod propriedades_clipe;

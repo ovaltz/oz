@@ -9,6 +9,12 @@ use serde_json::{Value, json};
 
 /// Pack que vem com o app (não aceita presets novos).
 pub const PACK_EMBUTIDO: &str = "OZ Básico";
+/// Os packs que vêm com o app, na ordem da lista (nenhum aceita presets novos).
+pub const PACKS_EMBUTIDOS: [&str; 2] = [PACK_EMBUTIDO, crate::presets_motion::NOME_PACK];
+
+fn e_embutido(nome: &str) -> bool {
+    PACKS_EMBUTIDOS.contains(&nome)
+}
 const ARQUIVO_PACK: &str = "pack.json";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -22,7 +28,7 @@ pub struct Pack {
 
 impl Pack {
     pub fn embutido(&self) -> bool {
-        self.nome == PACK_EMBUTIDO
+        e_embutido(&self.nome)
     }
 }
 
@@ -41,7 +47,7 @@ pub fn pasta_packs() -> PathBuf {
 pub fn listar(raiz: &Path) -> Vec<Pack> {
     let Ok(rd) = std::fs::read_dir(raiz) else { return Vec::new() };
     let mut packs: Vec<Pack> = rd.flatten().filter(|e| e.path().is_dir()).filter_map(|e| ler_pack(&e.path())).collect();
-    packs.sort_by_key(|p| (!p.embutido(), p.nome.to_lowercase()));
+    packs.sort_by_key(|p| (PACKS_EMBUTIDOS.iter().position(|n| *n == p.nome).unwrap_or(PACKS_EMBUTIDOS.len()), p.nome.to_lowercase()));
     packs
 }
 
@@ -75,8 +81,8 @@ pub fn nome_limpo(nome: &str) -> String {
 /// Cria um pack novo (ou devolve o que já tem esse nome).
 pub fn criar_pack(raiz: &Path, nome: &str, autor: &str) -> Result<PathBuf, String> {
     let nome = nome_limpo(nome);
-    if nome == PACK_EMBUTIDO {
-        return Err(format!("\"{PACK_EMBUTIDO}\" é o pack que vem com o app: escolha outro nome."));
+    if e_embutido(&nome) {
+        return Err(format!("\"{nome}\" é um pack que vem com o app: escolha outro nome."));
     }
     let pasta = raiz.join(&nome);
     std::fs::create_dir_all(&pasta).map_err(|e| format!("Não consegui criar o pack: {e}"))?;
@@ -89,7 +95,7 @@ pub fn criar_pack(raiz: &Path, nome: &str, autor: &str) -> Result<PathBuf, Strin
 
 /// Guarda o motion `origem` como preset `nome` no pack. Nome repetido ganha um número.
 pub fn salvar_preset(pack: &Path, nome: &str, origem: &Path) -> Result<PathBuf, String> {
-    if pack.file_name().is_some_and(|n| n.to_string_lossy() == PACK_EMBUTIDO) {
+    if pack.file_name().is_some_and(|n| e_embutido(&n.to_string_lossy())) {
         return Err("O pack que vem com o app não recebe presets novos.".into());
     }
     let bytes = std::fs::read(origem).map_err(|e| format!("Não consegui ler o motion: {e}"))?;
@@ -175,16 +181,21 @@ pub fn importar(raiz: &Path, arquivo: &Path) -> Result<Pack, String> {
     ler_pack(&pasta).ok_or_else(|| "Pack instalado mas não consegui ler de volta.".into())
 }
 
-/// Garante o pack embutido na pasta (recria os arquivos que faltarem).
+/// Garante os packs embutidos na pasta (OZ Básico e OZ Motion; recria os arquivos que faltarem).
 pub fn garantir_embutido(raiz: &Path) {
-    let pasta = raiz.join(PACK_EMBUTIDO);
+    garantir_pack(raiz, PACK_EMBUTIDO, presets_embutidos);
+    garantir_pack(raiz, crate::presets_motion::NOME_PACK, crate::presets_motion::presets);
+}
+
+fn garantir_pack(raiz: &Path, nome_pack: &str, presets: fn() -> Vec<(&'static str, String)>) {
+    let pasta = raiz.join(nome_pack);
     if std::fs::create_dir_all(&pasta).is_err() {
         return;
     }
-    let info = json!({ "nome": PACK_EMBUTIDO, "autor": "OZ", "versao": "1.0", "app": "oz video" });
+    let info = json!({ "nome": nome_pack, "autor": "OZ", "versao": "1.0", "app": "oz video" });
     let _ = std::fs::write(pasta.join(ARQUIVO_PACK), serde_json::to_string_pretty(&info).unwrap_or_default());
-    for (nome, bytes) in presets_embutidos() {
-        let arq = pasta.join(format!("{nome}.ozmotion"));
+    for (nome, bytes) in presets() {
+        let arq = pasta.join(format!("{}.ozmotion", nome_limpo(nome)));
         if !arq.exists() {
             let _ = std::fs::write(arq, bytes);
         }

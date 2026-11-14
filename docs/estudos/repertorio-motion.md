@@ -248,6 +248,10 @@ Tempos em quadros (30 fps) a partir do início do clipe; "F" = fim do clipe. Cur
 
 Todos: guardar só "tempo relativo à entrada/saída" para que o miolo estique com o clipe.
 
+**Status (14/11/2026):** feitos no pack embutido **OZ Motion** (`crates/oz-video/src/presets_motion.rs`, ficha em `docs/testes/presets-oz-motion.md`): 1 Linha Firme, 2 Foco Lento, 3b Degraus, 3 Corte de Luz, 4 Estalo (overshoot com 3 keys), 5 Fita, 6 Bloco Duplo, 7 Selo Redondo (3 keys), 10 Marca-Texto, 11 Batida, 14 Cortina Viva, 15 Assinatura, 16 Chamada (3 keys).
+Fora por enquanto: 8 Legenda Pulso e 9 Legenda Caixa (precisam de animador por palavra / caixa que segue a palavra); 12 Chicote e 13 Mergulho (são transições entre dois clipes da timeline, não cabem num motion único — ver a ficha).
+Limite atual: os keyframes ficam em tempo absoluto; o miolo **não** estica com o clipe (precisa de "tempo relativo à entrada/saída" no motor).
+
 ## 9. O que falta no motor (por prioridade)
 1. **Overshoot/mola nas curvas** (stiffness/damping/mass amostrado por quadro + Bézier com y fora de 0–1) — melhora Estalo, Selo, Chamada, Legenda Pulso.
 2. **Animador de texto por palavra e por letra** (intervalo início/fim/deslocamento, escalonar, ordem e aleatório) — libera cascata, máquina de escrever, onda, embaralhar e a legenda pop.
