@@ -6,6 +6,7 @@ mod analise;
 mod app;
 mod configuracoes;
 mod cortes;
+mod cortes_fluxo;
 mod edicao;
 mod exportar;
 mod formatos;
