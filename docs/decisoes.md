@@ -10,7 +10,7 @@ Decisão de produto é do dono; a IA registra.
 
 ### Como a IA resolveu (o dono pode mudar)
 - **Painéis dentro dos dois painéis que já existiam**, em vez de painéis novos no layout: esquerda vira "Elementos · Efeitos" e direita vira "Propriedades · Efeitos · Camada". · Não quebra o layout salvo de quem já usa e mantém a tela limpa; separar em painéis soltos fica para quando houver mais deles.
-- **Nomes dos efeitos e dos parâmetros ficam em inglês, como no After**; categorias, modos de mesclagem e o resto em português. · Quem vem do After acha pelo nome que conhece; traduzir 300 efeitos e milhares de parâmetros à mão geraria nome errado.
+- ~~Nomes dos efeitos em inglês~~ → **mudado pelo dono (14/11): efeitos e parâmetros em português**, e ao passar o mouse uma explicação curta do que o efeito faz (e o nome no After). A busca acha pelos dois nomes; o projeto guarda o nome do After para o pacote.
 - **"Criar com IA" devolve um roteiro de motion** (JSON) que vira camadas, keyframes e efeitos de verdade, tudo editável; nunca um vídeo pronto. · Segue a regra "nada fica travado". Mesmos dois caminhos da IA do editor: chave do Claude ou pelo site.
 - **Trocar de pai não tira o elemento do lugar** (posição, rotação e escala são refeitas no espaço do pai novo, lidas no meio do motion).
 
