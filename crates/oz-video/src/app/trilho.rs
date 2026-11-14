@@ -22,9 +22,9 @@ enum Desenho {
 /// Uma ferramenta: quadrado com o ícone e o nome embaixo. `dica` também é o nome para leitores
 /// de tela. Devolve a resposta (clique, botão direito).
 fn botao(ui: &mut Ui, d: Desenho, nome: &str, ativo: bool, habilitado: bool, dica: &str) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(LARGURA_TRILHO - 12.0, 54.0), if habilitado { Sense::click() } else { Sense::hover() });
+    let (r, resp) = ui.allocate_exact_size(vec2(LARGURA_TRILHO - 12.0, 48.0), if habilitado { Sense::click() } else { Sense::hover() });
     let p = ui.painter();
-    let quadro = Rect::from_center_size(Pos2::new(r.center().x, r.top() + 19.0), vec2(34.0, 34.0));
+    let quadro = Rect::from_center_size(Pos2::new(r.center().x, r.top() + 16.0), vec2(30.0, 30.0));
     let quente = resp.hovered() && habilitado;
     if ativo {
         p.rect_filled(quadro, 8.0, DESTAQUE);
@@ -166,7 +166,7 @@ impl OzVideo {
                 self.acao_batida();
             }
         });
-        let resto = ui.available_height() - 62.0;
+        let resto = ui.available_height() - 56.0;
         if resto > 0.0 {
             ui.add_space(resto);
         }
