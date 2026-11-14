@@ -46,6 +46,7 @@ use crate::visor;
 
 /// Altura padrão de uma trilha da timeline (Alt + roda muda).
 mod cortes_tela;
+mod painel_motion;
 
 const ALTURA_TRILHA: f32 = 38.0;
 /// Zoom do visor: limites (fração do tamanho real do vídeo).
@@ -249,6 +250,8 @@ pub struct OzVideo {
     transcritor_teste: Option<std::sync::Arc<dyn filmcraft_speech::Transcriber>>,
     /// Tela "Cortes": achar os melhores momentos de um vídeo longo.
     cortes: cortes_tela::TelaCortes,
+    /// Painéis do motion aberto: efeitos, controles de efeito e configurações de camada.
+    pm: painel_motion::PainelMotion,
 }
 
 impl OzVideo {
@@ -365,6 +368,7 @@ impl OzVideo {
             escolha_legendas: EscolhaLegendas::default(),
             transcritor_teste: None,
             cortes: cortes_tela::TelaCortes::default(),
+            pm: painel_motion::PainelMotion::default(),
         };
         app.religar_previa();
         app.recarregar_packs();
@@ -1228,11 +1232,11 @@ impl OzVideo {
     }
 
     fn painel_direito(&mut self, ui: &mut Ui) {
-        rotulo(ui, "PROPRIEDADES");
         if self.motion.is_some() {
-            self.painel_propriedades_motion(ui);
+            self.painel_motion_direito(ui);
             return;
         }
+        rotulo(ui, "PROPRIEDADES");
         let Some(c) = self.selecionado.and_then(|id| self.clipe(id)).cloned() else {
             ui.add_space(6.0);
             ui.label(egui::RichText::new("Selecione um clipe.").color(TEXTO_FRACO));
@@ -6281,7 +6285,7 @@ impl OzVideo {
     /// Painel da esquerda: Camadas · Mídia · Presets (com o motion aberto, os elementos dele).
     fn painel_da_esquerda(&mut self, ui: &mut Ui) {
         if self.motion.is_some() {
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.painel_esquerdo(ui));
+            self.painel_motion_esquerdo(ui);
             return;
         }
         let mut a = self.aba_esquerda;
@@ -7491,7 +7495,11 @@ impl OzVideo {
                 self.camada_sel = Some(i + 1);
             }
             AcaoCamada::Apagar(i) if n > 1 => {
-                self.editar_motion(true, move |p, c, _| oz_ponte::criar::apagar_camada(p, c, i));
+                self.editar_motion(true, move |p, c, _| {
+                    let ok = oz_ponte::criar::apagar_camada(p, c, i);
+                    oz_ponte::camadas::limpar_referencias(p, c);
+                    ok
+                });
                 self.camada_sel = Some(i.min(n - 2));
                 self.keys_sel.clear();
             }
