@@ -45,6 +45,8 @@ use crate::tema::{self, *};
 use crate::visor;
 
 /// Altura padrão de uma trilha da timeline (Alt + roda muda).
+mod cortes_tela;
+
 const ALTURA_TRILHA: f32 = 38.0;
 /// Zoom do visor: limites (fração do tamanho real do vídeo).
 const ZOOM_VISOR_MIN: f32 = 0.05;
@@ -245,6 +247,8 @@ pub struct OzVideo {
     escolha_legendas: EscolhaLegendas,
     /// Nos testes, um transcritor que não precisa de modelo baixado.
     transcritor_teste: Option<std::sync::Arc<dyn filmcraft_speech::Transcriber>>,
+    /// Tela "Cortes": achar os melhores momentos de um vídeo longo.
+    cortes: cortes_tela::TelaCortes,
 }
 
 impl OzVideo {
@@ -360,10 +364,14 @@ impl OzVideo {
             visor_tela: None,
             escolha_legendas: EscolhaLegendas::default(),
             transcritor_teste: None,
+            cortes: cortes_tela::TelaCortes::default(),
         };
         app.religar_previa();
         app.recarregar_packs();
         app.recarregar();
+        if args.iter().any(|a| a == "--cortes") {
+            app.abrir_cortes();
+        }
         if args.iter().any(|a| a == "--midia") {
             app.mostrar_aba(AbaEsquerda::Midia);
             for (id, _, _) in midia::pastas(&app.sessao) {
@@ -939,6 +947,12 @@ impl eframe::App for OzVideo {
         if titulo != self.titulo_atual {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(titulo.clone()));
             self.titulo_atual = titulo;
+        }
+        if self.tela == Tela::Cortes {
+            egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO)).show(ui, |ui| self.tela_cortes(ui));
+            if self.tela == Tela::Cortes {
+                return;
+            }
         }
         if self.tela == Tela::Entrada {
             egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO)).show(ui, |ui| self.tela_entrada(ui));
@@ -2808,6 +2822,8 @@ fn comeco_de_gesto(r: &egui::Response) -> bool {
 enum Tela {
     Entrada,
     Editor,
+    /// Cortes de um vídeo longo (ver `cortes_tela.rs`).
+    Cortes,
 }
 
 /// O que a pessoa está escolhendo na tela de entrada para o projeto novo.
@@ -3053,6 +3069,7 @@ impl OzVideo {
     fn titulo(&self) -> String {
         match self.tela {
             Tela::Entrada => "oz vídeo".into(),
+            Tela::Cortes => "Cortes — oz vídeo".into(),
             Tela::Editor => format!("{}{} — oz vídeo", self.nome_projeto, if projeto::tem_mudancas(&self.sessao) { " •" } else { "" }),
         }
     }
@@ -3126,7 +3143,17 @@ impl OzVideo {
                 self.criar_projeto();
             }
         });
-        ui.add_space(28.0);
+        ui.add_space(22.0);
+
+        rotulo(ui, "CORTES");
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if botao_pilula(ui, "Achar cortes num vídeo longo", false, None).clicked() {
+                self.abrir_cortes();
+            }
+            ui.label(egui::RichText::new("Podcast ou live: o app acha os melhores momentos e entrega em 9:16 com legenda.").color(TEXTO_FRACO));
+        });
+        ui.add_space(22.0);
 
         ui.horizontal(|ui| {
             rotulo(ui, "RECENTES");
