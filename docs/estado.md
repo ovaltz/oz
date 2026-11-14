@@ -2,6 +2,23 @@
 
 > Atualizado em: 2026-11-14 · por: Claude Code (visual v2, seleção múltipla, barras, curva)
 
+## Prévias ao passar o mouse e qualidade da prévia (14/11)
+
+- **Catálogo de efeitos:** a dica mostra uma prévia animada (220×124, 12 quadros a 12 fps) do efeito
+  num "oz" grande sobre o degradê da OZ, animando o parâmetro principal (desfoque, intensidade…) ou
+  alternando sem/com o efeito. Gerada numa thread própria com cache (`app/previa_hover.rs`,
+  `oz-ponte/src/amostra.rs`); "gerando…" enquanto não fica pronta. Áudio, controles de expressão,
+  utilitários, canal 3D e vídeo imersivo ficam só com o texto.
+- **Presets:** cartão do pack toca o preset em loop com o mouse em cima (16 quadros, baixa
+  resolução, cache por arquivo) e volta à miniatura parada ao sair; a galeria de estilos de legenda
+  toca a legenda ("fala galera bora pro vídeo") no cartão.
+- **Qualidade da prévia como no After:** Automática, Cheia, Metade, **1/3** e 1/4; modo **Rascunho**
+  (sem desfoque de movimento e sem efeitos pesados — lista em `oz-ponte/src/rascunho.rs`) só na
+  prévia; botão compacto no transporte (à direita da duração; clique abre o menu), **Ctrl+J** alterna
+  Cheia → Metade → 1/4, aviso "Prévia em 1/2 · rascunho" no canto do visor. Exportando, o rascunho
+  é desligado para todos os motions (registro de exportações em andamento): sai sempre completo.
+- Falta: conferir no app real (visual do botão no transporte, fluidez das prévias).
+
 ## Onde estamos
 
 Planejamento do **OZ Vídeo** concluído na primeira versão. Nenhum código escrito ainda.
@@ -181,6 +198,12 @@ Instalado como **0.1.4** neste PC (não publicado). Tudo no Git, 165 + 81 testes
 - **Configurações do projeto** (clicar na pílula do topo ou Arquivo › Configurações do projeto): proporção 16:9/9:16/1:1/4:5/21:9, 720p/1080p/4K, largura e altura livres, FPS 23,976–60, "Ajustar o conteúdo ao novo quadro" (`sequence.settings` com `scaleMotion`). Ctrl+Z desfaz. Cor de fundo ficou de fora: o FilmCraft não tem cor de fundo da sequência.
 - **Barras de rolagem** na timeline: horizontal (janela de tempo, polegar do tamanho do que cabe, junto com o zoom; também no motion) e vertical (só quando as trilhas não cabem; só na timeline principal).
 - **Divisória arrastável** entre os nomes das trilhas e os clipes (90 px até 40% da timeline), guardada em `%APPDATA%/oz-video/timeline.json`; nomes cortam com "…" só quando não cabem. Área de pegar das divisórias entre painéis aumentada (6 px a mais de cada lado).
+- **Depois do teste da 0.1.7:** o arraste da Mídia para a timeline foi refeito para não depender do `drag_started` do egui (BUG-0008); a causa exata não reproduziu em teste. A grade da Mídia ganhou zoom (deslizador e Ctrl + roda, de 1 a 5 colunas) e ícones desenhados de Lista e Grade; a escolha fica em `%APPDATA%/oz-video/midia.json`. Zoom para perto e para longe não anda mais a timeline (BUG-0009).
+- **Redimensionar livre no motion** (Illustrator): 8 alças; o lado muda só uma medida, o canto as duas (Shift mantém a proporção, Alt a partir do centro). Formas mudam largura e altura de verdade; texto, imagem e grupos ganham escala X/Y. Cursor certo em cada alça, um Ctrl+Z por gesto (`oz_ponte::redimensionar`). Na timeline principal (clipes no visor) continua a escala uniforme.
+- **Motion estica na timeline** pelo fim (BUG-0010): a entrada fica, a saída vai para o fim novo. Pelo começo ainda não.
+- **Copiar/colar** (BUG-0011): na timeline (eventos do Windows) e camadas no motion, também entre motions.
+- **Presets editáveis**: auditoria automática de todos os presets embutidos (nada travado; escondidas só os recortes; texto troca, forma muda, efeitos e keyframes aparecem). O Corte de Luz sincroniza as "Letras do brilho" com o título. O Nível rápido mostra os outros textos e as cores das formas.
+- **Prévia ao passar o mouse** nos cartões de vídeo da Mídia: a posição do mouse escolhe o quadro (16 quadros pequenos por mídia, montados fora da tela e guardados), com uma linha fina; imagem fixa não muda; no áudio a linha anda sobre a onda.
 - Falta: teste real do dono; publicar.
 
 ## Próximo passo
@@ -213,3 +236,11 @@ Instalado como **0.1.4** neste PC (não publicado). Tudo no Git, 165 + 81 testes
 - Qual fonte larga a identidade OZ usa de fato (o protótipo usou Unbounded).
 - Como o arquivo do corte chega do OZ Clips (abrir direto no OZ Vídeo?).
 - Pasta local onde ficam os vídeos de teste.
+
+## Máscaras, entrada v2, batidas salvas e OZ Textos (14/11)
+
+- **Máscaras** (`oz_ponte::mascaras`): retângulo, elipse e por pontos (caneta); modo Somar/Subtrair/Intersecção/Nenhum, inverter, suavizar, expansão, opacidade, cronômetro do caminho e dos números, renomear, apagar, mover ponto. Conferido renderizando (recorta, feather suaviza, inverter inverte, caminho anima). Cartão MÁSCARAS no inspetor do motion (`app/mascaras_ui.rs`) com + Retângulo, + Elipse, + Desenhar (caneta vira máscara da camada); contorno e pontos arrastáveis na prancheta. "Criar com IA" aceita `mascara` (retângulo/elipse com feather/inverter).
+- **Tela de entrada v2** (`app/entrada_v2.rs`): marca na fonte After, painel "Novo projeto" com 16:9, 9:16, 1:1, 4:5 e Personalizado (resolução · FPS, 24/30/60), ações à direita (Abrir, Exemplo, Cortes, Configurações) e Recentes em grade (inicial do nome + data; o projeto não guarda miniatura). Print automático não feito: o egui_kittest está sem o recurso wgpu (mudaria dependências).
+- **Batidas salvas**: `<projeto>.ozbatidas.json` ao lado do .ozvideo (clipe, mídia, BPM, batidas); voltam ao abrir (`batidas_salvas.rs`).
+- **Pack OZ Textos**: 18 textos animados (`presets_texto.rs`, ficha em `docs/testes/presets-oz-textos.md`).
+- Testes: `cargo test --workspace` tudo ok (oz-ponte 108, oz-video 235). Sem commit.

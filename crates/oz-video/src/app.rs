@@ -48,6 +48,8 @@ use crate::visor;
 mod cortes_tela;
 mod painel_motion;
 mod selecao_motion;
+mod mascaras_ui;
+mod entrada_v2;
 mod trilho;
 mod curva_ui;
 mod barra_timeline;
@@ -55,9 +57,13 @@ mod batidas_ui;
 mod movimentos_ui;
 mod animador_ui;
 mod midia_ui;
+mod copiar_colar;
+mod rapido_extra;
 mod rolagem_timeline;
 mod soltar_midia;
 mod config_projeto;
+mod qualidade_previa;
+mod previa_hover;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
@@ -174,6 +180,8 @@ pub struct OzVideo {
     /// Pastas abertas na aba Mídia e a pasta sendo renomeada (id, texto).
     pastas_abertas: std::collections::HashSet<u64>,
     midia_ui: midia_ui::EstadoMidia,
+    /// Camadas copiadas no motion (Ctrl+C), para colar neste ou em outro motion.
+    copia_motion: Option<oz_ponte::camadas::Copia>,
     largura_cabeca: f32,
     /// Onde estão a barra horizontal, a vertical e a divisória dos nomes (testes e dicas).
     tela_rolagem: [Rect; 3],
@@ -351,6 +359,7 @@ impl OzVideo {
             shift_no_clique: false,
             pastas_abertas: std::collections::HashSet::new(),
             midia_ui: Default::default(),
+            copia_motion: None,
             largura_cabeca: rolagem_timeline::carregar_largura_cabeca(),
             tela_rolagem: [Rect::NOTHING; 3],
             trilhas_altura: (0.0, 0.0),
@@ -836,7 +845,7 @@ Fecha com a cidade à noite e o convite para seguir o canal.".into();
                 self.previa = None;
                 self.aviso = Some("A placa de vídeo deu erro; o visor passou a usar o processador.".into());
             } else {
-                let revisao = self.sessao.revision.wrapping_add(self.revisao_motion << 32);
+                let revisao = qualidade_previa::revisao_e_rascunho(self.sessao.revision.wrapping_add(self.revisao_motion << 32), self.config.rascunho);
                 // qualidade escolhida no visor (automática: metade tocando, cheia parado)
                 let escala = self.config.qualidade.escala(self.tocando.is_some());
                 match p.quadro(&self.quadros.servidor, &self.sessao, seq, self.cursor, escala, revisao, self.tocando.is_some()) {
@@ -853,7 +862,7 @@ Fecha com a cidade à noite e o convite para seguir o canal.".into();
             }
         }
         self.visor_gpu = None;
-        let chave = (self.cursor.0, so_motion, self.sessao.revision + self.revisao_motion + ((self.config.qualidade.escala(self.tocando.is_some()) * 100.0) as u64) * (1 << 40));
+        let chave = (self.cursor.0, so_motion, self.revisao_da_previa().wrapping_add(((self.config.qualidade.escala(self.tocando.is_some()) * 100.0) as u64) * (1 << 40)));
         if self.visor_chave == Some(chave) && self.visor.is_some() {
             return;
         }
@@ -864,7 +873,7 @@ Fecha com a cidade à noite e o convite para seguir o canal.".into();
         } else if let Some(seq) = self.sessao.state.active_sequence {
             // montado nas threads do servidor de quadros: a tela mostra o pronto mais perto e
             // redesenha quando o pedido chegar
-            let revisao = self.sessao.revision.wrapping_add(self.revisao_motion << 32);
+            let revisao = self.revisao_da_previa();
             let escala = self.config.qualidade.escala(self.tocando.is_some());
             match self.quadros.imagem(&self.sessao, seq, self.cursor, escala, revisao, self.tocando.is_some()) {
                 Some((k, img)) => {
@@ -1057,12 +1066,13 @@ impl eframe::App for OzVideo {
             }
         }
         if self.tela == Tela::Entrada {
-            egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO)).show(ui, |ui| self.tela_entrada(ui));
+            egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO)).show(ui, |ui| self.tela_entrada_v2(ui));
             self.janela_salvar_antes(&ctx);
             self.janela_configuracoes(&ctx);
             return;
         }
         self.arquivos_soltos(&ctx);
+        self.acompanhar_arraste_midia(&ctx);
         let janelas_fechadas = self.exportacao.is_none() && self.pendente.is_none() && self.legendas.is_none() && self.analise.is_none() && self.janela_config.is_none() && self.janela_preset.is_none();
         if janelas_fechadas {
             self.cuidar_da_roda(&ctx);
@@ -1537,6 +1547,7 @@ impl OzVideo {
                     ui.painter_at(palco).rect_stroke(g, 0.0, Stroke::new(1.0, Color32::from_white_alpha(a)), StrokeKind::Middle);
                 }
             }
+            self.aviso_qualidade_visor(ui, palco, r);
             imagem = Some(r);
         }
         if let Some(r) = imagem.filter(|_| self.ferramenta == Ferramenta::SelecaoDireta && self.motion.is_none()) {
@@ -1557,6 +1568,7 @@ impl OzVideo {
             } else {
                 self.visor_tela = Some(r);
                 self.alcas_no_motion(ui, r);
+                self.mascaras_no_visor(ui, r);
             }
         }
 
@@ -1638,6 +1650,8 @@ impl OzVideo {
         }
 
         // `p` desenha só dentro da área de clipes; `cab` só na coluna dos nomes das trilhas
+        // depois do zoom e da rolagem: nunca antes do 00:00; cabendo tudo, o 00:00 encosta na esquerda (BUG-0009)
+        self.regua.limitar(regua::seg(self.duracao), pista.width());
         let p = ui.painter_at(pista);
         let cab = ui.painter_at(Rect::from_min_max(corpo.min, Pos2::new(pista.left(), corpo.bottom())));
         let linhas_h = ui.painter_at(corpo);
@@ -2178,7 +2192,7 @@ fn resumo_hardware(h: &str) -> String {
 
 /// Projeto de exemplo enquanto não há tela de "novo projeto": a demo do FilmCraft com a tarja
 /// animada da demo do EffectCraft por cima, aos 3 s.
-fn abrir_exemplo(s: &mut Session, cache: &std::path::Path) -> Result<(), String> {
+pub(crate) fn abrir_exemplo(s: &mut Session, cache: &std::path::Path) -> Result<(), String> {
     s.execute("file.openDemoProject", json!({})).map_err(|e| e.to_string())?;
     oz_motor::religar_motions(s);
     let p = effectcraft_engine::demo::demo_project();
@@ -2658,6 +2672,8 @@ impl OzVideo {
         }
         let (ctrl, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
         let tecla = |k: egui::Key| ctx.input(|i| i.key_pressed(k));
+        // Ctrl+C / X / V chegam como eventos próprios no Windows (BUG-0011)
+        let (copiar, recortar, colar) = copiar_colar::pedidos(ctx);
         if ctrl && tecla(egui::Key::Z) {
             if shift { self.refazer() } else { self.desfazer() }
             return;
@@ -2677,6 +2693,12 @@ impl OzVideo {
                 self.editar_motion(true, move |projeto, comp, mapa| g.iter().map(|(c, t)| oz_ponte::timeline_motion::apagar_keyframes(projeto, comp, *c, mapa, *t)).sum::<usize>() > 0);
             } else if apagar && !self.selecao().is_empty() {
                 self.apagar_selecao();
+            } else if copiar {
+                self.copiar_motion();
+            } else if recortar {
+                self.recortar_motion();
+            } else if colar {
+                self.colar_motion();
             } else if ctrl && tecla(egui::Key::A) {
                 self.selecionar_todas();
             } else if ctrl && tecla(egui::Key::D) {
@@ -2749,19 +2771,24 @@ impl OzVideo {
             return;
         }
         // copiar, recortar, colar (no cursor) e duplicar (logo depois)
-        if ctrl && (tecla(egui::Key::C) || tecla(egui::Key::X) || tecla(egui::Key::V) || tecla(egui::Key::D)) {
+        if copiar || recortar || colar || (ctrl && tecla(egui::Key::D)) {
             let todos = self.escolhidos();
-            if tecla(egui::Key::C) && !todos.is_empty() {
-                let r = edicao::copiar(&mut self.sessao, &todos);
-                self.depois_de_editar(r);
-            } else if tecla(egui::Key::X) && !todos.is_empty() {
+            if copiar && !todos.is_empty() {
+                self.copiar_timeline(&todos);
+            } else if recortar && !todos.is_empty() {
                 self.selecao.clear();
+                self.selecionado = None;
+                let nomes: Vec<String> = todos.iter().filter_map(|id| self.clipe(*id).map(|c| c.nome.clone())).collect();
                 let r = edicao::recortar(&mut self.sessao, &todos);
+                if r.is_ok() {
+                    self.marcar_area_de_transferencia(nomes.join("
+"));
+                }
                 self.depois_de_editar(r);
-            } else if tecla(egui::Key::V) {
+            } else if colar {
                 let r = edicao::colar(&mut self.sessao, self.cursor);
                 self.depois_de_colar(r);
-            } else if tecla(egui::Key::D) && !todos.is_empty() {
+            } else if ctrl && tecla(egui::Key::D) && !todos.is_empty() {
                 let r = edicao::duplicar(&mut self.sessao, &todos);
                 self.depois_de_colar(r);
             }
@@ -2851,6 +2878,7 @@ impl OzVideo {
         cartao(ui, |ui| self.painel_texto(ui, i));
         cartao(ui, |ui| self.painel_animar_por_parte(ui, i));
         cartao(ui, |ui| self.painel_forma(ui, i));
+        cartao(ui, |ui| self.painel_mascaras(ui, i));
         cartao(ui, |ui| self.painel_transformar_motion(ui, i));
         cartao(ui, |ui| self.painel_curva_motion(ui, i));
     }
@@ -3222,6 +3250,7 @@ impl OzVideo {
                 projeto::lembrar(caminho);
                 let nome = caminho.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 self.trocar_sessao(s, Some(caminho.to_path_buf()), nome);
+                self.ritmo.resultado = crate::batidas_salvas::abrir(&self.sessao, caminho);
             }
             Err(e) => self.aviso = Some(format!("Não consegui abrir {}: {e}", caminho.display())),
         }
@@ -3266,6 +3295,9 @@ impl OzVideo {
         match projeto::salvar(&mut self.sessao, caminho) {
             Ok(final_) => {
                 projeto::lembrar(&final_);
+                if let Err(e) = crate::batidas_salvas::salvar(&self.sessao, &final_, self.ritmo.resultado.as_ref()) {
+                    self.aviso = Some(e);
+                }
                 self.nome_projeto = final_.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 self.caminho = Some(final_);
                 self.aviso = None;
@@ -3382,6 +3414,8 @@ impl OzVideo {
             self.dialogo_importar();
         } else if self.tela == Tela::Editor && tecla(egui::Key::N) {
             self.pedir(Pendente::IrParaEntrada);
+        } else if self.tela == Tela::Editor && tecla(egui::Key::J) {
+            self.alternar_qualidade_atalho();
         }
     }
 
@@ -3394,6 +3428,7 @@ impl OzVideo {
         }
     }
 
+    #[allow(dead_code)] // tela antiga; a de hoje é entrada_v2
     fn tela_entrada(&mut self, ui: &mut Ui) {
         let area = ui.max_rect();
         let largura = 760.0_f32.min(area.width() - 64.0);
@@ -3509,6 +3544,7 @@ impl OzVideo {
 }
 
 /// Cartão de formato na tela de entrada: o retângulo na proporção certa, nome e uso.
+#[allow(dead_code)] // tela antiga; a de hoje é entrada_v2
 fn cartao_formato(ui: &mut Ui, f: projeto::Formato, escolhido: bool) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(180.0, 150.0), Sense::click());
     let p = ui.painter();
@@ -4263,6 +4299,11 @@ fn cartao_preset(ui: &mut Ui, p: &oz_ponte::legendas::Preset, largura: f32, esco
     let pintor = ui.painter();
     let (fundo, borda) = if escolhido { (SELECIONADO, Stroke::new(1.0, Color32::from_gray(0x8A))) } else if resp.hovered() { (SUPERFICIE, Stroke::new(1.0, BORDA_FORTE)) } else { (FUNDO, Stroke::new(1.0, DIVISOR)) };
     pintor.rect(r, 7.0, fundo, borda, StrokeKind::Inside);
+    // com o mouse em cima, a legenda toca em loop no lugar da amostra parada
+    if resp.hovered() && previa_hover::animacao_legenda(ui, Rect::from_min_max(r.min, Pos2::new(r.right(), r.bottom() - 24.0)), p) {
+        pintor.text(Pos2::new(r.center().x, r.bottom() - 13.0), Align2::CENTER_CENTER, p.nome, tema::mono(10.0), TEXTO);
+        return resp;
+    }
     let e = &p.estilo;
     let cor = |c: [f32; 4]| Color32::from_rgba_unmultiplied((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8, (c[3] * 255.0) as u8);
     let caixa = |t: &str| if e.maiusculas { t.to_uppercase() } else { t.to_string() };
@@ -5430,6 +5471,7 @@ impl OzVideo {
         ui.label(egui::RichText::new("Clique para pôr no cursor ou arraste para a timeline.").small().color(TEXTO_FRACO));
         ui.add_space(8.0);
         let mut aplicar: Option<packs::Preset> = None;
+        let mut pegar: Vec<(Rect, Rect, packs::Preset)> = Vec::new();
         let mut exportar_pack: Option<packs::Pack> = None;
         // embaixo ficam duas linhas de botões (pasta/atualizar e importar): a lista não passa delas
         let rodape = 2.0 * (ui.spacing().interact_size.y + ui.spacing().item_spacing.y) + 12.0;
@@ -5453,10 +5495,8 @@ impl OzVideo {
                 for linha in pack.presets.chunks(2) {
                     ui.horizontal(|ui| {
                         for pr in linha {
-                            let rc = cartao_pack(ui, &pr.nome, self.miniaturas_presets.get(&pr.arquivo), largura);
-                            if rc.drag_started() || rc.dragged() {
-                                rc.dnd_set_drag_payload(Carga::Preset(pr.clone()));
-                            }
+                            let rc = cartao_pack(ui, &pr.nome, &pr.arquivo, self.miniaturas_presets.get(&pr.arquivo), largura);
+                            pegar.push((rc.rect, ui.clip_rect(), pr.clone()));
                             if rc.clicked() {
                                 aplicar = Some(pr.clone());
                             }
@@ -5490,6 +5530,13 @@ impl OzVideo {
                 Ok(()) => format!("Pack exportado: {}", destino.display()),
                 Err(e) => e,
             });
+        }
+        // apertar num preset pega para arrastar até a timeline
+        let apertou = ui.input(|i| if i.pointer.primary_pressed() { i.pointer.press_origin() } else { None });
+        if let Some(o) = apertou
+            && let Some((_, _, pr)) = pegar.into_iter().find(|(r, clip, _)| r.contains(o) && clip.contains(o))
+        {
+            self.soltar.pegando = Some((Carga::Preset(pr), o));
         }
         if let Some(pr) = aplicar {
             self.aplicar_preset(&pr);
@@ -5644,20 +5691,13 @@ fn enquadrar_conteudo(q: &filmcraft_frame::VideoFrame) -> Rect {
     Rect::from_min_size(min, vec2(lado, lado))
 }
 
-fn cartao_pack(ui: &mut Ui, nome: &str, mini: Option<&(TextureHandle, Rect)>, largura: f32) -> egui::Response {
+fn cartao_pack(ui: &mut Ui, nome: &str, arquivo: &std::path::Path, mini: Option<&(TextureHandle, Rect)>, largura: f32) -> egui::Response {
     let alt_img = (largura * 63.0 / 112.0).round();
     let (r, resp) = ui.allocate_exact_size(vec2(largura, alt_img + 23.0), Sense::click_and_drag());
     let img = Rect::from_min_size(r.min, vec2(largura, alt_img));
     let borda = if resp.hovered() { DESTAQUE } else { BORDA };
-    match mini {
-        Some((t, uv)) => {
-            // onde o preset tem conteúdo, ampliado
-            ui.painter().image(t.id(), img, *uv, Color32::WHITE);
-        }
-        None => {
-            ui.painter().rect_filled(img, 6.0, SUPERFICIE);
-        }
-    }
+    // parada (onde o preset tem conteúdo, ampliado); com o mouse em cima, toca em loop
+    previa_hover::miniatura_preset(ui, img, arquivo, mini, resp.hovered());
     ui.painter().rect_stroke(img, 6.0, Stroke::new(1.0, borda), StrokeKind::Inside);
     ui.painter().text(Pos2::new(r.left() + 2.0, img.bottom() + 5.0), Align2::LEFT_TOP, cortar(nome, 17), egui::FontId::proportional(11.5), if resp.hovered() { TEXTO } else { TEXTO_FRACO });
     if resp.hovered() {
@@ -5816,26 +5856,10 @@ impl OzVideo {
         .response
         .on_hover_text("Zoom do visor · Ctrl + roda · botão do meio (ou a Mão) arrasta");
         ui.label(egui::RichText::new("|").font(tema::mono(11.0)).color(BORDA_FORTE));
-        let mut escolhida = None;
-        ui.menu_button(mono(format!("PRÉVIA · {}", self.config.qualidade.nome().to_uppercase()), false), |ui| {
-            for q in configuracoes::Qualidade::TODAS {
-                if ui.selectable_label(self.config.qualidade == q, q.nome()).on_hover_text(q.dica()).clicked() {
-                    escolhida = Some(q);
-                }
-            }
-        })
-        .response
-        .on_hover_text("Qualidade da prévia (não muda a exportação)");
+        self.menu_qualidade_visor(ui);
         ui.label(egui::RichText::new("|").font(tema::mono(11.0)).color(BORDA_FORTE));
         if ui.add(egui::Button::new(mono("ÁREA SEGURA".into(), self.area_segura))).on_hover_text("Guias de área segura (90% e 80%)").clicked() {
             self.area_segura = !self.area_segura;
-        }
-        if let Some(q) = escolhida.filter(|q| *q != self.config.qualidade) {
-            self.config.qualidade = q;
-            self.visor_chave = None;
-            if let Err(e) = self.config.salvar() {
-                self.aviso = Some(format!("Não consegui salvar as configurações: {e}"));
-            }
         }
     }
 }
@@ -6063,8 +6087,7 @@ impl OzVideo {
                 }
                 if item_se(ui, tem, "Copiar", "Ctrl+C") {
                     let todos = self.escolhidos();
-                    let r = edicao::copiar(&mut self.sessao, &todos);
-                    self.depois_de_editar(r);
+                    self.copiar_timeline(&todos);
                 }
                 if item_se(ui, na_timeline, "Colar no cursor", "Ctrl+V") {
                     let r = edicao::colar(&mut self.sessao, self.cursor);
@@ -6349,6 +6372,7 @@ impl OzVideo {
         if botao_redondo(&mut t, vec2(26.0, 26.0), false, |p, c, cor| icones::avancar(p, Rect::from_center_size(c, vec2(10.0, 10.0)), cor), "Próximo quadro (→)") {
             self.cursor = Tick((self.cursor.0 + quadro.0).min(self.duracao.0));
         }
+        self.botao_qualidade_transporte(ui, r);
     }
 }
 
@@ -6774,6 +6798,8 @@ impl OzVideo {
 
         let Some(i) = m.texto else {
             ui.label(egui::RichText::new("Este motion não tem texto. Use \"Abrir no motion\" para editar as camadas.").small().color(TEXTO_FRACO));
+            let c = c.clone();
+            self.controles_rapidos_extras(ui, &c);
             return;
         };
         let Some(atual) = oz_ponte::criar::ler_texto(&m.projeto, m.comp, i) else { return };
@@ -6871,7 +6897,9 @@ impl OzVideo {
                 oz_ponte::criar::aplicar_entrada(&mut projeto, comp, i, e);
             }
             self.gravar_rapido(&c, projeto, comp, None, passo || mudou_sombra || entrada.is_some());
+            return;
         }
+        self.controles_rapidos_extras(ui, &c);
     }
 }
 
@@ -7814,6 +7842,11 @@ impl OzVideo {
         }
         if let Some(fechado) = terminar {
             let pts = std::mem::take(&mut self.caneta);
+            if let Some(alvo) = mascaras_ui::tomar_alvo_caneta(ui.ctx()) {
+                self.editar_motion(true, move |p, c, _| oz_ponte::mascaras::adicionar_pontos(p, c, alvo, &pts).is_some());
+                self.ferramenta = Ferramenta::Selecao;
+                return;
+            }
             self.editar_motion(true, move |p, c, _| oz_ponte::formas::adicionar_desenho(p, c, &pts, fechado).is_some());
             self.camada_sel = Some(0);
             self.ferramenta = Ferramenta::Selecao;

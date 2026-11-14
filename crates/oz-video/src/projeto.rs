@@ -40,6 +40,7 @@ impl Formato {
         }
     }
 
+    #[allow(dead_code)]
     pub fn nome(self) -> &'static str {
         match self {
             Formato::Horizontal => "Horizontal 16:9",

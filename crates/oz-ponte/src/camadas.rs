@@ -311,6 +311,75 @@ pub fn duplicar(p: &mut EcProject, comp: EcItemId, i: usize) -> Option<usize> {
     Some(i)
 }
 
+/// Camadas copiadas (Ctrl+C no motion), com os itens de que dependem (imagens e sólidos), para
+/// colar no mesmo motion ou em outro.
+#[derive(Clone, Debug)]
+pub struct Copia {
+    pub camadas: Vec<Layer>,
+    pub itens: Vec<effectcraft_project::Item>,
+}
+
+/// Copia as camadas `sel` (na ordem da lista, de cima para baixo).
+pub fn copiar(p: &EcProject, comp: EcItemId, sel: &[usize]) -> Option<Copia> {
+    let c = p.comp(comp)?;
+    let mut idx: Vec<usize> = sel.iter().copied().filter(|i| *i < c.layers.len()).collect();
+    idx.sort_unstable();
+    idx.dedup();
+    if idx.is_empty() {
+        return None;
+    }
+    let camadas: Vec<Layer> = idx.iter().map(|i| c.layers[*i].clone()).collect();
+    let itens = camadas.iter().filter_map(|l| l.source.item()).filter_map(|i| p.item(i).cloned()).collect();
+    Some(Copia { camadas, itens })
+}
+
+/// Cola por cima de tudo (no topo da lista), com ids novos; pai e recorte entre as camadas
+/// coladas continuam ligados; para fora delas só ficam se a camada existir neste motion.
+/// Imagens e sólidos de outro motion vêm junto; camadas de motion aninhado de outro projeto
+/// ficam de fora. Devolve os índices das camadas coladas.
+pub fn colar(p: &mut EcProject, comp: EcItemId, copia: &Copia) -> Vec<usize> {
+    let mut mapa_item: std::collections::HashMap<EcItemId, EcItemId> = std::collections::HashMap::new();
+    for it in &copia.itens {
+        let mesmo = p.item(it.id).is_some_and(|x| x.name == it.name && std::mem::discriminant(&x.kind) == std::mem::discriminant(&it.kind));
+        if mesmo {
+            mapa_item.insert(it.id, it.id);
+        } else if matches!(it.kind, ItemKind::Footage(_) | ItemKind::Solid(_)) {
+            let novo = p.add_item(&it.name, it.label, None, it.kind.clone());
+            mapa_item.insert(it.id, novo);
+        }
+    }
+    let mut mapa_camada: std::collections::HashMap<LayerId, LayerId> = std::collections::HashMap::new();
+    let mut novas: Vec<Layer> = Vec::new();
+    for l in &copia.camadas {
+        let mut n = l.clone();
+        if let Some(i) = n.source.item() {
+            let Some(novo) = mapa_item.get(&i).copied() else { continue };
+            match &mut n.source {
+                LayerSource::Footage { item } | LayerSource::Comp { item } | LayerSource::Solid { item } => *item = novo,
+                _ => {}
+            }
+        }
+        let id = LayerId(p.alloc());
+        mapa_camada.insert(l.id, id);
+        n.id = id;
+        let mut proximo = p.next_id;
+        n.props.reassign_uids(&mut proximo);
+        p.next_id = p.next_id.max(proximo);
+        novas.push(n);
+    }
+    let Some(c) = p.comp_mut(comp) else { return Vec::new() };
+    let vivos: Vec<LayerId> = c.layers.iter().map(|l| l.id).collect();
+    for n in &mut novas {
+        n.parent = n.parent.and_then(|id| mapa_camada.get(&id).copied().or_else(|| vivos.contains(&id).then_some(id)));
+        n.track_matte = n.track_matte.and_then(|m| mapa_camada.get(&m.layer).map(|id| TrackMatte { layer: *id, kind: m.kind }).or_else(|| vivos.contains(&m.layer).then_some(m)));
+    }
+    let k = novas.len();
+    for (i, n) in novas.into_iter().enumerate() {
+        c.layers.insert(i, n);
+    }
+    (0..k).collect()
+}
+
 /// Depois de apagar uma camada: quem seguia ou era recortado por ela fica sem pai/recorte.
 pub fn limpar_referencias(p: &mut EcProject, comp: EcItemId) {
     let Some(c) = p.comp_mut(comp) else { return };
@@ -476,5 +545,26 @@ mod tests {
         escrever(&mut p, comp, 0, &c);
         let b = quadro(&p);
         assert_eq!((a.width, a.height), (b.width, b.height));
+    }
+
+    #[test]
+    fn copiar_e_colar_entre_motions_com_ids_novos() {
+        let (mut a, ca) = crate::criar::motion_texto(1920, 1080, (30, 1), 3.0, "A");
+        let (mut b, cb) = crate::criar::motion_texto(1920, 1080, (30, 1), 3.0, "B");
+        crate::formas::adicionar_forma(&mut a, ca, crate::formas::TipoForma::Retangulo);
+        let n = a.comp(ca).unwrap().layers.len();
+        let copia = copiar(&a, ca, &(0..n).collect::<Vec<_>>()).unwrap();
+        let antes_b = b.comp(cb).unwrap().layers.len();
+        let coladas = colar(&mut b, cb, &copia);
+        assert_eq!(coladas.len(), n);
+        let lb = &b.comp(cb).unwrap().layers;
+        assert_eq!(lb.len(), antes_b + n, "coladas por cima, o que havia continua");
+        let ids: std::collections::HashSet<_> = lb.iter().map(|l| l.id).collect();
+        assert_eq!(ids.len(), lb.len(), "ids novos, sem repetir");
+        // colar de novo no mesmo motion também dá ids novos
+        let copia2 = copiar(&a, ca, &[0]).unwrap();
+        colar(&mut a, ca, &copia2);
+        let la = &a.comp(ca).unwrap().layers;
+        assert_eq!(la.iter().map(|l| l.id).collect::<std::collections::HashSet<_>>().len(), la.len());
     }
 }

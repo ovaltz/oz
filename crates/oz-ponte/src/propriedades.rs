@@ -137,6 +137,32 @@ pub fn escrever(p: &mut EcProject, comp: EcItemId, i: usize, prop: Prop, mapa: &
     true
 }
 
+/// Escala X e Y separadas (em %) no instante do cursor; o painel mostra só a uniforme.
+pub fn ler_escala_xy(p: &EcProject, comp: EcItemId, i: usize, mapa: &MapaTempo, t: Tick) -> Option<[f64; 2]> {
+    let l = camada(p, comp, i)?;
+    let pr = l.props.prop(Prop::Escala.caminho())?;
+    match pr.value_at(tempo_camada(l, mapa, t)) {
+        Value::Vec3([x, y, _]) | Value::Vec2([x, y]) => Some([x, y]),
+        Value::Scalar(v) => Some([v, v]),
+        _ => None,
+    }
+}
+
+/// Escala não uniforme (X e Y separados), keyframe se a escala estiver animada.
+pub fn escrever_escala_xy(p: &mut EcProject, comp: EcItemId, i: usize, mapa: &MapaTempo, t: Tick, xy: [f64; 2]) -> bool {
+    let Some(l) = camada_mut(p, comp, i) else { return false };
+    let lt = tempo_camada(l, mapa, t);
+    let Some(pr) = l.props.prop_mut(Prop::Escala.caminho()) else { return false };
+    let lt = key_perto(pr, lt).map_or(lt, |k| pr.keys[k].time);
+    let novo = match pr.value_at(lt) {
+        Value::Vec3([_, _, z]) => Value::Vec3([xy[0], xy[1], z]),
+        Value::Vec2(_) => Value::Vec2(xy),
+        _ => return false,
+    };
+    pr.set_value_at(lt, novo);
+    true
+}
+
 /// Desloca a posição da camada inteira (o valor e todos os keyframes) por `dx`, `dy`: arrastar o
 /// elemento na imagem leva a animação junto, em vez de criar um keyframe no cursor.
 pub fn deslocar(p: &mut EcProject, comp: EcItemId, i: usize, dx: f64, dy: f64) -> bool {

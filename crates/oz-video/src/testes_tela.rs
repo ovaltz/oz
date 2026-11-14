@@ -1489,3 +1489,204 @@ fn divisoria_dos_nomes_muda_a_largura_com_limites() {
     arrastar(&mut h, Pos2::new(x, y), Pos2::new(x - 400.0, y));
     assert_eq!(h.state().largura_cabeca, rolagem_timeline::CABECA_MIN, "não passa do mínimo");
 }
+
+/// BUG-0008: o gesto de um mouse de verdade (um evento por quadro, passos pequenos, saindo da
+/// aba Mídia até a aba da Timeline).
+#[test]
+fn arrastar_cartao_com_gesto_de_mouse_real() {
+    use egui::{Event, PointerButton};
+    let mut h = abrir();
+    // muitos arquivos: a grade passa da altura e o painel passa a rolar (como no projeto do dono)
+    let mut arquivos = vec![wav_de_teste("gesto")];
+    for i in 0..30 {
+        arquivos.push(wav_de_teste(&format!("enche{i}")));
+    }
+    h.state_mut().importar_arquivos(arquivos);
+    h.run_steps(3);
+    let antes = n_clipes(&h);
+    let alvo = h.state().linhas_tela.iter().find(|(s, _)| s.starts_with('A')).unwrap().1;
+    let de = h.get_by_label("gesto.wav").rect().center();
+    let para = alvo.center();
+    // o relógio anda como numa tela de verdade (60 quadros por segundo): o kittest deixa o tempo
+    // parado, e aí a dica (tooltip) do cartão nunca aparece
+    let mut t = 10.0_f64;
+    let mut quadro = |h: &mut Harness<'_, OzVideo>, e: Option<Event>| {
+        t += 1.0 / 60.0;
+        h.input_mut().time = Some(t);
+        if let Some(e) = e {
+            h.event(e);
+        }
+        h.run_steps(1);
+    };
+    quadro(&mut h, Some(Event::PointerMoved(de)));
+    // parado em cima do cartão um instante (a dica aparece), como a pessoa faz antes de pegar
+    for _ in 0..60 {
+        quadro(&mut h, None);
+    }
+    quadro(&mut h, Some(Event::PointerButton { pos: de, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE }));
+    let passos = ((para - de).length() / 4.0).ceil() as usize;
+    let mut viu_fantasma = false;
+    for i in 1..=passos {
+        quadro(&mut h, Some(Event::PointerMoved(de + (para - de) * (i as f32 / passos as f32))));
+        viu_fantasma |= h.state().soltar.fantasma.is_some();
+    }
+    assert!(viu_fantasma, "o fantasma aparece na timeline durante o arraste");
+    h.event(Event::PointerButton { pos: para, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run_steps(2);
+    assert_eq!(n_clipes(&h), antes + 1, "soltar põe o clipe na timeline");
+}
+
+/// BUG-0008: mouse de verdade chega em lotes: o aperto e os primeiros movimentos no mesmo quadro.
+#[test]
+fn arrastar_cartao_com_aperto_e_movimento_no_mesmo_quadro() {
+    use egui::{Event, PointerButton};
+    let mut h = abrir();
+    h.state_mut().importar_arquivos(vec![wav_de_teste("lote")]);
+    h.run_steps(3);
+    let antes = n_clipes(&h);
+    let para = h.state().linhas_tela.iter().find(|(s, _)| s.starts_with('A')).unwrap().1.center();
+    let de = h.get_by_label("lote.wav").rect().center();
+    h.event(Event::PointerMoved(de));
+    h.run_steps(1);
+    h.event(Event::PointerButton { pos: de, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    for i in 1..=3 {
+        h.event(Event::PointerMoved(de + egui::vec2(12.0 * i as f32, 8.0 * i as f32)));
+    }
+    h.run_steps(1);
+    let passos = 40;
+    let ini = de + egui::vec2(36.0, 24.0);
+    for i in 1..=passos {
+        h.event(Event::PointerMoved(ini + (para - ini) * (i as f32 / passos as f32)));
+        h.run_steps(1);
+    }
+    h.event(Event::PointerButton { pos: para, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run_steps(2);
+    assert_eq!(n_clipes(&h), antes + 1, "soltar põe o clipe na timeline");
+}
+
+/// BUG-0009: zoom para perto e para longe várias vezes (Ctrl + roda no meio da timeline) fazia o
+/// 00:00 andar para o meio da tela.
+#[test]
+fn zoom_vai_e_volta_e_o_comeco_fica_na_esquerda() {
+    let mut h = abrir();
+    let (_, r) = clipe_v2(&h);
+    let x0 = h.state().regua.x0;
+    let meio = Pos2::new(x0 + 600.0, r.center().y);
+    h.hover_at(meio);
+    h.run_steps(1);
+    for _ in 0..6 {
+        h.event(egui::Event::Zoom(1.5));
+        h.run_steps(1);
+        assert!(h.state().regua.inicio_seg >= 0.0);
+        h.event(egui::Event::Zoom(1.0 / 1.5));
+        h.event(egui::Event::Zoom(1.0 / 1.5));
+        h.run_steps(2);
+        assert!(h.state().regua.inicio_seg >= 0.0, "nunca antes do 00:00: {}", h.state().regua.inicio_seg);
+    }
+    // afastar até caber o vídeo inteiro: o 00:00 encosta na esquerda da área dos clipes
+    for _ in 0..10 {
+        h.event(egui::Event::Zoom(0.6));
+        h.run_steps(1);
+    }
+    let app = h.state();
+    assert!((app.regua.x(Tick::ZERO) - app.regua.x0).abs() < 0.5, "00:00 em {} e a área começa em {}", app.regua.x(Tick::ZERO), app.regua.x0);
+}
+
+#[test]
+fn midia_icones_lista_grade_e_zoom_dos_cartoes() {
+    let mut h = abrir();
+    h.state_mut().importar_arquivos(vec![wav_de_teste("zoom1"), wav_de_teste("zoom2"), wav_de_teste("zoom3")]);
+    h.run_steps(3);
+    h.get_by_label("Lista").click();
+    h.run_steps(2);
+    assert!(h.state().midia_ui.em_lista, "o ícone de lista troca para lista");
+    h.get_by_label("Grade").click();
+    h.run_steps(2);
+    assert!(!h.state().midia_ui.em_lista);
+    let a = h.get_by_label("zoom1.wav").rect();
+    // Ctrl + roda sobre a grade: cartões grandes, um por linha
+    h.hover_at(a.center());
+    h.run_steps(1);
+    for _ in 0..8 {
+        h.event(egui::Event::Zoom(1.5));
+        h.run_steps(1);
+    }
+    let a = h.get_by_label("zoom1.wav").rect();
+    let b = h.get_by_label("zoom2.wav").rect();
+    assert!(b.top() > a.bottom() - 1.0, "zoom de perto: uma coluna");
+    h.hover_at(a.center());
+    for _ in 0..12 {
+        h.event(egui::Event::Zoom(0.6));
+        h.run_steps(1);
+    }
+    let tops: Vec<f32> = ["zoom1.wav", "zoom2.wav", "zoom3.wav"].iter().map(|n| h.get_by_label(n).rect().top()).collect();
+    assert!((tops[0] - tops[1]).abs() < 1.0 || (tops[1] - tops[2]).abs() < 1.0, "zoom de longe: vários por linha {tops:?}");
+}
+
+/// BUG-0011: no Windows o Ctrl+C / Ctrl+V chegam como `Event::Copy` e `Event::Paste` (não como
+/// teclas); a timeline só olhava as teclas.
+#[test]
+fn copiar_e_colar_na_timeline_com_os_eventos_do_windows() {
+    let mut h = abrir();
+    let (c, r) = clipe_v2(&h);
+    clicar(&mut h, r.center());
+    let antes = n_clipes(&h);
+    h.event(egui::Event::Copy);
+    h.run_steps(2);
+    let fim = h.state().duracao;
+    h.state_mut().cursor = fim;
+    h.event(egui::Event::Paste("qualquer texto".into()));
+    h.run_steps(2);
+    assert!(n_clipes(&h) > antes, "colou um clipe novo");
+    let novo = h.state().selecionado.and_then(|id| achar(&h, id)).expect("o colado fica escolhido");
+    assert_ne!(novo.id, c.id);
+    assert_eq!(novo.inicio, fim, "cola no cursor");
+}
+
+#[test]
+fn copiar_e_colar_camadas_no_motion() {
+    let mut h = abrir();
+    let motion = h.state().trilhas.iter().flat_map(|t| &t.clipes).find(|c| c.tipo == Tipo::Motion).unwrap().clone();
+    h.state_mut().cursor = Tick((motion.inicio.0 + motion.fim.0) / 2);
+    h.state_mut().abrir_motion(motion.id);
+    h.run_steps(3);
+    let n = h.state().motion.as_ref().unwrap().faixas.len();
+    h.state_mut().selecionar_camada(0, selecao_motion::ModoSel::Unico);
+    h.event(egui::Event::Copy);
+    h.run_steps(2);
+    h.event(egui::Event::Paste("x".into()));
+    h.run_steps(3);
+    assert_eq!(h.state().motion.as_ref().unwrap().faixas.len(), n + 1, "colou a camada no motion");
+    assert_eq!(h.state().selecao(), vec![0], "a colada fica escolhida (no topo)");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    h.run_steps(3);
+    assert_eq!(h.state().motion.as_ref().unwrap().faixas.len(), n, "Ctrl+Z tira");
+    // recortar
+    h.state_mut().selecionar_camada(0, selecao_motion::ModoSel::Unico);
+    h.event(egui::Event::Cut);
+    h.run_steps(3);
+    assert_eq!(h.state().motion.as_ref().unwrap().faixas.len(), n - 1, "recortar tira");
+    h.event(egui::Event::Paste("x".into()));
+    h.run_steps(3);
+    assert_eq!(h.state().motion.as_ref().unwrap().faixas.len(), n, "e colar põe de volta");
+}
+
+/// Nível rápido de um preset com dois textos e formas (Fita): mostra os outros textos e as cores.
+#[test]
+fn nivel_rapido_mostra_outros_textos_e_cores_das_formas() {
+    let mut h = abrir();
+    let bytes = crate::presets_motion::presets().into_iter().find(|(n, _)| *n == "Fita").unwrap().1;
+    let pasta = std::env::temp_dir().join(format!("oz-video-teste-{}-fita", std::process::id()));
+    std::fs::create_dir_all(&pasta).unwrap();
+    let arq = pasta.join("Fita.ozmotion");
+    std::fs::write(&arq, bytes).unwrap();
+    let fim = h.state().duracao;
+    let r = h.state_mut().sessao.execute("graphics.newFromFile", json!({"path": arq.to_string_lossy(), "time": fim.0})).unwrap();
+    let id = ClipId(r["clip"].as_u64().unwrap());
+    h.state_mut().recarregar();
+    h.state_mut().cursor = Tick(fim.0 + regua::tick(1.0).0);
+    h.state_mut().selecionar(id);
+    h.run_steps(4);
+    let _ = h.get_by_label("OUTROS TEXTOS");
+    let _ = h.get_by_label("CORES DAS FORMAS");
+}

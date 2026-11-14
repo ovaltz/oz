@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 /// Pack que vem com o app (não aceita presets novos).
 pub const PACK_EMBUTIDO: &str = "OZ Básico";
 /// Os packs que vêm com o app, na ordem da lista (nenhum aceita presets novos).
-pub const PACKS_EMBUTIDOS: [&str; 3] = [PACK_EMBUTIDO, crate::presets_motion::NOME_PACK, crate::presets_motion::NOME_PACK_LOOKS];
+pub const PACKS_EMBUTIDOS: [&str; 4] = [PACK_EMBUTIDO, crate::presets_motion::NOME_PACK, crate::presets_motion::NOME_PACK_LOOKS, crate::presets_texto::NOME_PACK];
 
 fn e_embutido(nome: &str) -> bool {
     PACKS_EMBUTIDOS.contains(&nome)
@@ -186,6 +186,7 @@ pub fn garantir_embutido(raiz: &Path) {
     garantir_pack(raiz, PACK_EMBUTIDO, presets_embutidos);
     garantir_pack(raiz, crate::presets_motion::NOME_PACK, crate::presets_motion::presets);
     garantir_pack(raiz, crate::presets_motion::NOME_PACK_LOOKS, crate::presets_motion::looks);
+    garantir_pack(raiz, crate::presets_texto::NOME_PACK, crate::presets_texto::presets);
 }
 
 fn garantir_pack(raiz: &Path, nome_pack: &str, presets: fn() -> Vec<(&'static str, String)>) {
@@ -204,7 +205,7 @@ fn garantir_pack(raiz: &Path, nome_pack: &str, presets: fn() -> Vec<(&'static st
 }
 
 /// Os presets do OZ Básico, feitos com as mesmas peças do painel (Full HD, 3 s).
-fn presets_embutidos() -> Vec<(&'static str, String)> {
+pub(crate) fn presets_embutidos() -> Vec<(&'static str, String)> {
     use oz_ponte::criar::{self, Alinhamento, Entrada, Sombra};
     let fazer = |texto: &str, mudar: &dyn Fn(&mut criar::Texto), entrada: Entrada, sombra: Option<Sombra>| {
         let (mut p, comp) = criar::motion_texto(1920, 1080, (30, 1), 3.0, texto);

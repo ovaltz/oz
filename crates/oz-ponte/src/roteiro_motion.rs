@@ -69,6 +69,25 @@ pub struct Elemento {
     /// Texto: animar por letra, palavra ou linha (uma depois da outra).
     #[serde(default)]
     pub por_parte: Option<PorParte>,
+    /// Máscara simples (retângulo ou elipse com borda suave) sobre o elemento.
+    #[serde(default)]
+    pub mascara: Option<MascaraPedida>,
+}
+
+/// Máscara pedida pelo roteiro: posição e tamanho em fração do vídeo (como x/y dos elementos).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct MascaraPedida {
+    /// retangulo ou elipse.
+    pub forma: String,
+    pub x: f64,
+    pub y: f64,
+    pub largura: f64,
+    pub altura: f64,
+    /// Borda suave em pixels.
+    #[serde(default)]
+    pub suavizar: Option<f64>,
+    #[serde(default)]
+    pub inverter: Option<bool>,
 }
 
 /// Animação por parte do texto (o animador de texto do After).
@@ -143,7 +162,7 @@ pub fn esquema() -> serde_json::Value {
                 "items": {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["tipo", "nome", "texto", "tamanho", "cor", "largura", "altura", "cantos", "x", "y", "escala", "rotacao", "opacidade", "modo", "pai", "desfoque_movimento", "entrada", "animacoes", "efeitos", "por_parte"],
+                    "required": ["tipo", "nome", "texto", "tamanho", "cor", "largura", "altura", "cantos", "x", "y", "escala", "rotacao", "opacidade", "modo", "pai", "desfoque_movimento", "entrada", "animacoes", "efeitos", "por_parte", "mascara"],
                     "properties": {
                         "tipo": {"type": "string", "enum": TIPOS},
                         "nome": talvez(texto()),
@@ -182,6 +201,17 @@ pub fn esquema() -> serde_json::Value {
                                 }
                             }
                         })),
+                        "mascara": talvez(json!({
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["forma", "x", "y", "largura", "altura", "suavizar", "inverter"],
+                            "properties": {
+                                "forma": {"type": "string", "enum": ["retangulo", "elipse"]},
+                                "x": numero(), "y": numero(), "largura": numero(), "altura": numero(),
+                                "suavizar": talvez(numero()),
+                                "inverter": talvez(json!({"type": "boolean"}))
+                            }
+                        })),
                         "por_parte": talvez(json!({
                             "type": "object",
                             "additionalProperties": false,
@@ -216,6 +246,31 @@ pub fn esquema() -> serde_json::Value {
     })
 }
 
+fn aplicar_mascara(p: &mut EcProject, comp: EcItemId, i: usize, m: &MascaraPedida, avisos: &mut Vec<String>) {
+    use crate::mascaras::{self, FormaMascara, NumeroMascara};
+    let forma = match m.forma.as_str() {
+        "retangulo" => FormaMascara::Retangulo,
+        "elipse" => FormaMascara::Elipse,
+        f => {
+            avisos.push(format!("Máscara desconhecida: \"{f}\"."));
+            return;
+        }
+    };
+    let Some(c) = p.comp(comp) else { return };
+    let (w, h) = (c.width as f64, c.height as f64);
+    let Some(k) = mascaras::adicionar_na_comp(p, comp, i, forma, [m.x * w, m.y * h], [m.largura.abs() * w, m.altura.abs() * h]) else {
+        avisos.push("Não consegui pôr a máscara.".into());
+        return;
+    };
+    let mapa = crate::timeline_motion::MapaTempo { inicio_clipe: filmcraft_time::Tick(0), corte_inicio: filmcraft_time::Tick(0), duracao: filmcraft_time::Tick(i64::MAX / 4) };
+    if let Some(s) = m.suavizar.filter(|s| s.is_finite()) {
+        mascaras::escrever_numero(p, comp, i, k, NumeroMascara::Suavizar, &mapa, filmcraft_time::Tick(0), s.clamp(0.0, 400.0));
+    }
+    if m.inverter == Some(true) {
+        mascaras::definir_invertida(p, comp, i, k, true);
+    }
+}
+
 /// As instruções do pedido: como escrever o roteiro para este motion.
 pub fn instrucoes(largura: u32, altura: u32, fps: f64, duracao_seg: f64, existentes: &[String]) -> String {
     let modos: Vec<&str> = camadas::MODOS.iter().map(|(_, n)| *n).collect();
@@ -231,6 +286,7 @@ Regras do roteiro:\n\
 - \"animacoes\": por propriedade (posicao, escala, rotacao, opacidade), uma lista de \"chaves\" com \"t\" em segundos desde o começo do motion, \"valor\" (posicao: [x, y] em fração; as outras: [número]) e \"curva\". A curva vale para o trecho que SAI daquela chave até a próxima: suave, entrada, saida, linear, parado, ou uma mola: mola_suave (passa ~5% do destino e assenta: tarja, botão), mola_elastica (passa ~30% e oscila: ênfase divertida) e quique (bate no destino e quica). Com mola, ponha só as duas chaves (de onde vem e o destino): o app calcula o passe e a volta. Toda animação precisa de pelo menos duas chaves e de tempos entre 0 e {duracao_seg:.1}.\n\
 - \"entrada\": uma entrada pronta ({entradas}) no lugar de keyframes de entrada. Não use os dois para a mesma coisa.\n\
 - \"por_parte\" (só texto): o texto entra por \"unidade\" (letra, palavra ou linha), uma parte depois da outra, com \"efeito\" (subir, aparecer, desfocar, escalar, maquina = máquina de escrever), \"atraso\" em segundos entre as partes (letra 0,03–0,07; palavra 0,1–0,15; linha 0,17–0,2), \"inicio\" em segundos e \"ordem\" (esquerda, direita, centro, aleatoria). Não junte com \"entrada\" no mesmo texto.\n\
+- \"mascara\" (opcional, qualquer elemento): recorta o elemento num \"retangulo\" ou \"elipse\" com centro \"x\",\"y\" e \"largura\",\"altura\" em fração do vídeo, \"suavizar\" = borda suave em pixels (0–80) e \"inverter\" = mostra só o lado de fora. Use para vinhetas, janelas e revelar com borda macia.\n\
 - \"efeitos\": pelo nome do After Effects, em inglês. Os mais úteis: {efeitos}. \"parametros\" é opcional: nome do parâmetro em inglês como no After (ex.: Blurriness, Glow Radius, Glow Intensity, Opacity, Distance, Softness) e \"valor\" como lista de números (cor: [r, g, b] de 0 a 1; ligado/desligado: [1] ou [0]).\n\
 - \"modo\" de mesclagem: {modos}.\n\
 - \"pai\": o nome de outro elemento; o filho segue posição, escala e rotação do pai. Bom para mover um grupo com um nulo.\n\
@@ -526,6 +582,9 @@ pub fn aplicar(p: &mut EcProject, comp: EcItemId, r: &Roteiro) -> Result<Resumo,
                 _ => resumo.avisos.push(format!("Animação por parte desconhecida: {} / {}.", pp.unidade, pp.efeito)),
             }
         }
+        if let Some(m) = &e.mascara {
+            aplicar_mascara(p, comp, i, m, &mut resumo.avisos);
+        }
         if let Some(fx) = &e.efeitos {
             por_efeitos(p, comp, i, fx, &mut resumo.avisos);
         }
@@ -686,6 +745,26 @@ mod tests {
         let i = instrucoes(1280, 720, 30.0, 3.0, &[]);
         assert!(i.contains("mola_elastica") && i.contains("por_parte") && i.contains("personalidade"));
         assert_eq!(esquema()["properties"]["elementos"]["items"]["properties"]["por_parte"]["anyOf"][0]["properties"]["unidade"]["enum"][0], "letra");
+    }
+
+    #[test]
+    fn mascara_pelo_roteiro_recorta_o_elemento() {
+        let (mut p, comp) = motion_texto(640, 360, (30, 1), 2.0, "Velho");
+        let r = ler(r##"{"limpar": true, "elementos": [
+            {"tipo": "retangulo", "nome": "Fundo", "largura": 1.0, "altura": 1.0, "x": 0.5, "y": 0.5,
+             "mascara": {"forma": "elipse", "x": 0.5, "y": 0.5, "largura": 0.4, "altura": 0.4, "suavizar": 20, "inverter": null}},
+            {"tipo": "retangulo", "nome": "Ruim", "mascara": {"forma": "estrela", "x": 0.5, "y": 0.5, "largura": 0.1, "altura": 0.1, "suavizar": null, "inverter": null}}
+        ]}"##).unwrap();
+        let resumo = aplicar(&mut p, comp, &r).unwrap();
+        assert_eq!(resumo.avisos.len(), 1, "{:?}", resumo.avisos);
+        let i = p.comp(comp).unwrap().layers.iter().position(|l| l.name == "Fundo").unwrap();
+        assert_eq!(crate::mascaras::quantas(&p, comp, i), 1);
+        let img = effectcraft_render::render_frame(&p, comp, Tick(TICKS_PER_SECOND), 1.0);
+        let w = img.width as usize;
+        let a = |x: usize, y: usize| img.data[y * w + x][3];
+        assert!(a(320, 180) > 0.9, "meio aparece");
+        assert!(a(10, 10) < 0.05, "canto recortado");
+        assert!(esquema()["properties"]["elementos"]["items"]["properties"]["mascara"].is_object());
     }
 
     #[test]

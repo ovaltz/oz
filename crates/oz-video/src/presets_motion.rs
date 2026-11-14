@@ -827,7 +827,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&r);
         crate::packs::garantir_embutido(&r);
         let packs = crate::packs::listar(&r);
-        assert_eq!(packs.iter().map(|p| p.nome.as_str()).collect::<Vec<_>>(), vec![crate::packs::PACK_EMBUTIDO, NOME_PACK, NOME_PACK_LOOKS]);
+        assert_eq!(packs.iter().map(|p| p.nome.as_str()).collect::<Vec<_>>(), vec![crate::packs::PACK_EMBUTIDO, NOME_PACK, NOME_PACK_LOOKS, crate::presets_texto::NOME_PACK]);
         assert!(packs[1].embutido());
         let mut nomes: Vec<String> = packs[1].presets.iter().map(|p| p.nome.clone()).collect();
         let mut esperados: Vec<String> = CAMADAS.iter().map(|(n, _)| n.to_string()).collect();
@@ -1076,5 +1076,82 @@ mod tests {
         pedaco(b"IDAT", &z);
         pedaco(b"IEND", &[]);
         std::fs::write(caminho, out).unwrap();
+    }
+
+    /// Auditoria: cada preset embutido (OZ Básico, OZ Motion, OZ Looks), depois de posto no
+    /// projeto, é editável como se a pessoa tivesse feito do zero.
+    #[test]
+    fn auditoria_todo_preset_e_editavel() {
+        use filmcraft_time::Tick;
+        use oz_ponte::timeline_motion::{MapaTempo, faixas, mover_keyframes};
+        let mut todos: Vec<(String, String)> = Vec::new();
+        for (n, b) in crate::packs::presets_embutidos().into_iter().chain(presets()).chain(looks()) {
+            todos.push((n.to_string(), b));
+        }
+        let mut problemas: Vec<String> = Vec::new();
+        for (nome, bytes) in &todos {
+            let (p, comp) = oz_ponte::ler_arquivo(bytes.as_bytes()).unwrap();
+            let c = p.comp(comp).unwrap();
+            let dur = Tick(c.duration.0);
+            let mapa = MapaTempo { inicio_clipe: Tick(0), corte_inicio: Tick(0), duracao: dur };
+            let t = Tick(dur.0 / 2);
+            let n = c.layers.len();
+            if faixas(&p, comp, &mapa).len() != n {
+                problemas.push(format!("{nome}: nem toda camada aparece na lista"));
+            }
+            let recortes: Vec<_> = c.layers.iter().filter_map(|l| l.track_matte.map(|m| m.layer)).collect();
+            for (i, l) in c.layers.iter().enumerate() {
+                if l.switches.locked {
+                    problemas.push(format!("{nome}: \"{}\" travada", l.name));
+                }
+                if !l.switches.video && !recortes.contains(&l.id) {
+                    problemas.push(format!("{nome}: \"{}\" escondida sem ser recorte", l.name));
+                }
+                let mut q = p.clone();
+                if let Some(mut tx) = oz_ponte::criar::ler_texto(&q, comp, i) {
+                    tx.texto = "TROCADO".into();
+                    if !oz_ponte::criar::escrever_texto(&mut q, comp, i, &tx) || oz_ponte::criar::ler_texto(&q, comp, i).map(|x| x.texto) != Some("TROCADO".into()) {
+                        problemas.push(format!("{nome}: texto de \"{}\" não troca", l.name));
+                    }
+                }
+                let mut q = p.clone();
+                if let Some(mut f) = oz_ponte::formas::ler_forma(&q, comp, i)
+                    && f.tipo != oz_ponte::formas::TipoForma::Desenho
+                {
+                    f.largura += 10.0;
+                    f.cor = [0.1, 0.2, 0.3, 1.0];
+                    if !oz_ponte::formas::escrever_forma(&mut q, comp, i, &f) || oz_ponte::formas::ler_forma(&q, comp, i).map(|x| x.cor) != Some(f.cor) {
+                        problemas.push(format!("{nome}: forma \"{}\" não muda", l.name));
+                    }
+                }
+                let tem_efeito = l.effects().is_some_and(|e| !e.children.is_empty());
+                if tem_efeito && oz_ponte::efeitos::listar(&p, comp, i, &mapa, t).is_empty() {
+                    problemas.push(format!("{nome}: efeitos de \"{}\" não aparecem", l.name));
+                }
+            }
+            // keyframes aparecem e andam
+            let f = faixas(&p, comp, &mapa);
+            if let Some((i, k)) = f.iter().enumerate().find_map(|(i, x)| x.keyframes.first().map(|k| (i, *k))) {
+                let mut q = p.clone();
+                if mover_keyframes(&mut q, comp, i, &mapa, k, Tick(k.0 + filmcraft_time::TICKS_PER_SECOND / 30)) == 0 {
+                    problemas.push(format!("{nome}: keyframe não anda"));
+                }
+            }
+        }
+        assert!(problemas.is_empty(), "presets com partes não editáveis:
+{}", problemas.join("
+"));
+    }
+
+    #[test]
+    fn corte_de_luz_trocar_o_titulo_troca_as_letras_do_brilho() {
+        let b = presets().into_iter().find(|(n, _)| *n == "Corte de Luz").unwrap().1;
+        let (mut p, comp) = oz_ponte::ler_arquivo(b.as_bytes()).unwrap();
+        let idx = |p: &effectcraft_project::Project, n: &str| p.comp(comp).unwrap().layers.iter().position(|l| l.name == n).unwrap();
+        let (t, b2) = (idx(&p, "Título"), idx(&p, "Letras do brilho"));
+        let mut tx = oz_ponte::criar::ler_texto(&p, comp, t).unwrap();
+        tx.texto = "NOVO".into();
+        oz_ponte::criar::escrever_texto(&mut p, comp, t, &tx);
+        assert_eq!(oz_ponte::criar::ler_texto(&p, comp, b2).unwrap().texto, "NOVO");
     }
 }

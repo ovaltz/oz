@@ -3,7 +3,7 @@
 ; OZSuite_ozvideo_is1 do Registro (AppId) e abre o .exe pelo DisplayIcon.
 ; Gerar: ISCC oz-video.iss (depois de cargo build --release -p oz-video).
 #define MyAppName "OZ Vídeo"
-#define MyAppVersion "0.1.7"
+#define MyAppVersion "0.1.8"
 #define MyAppPublisher "ovaltz"
 #define MyAppExeName "oz-video.exe"
 

@@ -604,7 +604,11 @@ fn linha_efeito_catalogo(ui: &mut Ui, inf: &Info) -> bool {
     let no_mais = resp.hovered() && ui.ctx().pointer_latest_pos().is_some_and(|p| mais.contains(p));
     ui.painter().text(mais.center(), Align2::CENTER_CENTER, "+", egui::FontId::proportional(14.0), if no_mais { Color32::WHITE } else { ROTULO });
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, nome));
-    let resp = resp.on_hover_ui(|ui| dica_efeito(ui, inf.nome, inf.descricao, inf.nome_after));
+    let resp = resp.on_hover_ui(|ui| {
+        // prévia animada do efeito numa amostra da OZ (feita fora da tela)
+        super::previa_hover::previa_efeito(ui, inf);
+        dica_efeito(ui, inf.nome, inf.descricao, inf.nome_after);
+    });
     resp.double_clicked() || (resp.clicked() && no_mais)
 }
 

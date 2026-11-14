@@ -67,6 +67,71 @@ pub fn escalonar(p: &mut EcProject, comp: EcItemId, camadas: &[usize], passo: Ti
     mudou
 }
 
+/// Muda a duração do motion inteiro para `nova` (tempo do motion), como esticar o clipe na
+/// timeline: a entrada fica no começo e a saída vai para o fim novo. Camadas que iam até o fim
+/// acompanham; keyframes depois da metade (a saída) andam junto; os da primeira metade (a
+/// entrada) ficam; camadas que só começam depois da metade andam inteiras. Encolher faz o
+/// contrário, até um pouco depois da metade (para a saída não passar por cima da entrada).
+/// Devolve a duração que ficou.
+pub fn esticar_motion(p: &mut EcProject, comp: EcItemId, nova: Tick) -> Option<Tick> {
+    let q = quadro(p, comp);
+    let c = p.comp_mut(comp)?;
+    let velha = c.duration.0;
+    // onde termina a entrada e começa a saída: no meio do maior intervalo sem keyframes (sem
+    // keyframes, na metade). Assim esticar e encolher de volta dá o mesmo resultado.
+    let mut tempos: Vec<i64> = vec![0, velha];
+    for l in &c.layers {
+        tempos.push(l.in_point.0.clamp(0, velha));
+        l.props.walk("", &mut |_, pr| {
+            for k in &pr.keys {
+                tempos.push(l.comp_time(k.time).0.clamp(0, velha));
+            }
+        });
+    }
+    tempos.sort_unstable();
+    tempos.dedup();
+    let metade = if tempos.len() > 2 {
+        let (a, b) = tempos.windows(2).map(|w| (w[0], w[1])).max_by_key(|(a, b)| b - a).unwrap_or((0, velha));
+        if b - a > 0 && (a, b) != (0, velha) { (a + b) / 2 } else { velha / 2 }
+    } else {
+        velha / 2
+    };
+    // o que anda (a saída) não pode passar para antes do que fica (a entrada)
+    let ultimo_que_fica = tempos.iter().copied().filter(|t| *t <= metade).max().unwrap_or(0);
+    let primeiro_que_anda = tempos.iter().copied().filter(|t| *t > metade).min().unwrap_or(velha);
+    let nova = no_quadro(nova.0, q).max(velha - (primeiro_que_anda - ultimo_que_fica) + q).max(q);
+    let d = nova - velha;
+    if d == 0 {
+        return Some(Tick(velha));
+    }
+    for l in &mut c.layers {
+        if l.in_point.0 >= metade {
+            // a camada inteira é da saída: anda junto (com a animação)
+            l.start_time = effectcraft_time::Tick(l.start_time.0 + d);
+            l.in_point = effectcraft_time::Tick(l.in_point.0 + d);
+            l.out_point = effectcraft_time::Tick(l.out_point.0 + d);
+            continue;
+        }
+        let (start, stretch) = (l.start_time.0, l.stretch);
+        let comp_t = |t: i64| if (stretch - 100.0).abs() < 1e-9 { start + t } else { start + (t as f64 * stretch / 100.0) as i64 };
+        let dl = if (stretch - 100.0).abs() < 1e-9 { d } else { (d as f64 * 100.0 / stretch) as i64 };
+        l.props.walk_mut(&mut |pr| {
+            for k in &mut pr.keys {
+                if comp_t(k.time.0) > metade {
+                    k.time = effectcraft_time::Tick(k.time.0 + dl);
+                }
+            }
+        });
+        if l.out_point.0 >= velha - q {
+            l.out_point = effectcraft_time::Tick(nova);
+        } else if l.out_point.0 > metade {
+            l.out_point = effectcraft_time::Tick(l.out_point.0 + d);
+        }
+    }
+    c.duration = effectcraft_time::Tick(nova);
+    Some(Tick(nova))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,5 +189,28 @@ mod tests {
         let f = faixas(&p, comp, &m);
         assert_eq!(f[1].inicio.0 - f[2].inicio.0, passo.0);
         assert_eq!(f[0].inicio.0 - f[2].inicio.0, 2 * passo.0);
+    }
+
+    #[test]
+    fn esticar_leva_a_saida_para_o_fim_e_a_entrada_fica() {
+        use crate::propriedades::{self, Prop, Valor};
+        let (mut p, comp) = motion_texto(1920, 1080, (30, 1), 3.0, "A");
+        // entrada em 0,5 s e saída em 2,5 s (keyframes de opacidade)
+        let m = MapaTempo { inicio_clipe: Tick(0), corte_inicio: Tick(0), duracao: Tick(3 * S) };
+        propriedades::animar(&mut p, comp, 0, Prop::Opacidade, &m, Tick(S / 2), true);
+        propriedades::escrever(&mut p, comp, 0, Prop::Opacidade, &m, Tick(S / 2), Valor::Um(100.0));
+        propriedades::escrever(&mut p, comp, 0, Prop::Opacidade, &m, Tick(5 * S / 2), Valor::Um(0.0));
+        let antes = propriedades::keys(&p, comp, 0, Prop::Opacidade, &m);
+        assert_eq!(esticar_motion(&mut p, comp, Tick(8 * S)), Some(Tick(8 * S)));
+        let c = p.comp(comp).unwrap();
+        assert_eq!(c.duration.0, 8 * S);
+        assert_eq!(c.layers[0].out_point.0, 8 * S, "a camada vai até o fim novo");
+        let m8 = MapaTempo { duracao: Tick(8 * S), ..m };
+        let depois = propriedades::keys(&p, comp, 0, Prop::Opacidade, &m8);
+        assert!(depois.contains(&antes[0]), "a entrada não muda: {depois:?}");
+        assert!(depois.contains(&Tick(antes[antes.len() - 1].0 + 5 * S)), "a saída vai 5 s para frente: {depois:?}");
+        // encolher de volta
+        esticar_motion(&mut p, comp, Tick(3 * S));
+        assert_eq!(propriedades::keys(&p, comp, 0, Prop::Opacidade, &m), antes);
     }
 }

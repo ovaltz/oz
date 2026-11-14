@@ -80,8 +80,54 @@ pub fn aparar(s: &mut Session, clipe: ClipId, borda: Borda, delta: Tick) -> Resu
     if delta.0 == 0 {
         return Ok(());
     }
+    if borda == Borda::Fim
+        && let Some(r) = esticar_motion_do_clipe(s, clipe, delta)
+    {
+        return r;
+    }
     let edge = if borda == Borda::Inicio { "in" } else { "out" };
     exec(s, "timeline.trim", json!({"clip": clipe.0, "edge": edge, "mode": "regular", "delta": delta.0}))
+}
+
+/// Puxar o fim de um clipe de motion além da duração do motion (ou encolher um que vai até o
+/// fim): o motion inteiro ganha a duração nova, com a saída no fim novo e a entrada no lugar
+/// (`oz_ponte::barras::esticar_motion`). Grava numa cópia do arquivo e troca a mídia do item
+/// (`media.replaceFootage`, que relê a duração), para o Ctrl+Z voltar ao arquivo antigo.
+/// `None` quando não é o caso (aí é o aparar normal).
+fn esticar_motion_do_clipe(s: &mut Session, clipe: ClipId, delta: Tick) -> Option<Resultado> {
+    let q = s.active_sequence()?;
+    let (_, c) = q.find_item(clipe)?;
+    let (item, src_in, dur, speed) = (c.item, c.source_in, c.duration, c.speed.abs().max(0.01));
+    let arq = crate::modelo::caminho_motion(&s.project, item)?;
+    let media_dur = s.project.item(item)?.duration();
+    let fim_media = src_in.0 + (dur.0 as f64 * speed) as i64;
+    let novo_fim = src_in.0 + ((dur.0 + delta.0).max(1) as f64 * speed) as i64;
+    let quadro = crate::regua::tick(1.0 / 30.0).0;
+    let encostado = (media_dur.0 - fim_media).abs() <= quadro;
+    if novo_fim <= media_dur.0 && !(encostado && delta.0 < 0) {
+        return None;
+    }
+    let bytes = std::fs::read(&arq).ok()?;
+    let (mut p, comp) = oz_ponte::ler_arquivo(&bytes).ok()?;
+    let extras = oz_ponte::ler_extras(&bytes);
+    let ficou = oz_ponte::barras::esticar_motion(&mut p, comp, Tick(novo_fim))?;
+    if (ficou.0 - media_dur.0).abs() < quadro / 2 {
+        return None;
+    }
+    let novo = crate::projeto::livre(std::path::Path::new(&arq));
+    if let Err(e) = std::fs::write(&novo, oz_ponte::escrever_arquivo_com(&p, comp, extras)) {
+        return Some(Err(format!("Não consegui gravar o motion esticado: {e}")));
+    }
+    if let Err(e) = exec(s, "media.replaceFootage", json!({"item": item.0, "path": novo.to_string_lossy()})) {
+        return Some(Err(e));
+    }
+    // o clipe vai até onde o motion vai agora (encolher pode ter parado antes, para a saída caber)
+    let alvo = ((ficou.0 - src_in.0) as f64 / speed) as i64;
+    let d = (dur.0 + delta.0).min(alvo) - dur.0;
+    if d == 0 {
+        return Some(Ok(()));
+    }
+    Some(exec(s, "timeline.trim", json!({"clip": clipe.0, "edge": "out", "mode": "regular", "delta": d})))
 }
 
 /// Navalha: corta em `t`. Com um clipe, só ele (e os ligados); sem, todas as trilhas.
@@ -358,6 +404,41 @@ mod tests {
         desfazer(&mut s).unwrap();
         assert_eq!(achar(&s, a.id).unwrap().1.inicio, a.inicio, "um Ctrl+Z volta tudo");
         assert_eq!(achar(&s, b.id).unwrap().1.inicio, b.inicio);
+    }
+
+    /// BUG-0010: o clipe de motion não esticava além da duração do motion.
+    #[test]
+    fn esticar_clipe_de_motion_estica_o_motion() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.newSequence", json!({"name": "T", "width": 1920, "height": 1080, "fps": 30, "video": 2, "audio": 1})).unwrap();
+        let pasta = std::env::temp_dir().join(format!("oz-esticar-{}", std::process::id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let arq = pasta.join("Forma.ozmotion");
+        let (mut p, comp) = oz_ponte::formas::motion_forma(1920, 1080, (30, 1), 3.0, oz_ponte::formas::TipoForma::Retangulo);
+        let m = oz_ponte::timeline_motion::MapaTempo { inicio_clipe: Tick(0), corte_inicio: Tick(0), duracao: tick(3.0) };
+        let saida_antes = *oz_ponte::propriedades::keys(&p, comp, 0, oz_ponte::propriedades::Prop::Opacidade, &m).iter().chain(oz_ponte::propriedades::keys(&p, comp, 0, oz_ponte::propriedades::Prop::Escala, &m).iter()).max().unwrap_or(&Tick(0));
+        let _ = &mut p;
+        std::fs::write(&arq, oz_ponte::escrever_arquivo(&p, comp)).unwrap();
+        let r = s.execute("graphics.newFromFile", json!({"path": arq.to_string_lossy(), "time": 0})).unwrap();
+        let id = ClipId(r["clip"].as_u64().unwrap());
+        let c = achar(&s, id).unwrap().1;
+        assert!((c.fim.0 - c.inicio.0 - tick(3.0).0).abs() <= tick(0.04).0, "começa com 3 s");
+        aparar(&mut s, id, Borda::Fim, tick(5.0)).unwrap();
+        let c = achar(&s, id).unwrap().1;
+        assert!((c.fim.0 - c.inicio.0 - tick(8.0).0).abs() <= tick(0.04).0, "o clipe fica com 8 s: {}", crate::regua::seg(Tick(c.fim.0 - c.inicio.0)));
+        // o arquivo novo tem 8 s e a saída foi para o fim
+        let novo = crate::modelo::caminho_motion(&s.project, c.item).unwrap();
+        let (p2, comp2) = oz_ponte::ler_arquivo(&std::fs::read(&novo).unwrap()).unwrap();
+        assert!((p2.comp(comp2).unwrap().duration.0 - tick(8.0).0).abs() <= tick(0.04).0);
+        if saida_antes.0 > tick(1.5).0 {
+            let m8 = oz_ponte::timeline_motion::MapaTempo { duracao: tick(8.0), ..m };
+            let saida = *oz_ponte::propriedades::keys(&p2, comp2, 0, oz_ponte::propriedades::Prop::Opacidade, &m8).iter().chain(oz_ponte::propriedades::keys(&p2, comp2, 0, oz_ponte::propriedades::Prop::Escala, &m8).iter()).max().unwrap();
+            assert!((saida.0 - saida_antes.0 - tick(5.0).0).abs() <= tick(0.04).0, "a saída acontece no fim novo");
+        }
+        desfazer(&mut s).unwrap();
+        desfazer(&mut s).unwrap();
+        let c = achar(&s, id).unwrap().1;
+        assert!((c.fim.0 - c.inicio.0 - tick(3.0).0).abs() <= tick(0.04).0, "Ctrl+Z volta");
     }
 
     #[test]

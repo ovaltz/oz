@@ -13,12 +13,109 @@ pub(super) enum Carga {
     Preset(packs::Preset),
 }
 
-#[derive(Default)]
 pub(super) struct EstadoMidia {
     /// Miniatura pronta de cada arquivo (as que ainda não chegaram ficam pedidas ao servidor).
     pub miniaturas: HashMap<ItemId, TextureHandle>,
     /// Lista em vez de grade.
     pub em_lista: bool,
+    /// Largura desejada dos cartões (zoom da grade); `None` = padrão.
+    pub tamanho: Option<f32>,
+    /// Prévia ao passar o mouse: quadros pequenos já prontos de cada mídia (um por fatia).
+    pub previa: HashMap<(ItemId, usize), TextureHandle>,
+    salvo: Option<f32>,
+}
+
+impl Default for EstadoMidia {
+    fn default() -> Self {
+        let (em_lista, tamanho) = carregar_pref();
+        Self { miniaturas: HashMap::new(), em_lista, tamanho, salvo: tamanho, previa: HashMap::new() }
+    }
+}
+
+impl EstadoMidia {
+    pub fn tamanho(&self) -> f32 {
+        self.tamanho.unwrap_or(TAMANHO_PADRAO)
+    }
+    fn tamanho_mudou(&mut self) -> bool {
+        let m = self.salvo != self.tamanho;
+        self.salvo = self.tamanho;
+        m
+    }
+}
+
+/// Quantos quadros a prévia ao passar o mouse usa por mídia (pedidos na primeira passada).
+pub(super) const QUADROS_PREVIA: usize = 16;
+
+/// Qual fatia da prévia mostrar para o mouse em `frac` (0 = borda esquerda, 1 = direita).
+pub(super) fn fatia_do_mouse(frac: f32, n: usize) -> usize {
+    ((frac.clamp(0.0, 1.0) * n as f32).floor() as usize).min(n.saturating_sub(1))
+}
+
+/// O tempo da mídia mostrado na fatia `k` (o meio dela).
+pub(super) fn tempo_da_fatia(dur: Tick, k: usize, n: usize) -> Tick {
+    Tick(((k as f64 + 0.5) / n.max(1) as f64 * dur.0 as f64) as i64)
+}
+
+/// Largura dos cartões: de ~5 colunas pequenas a 1 grande.
+pub(super) const TAMANHO_MIN: f32 = 56.0;
+pub(super) const TAMANHO_MAX: f32 = 420.0;
+const TAMANHO_PADRAO: f32 = 120.0;
+
+/// Quantas colunas cabem com cartões de `tamanho` px, e a largura de cada uma (enchendo a linha).
+pub(super) fn colunas_da_grade(largura: f32, gap: f32, tamanho: f32) -> (usize, f32) {
+    let n = (((largura + gap) / (tamanho + gap)).floor() as usize).clamp(1, 6);
+    (n, ((largura - gap * (n as f32 - 1.0)) / n as f32).floor().max(40.0))
+}
+
+fn arquivo_pref() -> Option<std::path::PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    std::env::var("APPDATA").ok().map(|a| std::path::PathBuf::from(a).join("oz-video").join("midia.json"))
+}
+
+fn carregar_pref() -> (bool, Option<f32>) {
+    let v = arquivo_pref().and_then(|a| std::fs::read_to_string(a).ok()).and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).unwrap_or_default();
+    (v["lista"].as_bool().unwrap_or(false), v["tamanho"].as_f64().map(|t| (t as f32).clamp(TAMANHO_MIN, TAMANHO_MAX)))
+}
+
+fn salvar_pref(e: &EstadoMidia) {
+    let Some(a) = arquivo_pref() else { return };
+    if let Some(p) = a.parent() {
+        let _ = std::fs::create_dir_all(p);
+    }
+    let _ = std::fs::write(a, json!({"lista": e.em_lista, "tamanho": e.tamanho}).to_string());
+}
+
+#[derive(Clone, Copy)]
+enum Icone {
+    Grade,
+    Lista,
+}
+
+/// Botão quadrado com ícone desenhado no app (cantos de 6 px; o ativo com fundo mais claro).
+fn botao_icone(ui: &mut Ui, icone: Icone, ativo: bool, dica: &str) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(24.0, 22.0), Sense::click());
+    let p = ui.painter();
+    let fundo = if ativo { SUPERFICIE_2 } else if resp.hovered() { SUPERFICIE } else { Color32::TRANSPARENT };
+    p.rect(r, 6.0, fundo, Stroke::new(1.0, if ativo { BORDA_FORTE } else { Color32::TRANSPARENT }), StrokeKind::Inside);
+    let cor = if ativo { TEXTO } else if resp.hovered() { TEXTO_2 } else { TEXTO_FRACO };
+    let c = r.center();
+    match icone {
+        Icone::Grade => {
+            for (dx, dy) in [(-3.5, -3.5), (3.5, -3.5), (-3.5, 3.5), (3.5, 3.5)] {
+                p.rect_filled(Rect::from_center_size(c + vec2(dx, dy), vec2(5.0, 5.0)), 1.5, cor);
+            }
+        }
+        Icone::Lista => {
+            for dy in [-4.0, 0.0, 4.0] {
+                p.rect_filled(Rect::from_center_size(c + vec2(-5.0, dy), vec2(2.0, 2.0)), 0.5, cor);
+                p.hline((c.x - 2.5)..=(c.x + 6.5), c.y + dy, Stroke::new(1.5, cor));
+            }
+        }
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, dica));
+    resp.on_hover_text(dica)
 }
 
 pub(super) enum AcaoMidia {
@@ -95,6 +192,33 @@ impl OzVideo {
         Some((tipo, pi.duration()))
     }
 
+    /// Um quadro da prévia ao passar o mouse. Na primeira passada pede todas as fatias ao
+    /// servidor de quadros (montadas fora da tela, pequenas); depois ficam guardadas aqui.
+    fn quadro_previa(&mut self, ctx: &egui::Context, item: ItemId, k: usize, dur: Tick) -> Option<TextureHandle> {
+        if let Some(t) = self.midia_ui.previa.get(&(item, k)) {
+            return Some(t.clone());
+        }
+        let mut pronta = None;
+        for j in 0..QUADROS_PREVIA {
+            if self.midia_ui.previa.contains_key(&(item, j)) {
+                continue;
+            }
+            if let Some(img) = self.quadros.miniatura_item(&self.sessao, item, tempo_da_fatia(dur, j, QUADROS_PREVIA), 200.0) {
+                let tex = ctx.load_texture(format!("previa{}-{j}", item.0), quadros::para_tela(&img), TextureOptions::LINEAR);
+                if j == k {
+                    pronta = Some(tex.clone());
+                }
+                self.midia_ui.previa.insert((item, j), tex);
+            }
+        }
+        if pronta.is_none() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(60));
+            // enquanto não chega, a fatia pronta mais perto
+            return (0..QUADROS_PREVIA).filter_map(|j| self.midia_ui.previa.get(&(item, j)).map(|t| (j.abs_diff(k), t.clone()))).min_by_key(|(d, _)| *d).map(|(_, t)| t);
+        }
+        pronta
+    }
+
     /// Miniatura do arquivo (pede ao servidor de quadros se ainda não tem).
     fn miniatura_midia(&mut self, ctx: &egui::Context, item: ItemId, tipo: TipoMidia, dur: Tick) -> Option<TextureHandle> {
         if let Some(t) = self.midia_ui.miniaturas.get(&item) {
@@ -137,14 +261,41 @@ impl OzVideo {
                         Err(e) => self.aviso = Some(e),
                     }
                 }
-                let (txt, dica) = if self.midia_ui.em_lista { ("Grade", "Mostrar em cartões com miniatura") } else { ("Lista", "Mostrar em lista") };
-                if ui.small_button(txt).on_hover_text(dica).clicked() {
-                    self.midia_ui.em_lista = !self.midia_ui.em_lista;
+                // lista e grade: dois ícones lado a lado, o ativo destacado
+                if botao_icone(ui, Icone::Lista, self.midia_ui.em_lista, "Lista").clicked() {
+                    self.midia_ui.em_lista = true;
+                    salvar_pref(&self.midia_ui);
+                }
+                if botao_icone(ui, Icone::Grade, !self.midia_ui.em_lista, "Grade").clicked() {
+                    self.midia_ui.em_lista = false;
+                    salvar_pref(&self.midia_ui);
                 }
             });
         });
+        if !self.midia_ui.em_lista {
+            // tamanho dos cartões: de uma coluna grande a cinco pequenas (também Ctrl + roda na grade)
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Tamanho").size(11.5).color(TEXTO_FRACO));
+                ui.spacing_mut().slider_width = (ui.available_width() - 8.0).max(40.0);
+                let mut t = self.midia_ui.tamanho();
+                let r = ui.add(egui::Slider::new(&mut t, TAMANHO_MIN..=TAMANHO_MAX).show_value(false)).on_hover_text("Tamanho dos cartões · Ctrl + roda sobre a grade");
+                if r.changed() {
+                    self.midia_ui.tamanho = Some(t);
+                }
+                if !r.dragged() && self.midia_ui.tamanho_mudou() {
+                    salvar_pref(&self.midia_ui);
+                }
+            });
+        }
         ui.add_space(8.0);
         let mut acao: Option<AcaoMidia> = None;
+        let grade = ui.available_rect_before_wrap();
+        if !self.midia_ui.em_lista && ui.rect_contains_pointer(grade) {
+            let z = ui.input(|i| i.zoom_delta());
+            if z != 1.0 {
+                self.midia_ui.tamanho = Some((self.midia_ui.tamanho() * z).clamp(TAMANHO_MIN, TAMANHO_MAX));
+            }
+        }
         egui::ScrollArea::vertical().auto_shrink([false, false]).max_height(ui.available_height() - 40.0).show(ui, |ui| {
             if arvore.is_empty() {
                 ui.label(egui::RichText::new("Nada importado ainda. Ctrl+I ou arraste arquivos para a janela.").color(TEXTO_FRACO));
@@ -198,8 +349,8 @@ impl OzVideo {
             return;
         }
         let gap = ui.spacing().item_spacing.x;
-        let largura = ((ui.available_width() - recuo - gap) / 2.0).floor().max(60.0);
-        for par in itens.chunks(2) {
+        let (colunas, largura) = colunas_da_grade(ui.available_width() - recuo, gap, self.midia_ui.tamanho());
+        for par in itens.chunks(colunas) {
             ui.horizontal(|ui| {
                 ui.add_space(recuo);
                 for item in par {
@@ -277,7 +428,9 @@ impl OzVideo {
             linha_lista(ui, cor, &nome, rotulo_tipo, false).interact(Sense::click_and_drag())
         } else {
             let alt_img = (largura * 10.0 / 16.0).round();
-            let (r, resp) = ui.allocate_exact_size(vec2(largura, alt_img + 22.0), Sense::click_and_drag());
+            // id fixo por arquivo: o arraste não se perde se algo antes do cartão mudar na tela
+            let (r, _) = ui.allocate_exact_size(vec2(largura, alt_img + 22.0), Sense::hover());
+            let resp = ui.interact(r, egui::Id::new(("cartao_midia", item.0)), Sense::click_and_drag());
             let img = Rect::from_min_size(r.min, vec2(largura, alt_img));
             let p = ui.painter();
             p.rect_filled(img, 6.0, SUPERFICIE);
@@ -301,6 +454,32 @@ impl OzVideo {
                 }
                 _ => {}
             }
+            // prévia ao passar o mouse: a posição horizontal escolhe o quadro (vídeo) e uma linha
+            // fina mostra onde está; imagem fixa não muda; áudio mostra a linha andando na onda
+            if let Some(h) = ui.ctx().pointer_hover_pos().filter(|h| img.contains(*h) && !resp.dragged())
+                && matches!(tipo, TipoMidia::Video | TipoMidia::Audio)
+                && dur.0 > 0
+            {
+                let frac = (h.x - img.left()) / img.width().max(1.0);
+                if tipo == TipoMidia::Video {
+                    let k = fatia_do_mouse(frac, QUADROS_PREVIA);
+                    if let Some(t) = self.quadro_previa(ui.ctx(), item, k, dur) {
+                        let p = ui.painter();
+                        let [w, hh] = t.size();
+                        let (aw, ah) = (w as f32 / hh.max(1) as f32, img.width() / img.height());
+                        let uv = if aw > ah {
+                            let f = ah / aw;
+                            Rect::from_min_max(Pos2::new((1.0 - f) / 2.0, 0.0), Pos2::new((1.0 + f) / 2.0, 1.0))
+                        } else {
+                            let f = aw / ah;
+                            Rect::from_min_max(Pos2::new(0.0, (1.0 - f) / 2.0), Pos2::new(1.0, (1.0 + f) / 2.0))
+                        };
+                        p.image(t.id(), img.shrink(0.5), uv, Color32::WHITE);
+                    }
+                }
+                ui.painter().vline(h.x, img.shrink(1.0).y_range(), Stroke::new(1.0, Color32::from_white_alpha(200)));
+            }
+            let p = ui.painter();
             let borda = if resp.hovered() || resp.dragged() { DESTAQUE } else { BORDA };
             p.rect_stroke(img, 6.0, Stroke::new(1.0, borda), StrokeKind::Inside);
             if tipo != TipoMidia::Imagem && dur.0 > 0 {
@@ -316,9 +495,9 @@ impl OzVideo {
         if resp.hovered() && !resp.dragged() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
-        if resp.drag_started() || resp.dragged() {
-            resp.dnd_set_drag_payload(Carga::Item(item));
-        }
+        // o aperto em cima do cartão marca o que foi pego (pela posição, sem depender de quem o
+        // egui acha que está sendo arrastado); o arraste começa quando o mouse anda
+        self.pegar_se_apertou(ui, resp.rect, Carga::Item(item));
         let resp = resp.on_hover_text(format!("{nome}\nArraste para a timeline · dois cliques: põe no cursor · botão direito: mover para pasta"));
         if resp.double_clicked() {
             *acao = Some(AcaoMidia::Colocar(item));
@@ -365,6 +544,28 @@ fn icone_onda(p: &egui::Painter, r: Rect, cor: Color32) {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn previa_mouse_escolhe_a_fatia_e_o_tempo() {
+        assert_eq!(fatia_do_mouse(0.0, 16), 0);
+        assert_eq!(fatia_do_mouse(1.0, 16), 15, "a borda direita é a última fatia");
+        assert_eq!(fatia_do_mouse(-0.3, 16), 0);
+        assert_eq!(fatia_do_mouse(0.5, 16), 8);
+        // dois pontos na mesma fatia usam o mesmo quadro guardado
+        assert_eq!(fatia_do_mouse(0.51, 16), fatia_do_mouse(0.55, 16));
+        let d = regua::tick(16.0);
+        assert_eq!(tempo_da_fatia(d, 0, 16), regua::tick(0.5));
+        assert_eq!(tempo_da_fatia(d, 15, 16), regua::tick(15.5));
+    }
+
+    #[test]
+    fn colunas_vao_de_uma_a_cinco() {
+        assert_eq!(colunas_da_grade(300.0, 8.0, TAMANHO_MAX).0, 1);
+        assert_eq!(colunas_da_grade(300.0, 8.0, TAMANHO_MIN).0, 4);
+        assert_eq!(colunas_da_grade(340.0, 8.0, TAMANHO_MIN).0, 5);
+        let (n, w) = colunas_da_grade(300.0, 8.0, 120.0);
+        assert!(n == 2 && (w * 2.0 + 8.0 - 300.0).abs() < 1.0, "as colunas enchem a linha");
+    }
 
     #[test]
     fn duracao_curta_mostra_minutos_e_horas() {

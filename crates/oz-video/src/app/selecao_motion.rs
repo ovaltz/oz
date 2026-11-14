@@ -28,7 +28,8 @@ pub(super) enum ModoSel {
 pub(super) enum ArrasteSel {
     /// Move todos; `aplicado`: quanto já andou neste gesto.
     Mover { camadas: Vec<usize>, aplicado: [f64; 2], de: [f64; 2], primeiro: bool },
-    Escalar { bases: Vec<Base>, centro: [f64; 2], de: [f64; 2], primeiro: bool },
+    /// Puxar uma das 8 alças (Illustrator): `ret` é a caixa no começo do gesto.
+    Redim { bases: Vec<oz_ponte::redimensionar::BaseTamanho>, ret: selecao::Ret, alca: oz_ponte::redimensionar::Alca, de: [f64; 2], primeiro: bool },
     Girar { bases: Vec<Base>, centro: [f64; 2], de: [f64; 2], primeiro: bool },
     /// Caixa de seleção (em pixels da composição); `somar`: com Shift/Ctrl soma à seleção.
     Caixa { de: [f64; 2], ate: [f64; 2], somar: bool },
@@ -228,7 +229,10 @@ impl OzVideo {
             1 => caixas.iter().find(|(i, _)| *i == sel[0]).map(|(_, c)| *c),
             _ => selecao::ret_do_grupo(caixas.iter().filter(|(i, _)| sel.contains(i)).map(|(_, c)| c)).map(selecao::cantos_de),
         };
-        let canto_sob = |p: Pos2, c: &selecao::Cantos| afastar(&c.map(para_tela)).iter().any(|k| k.distance(p) <= PEGA_ALCA);
+        let alca_sob = |p: Pos2, c: &selecao::Cantos| -> Option<oz_ponte::redimensionar::Alca> {
+            let pts = oito_alcas(&afastar(&c.map(para_tela)));
+            oz_ponte::redimensionar::Alca::TODAS.iter().zip(pts).filter(|(_, q)| q.distance(p) <= PEGA_ALCA).min_by(|a, b| a.1.distance(p).total_cmp(&b.1.distance(p))).map(|(a, _)| *a)
+        };
         let girar_sob = |p: Pos2, c: &selecao::Cantos| alca_de_girar(&afastar(&c.map(para_tela))).is_some_and(|a| a.distance(p) <= PEGA_ALCA);
 
         let resp = ui.interact(r.expand(PEGA_ALCA + 30.0), ui.id().with("visor-motion"), Sense::click_and_drag());
@@ -237,12 +241,12 @@ impl OzVideo {
         }
         if let Some(p) = resp.hover_pos() {
             let icone = match (&self.arraste_sel, &caixa_alcas) {
-                (Some(ArrasteSel::Escalar { .. }), _) => Some(egui::CursorIcon::ResizeNwSe),
+                (Some(ArrasteSel::Redim { alca, .. }), _) => Some(cursor_da_alca(*alca)),
                 (Some(ArrasteSel::Mover { .. }), _) => Some(egui::CursorIcon::Move),
                 (Some(ArrasteSel::Girar { .. }), _) => Some(egui::CursorIcon::Alias),
                 (Some(ArrasteSel::Caixa { .. }), _) => Some(egui::CursorIcon::Crosshair),
                 (_, Some(c)) if girar_sob(p, c) => Some(egui::CursorIcon::Alias),
-                (_, Some(c)) if canto_sob(p, c) => Some(egui::CursorIcon::ResizeNwSe),
+                (_, Some(c)) if alca_sob(p, c).is_some() => alca_sob(p, c).map(cursor_da_alca),
                 _ => sob(da_tela(p)).map(|_| egui::CursorIcon::Move),
             };
             if let Some(i) = icone {
@@ -271,7 +275,10 @@ impl OzVideo {
             };
             self.arraste_sel = match &caixa_alcas {
                 Some(c) if girar_sob(o, c) => bases_e_centro(self, c).map(|(bases, centro)| ArrasteSel::Girar { bases, centro, de, primeiro: true }),
-                Some(c) if canto_sob(o, c) => bases_e_centro(self, c).map(|(bases, centro)| ArrasteSel::Escalar { bases, centro, de, primeiro: true }),
+                Some(c) if alca_sob(o, c).is_some() => {
+                    let alca = alca_sob(o, c).unwrap_or(oz_ponte::redimensionar::Alca { h: 1, v: 1 });
+                    self.motion.as_ref().map(|m| ArrasteSel::Redim { bases: oz_ponte::redimensionar::bases(m.fonte.projeto(), m.fonte.comp(), &self.selecao(), &m.mapa, t), ret: selecao::ret_de(c), alca, de, primeiro: true })
+                }
                 _ => match sob(de) {
                     Some(i) => {
                         if !sel.contains(&i) {
@@ -290,7 +297,7 @@ impl OzVideo {
             let shift = ui.input(|i| i.modifiers.shift);
             enum Passo {
                 Deslocar(Vec<usize>, f64, f64, bool),
-                Escalar(Vec<Base>, [f64; 2], f64, bool),
+                Redim(Vec<oz_ponte::redimensionar::BaseTamanho>, selecao::Ret, selecao::Ret, bool),
                 Girar(Vec<Base>, [f64; 2], f64, bool),
             }
             let passo = match &mut self.arraste_sel {
@@ -300,7 +307,11 @@ impl OzVideo {
                     *aplicado = total;
                     (dx != 0.0 || dy != 0.0).then(|| Passo::Deslocar(camadas.clone(), dx, dy, std::mem::replace(primeiro, false)))
                 }
-                Some(ArrasteSel::Escalar { bases, centro, de, primeiro }) => Some(Passo::Escalar(bases.clone(), *centro, alcas::fator_escala(*centro, *de, agora), std::mem::replace(primeiro, false))),
+                Some(ArrasteSel::Redim { bases, ret, alca, de, primeiro }) => {
+                    let alt = ui.input(|i| i.modifiers.alt);
+                    let nova = oz_ponte::redimensionar::nova_caixa(*ret, *alca, *de, agora, shift, alt);
+                    Some(Passo::Redim(bases.clone(), *ret, nova, std::mem::replace(primeiro, false)))
+                }
                 Some(ArrasteSel::Girar { bases, centro, de, primeiro }) => Some(Passo::Girar(bases.clone(), *centro, alcas::angulo_girado(0.0, alcas::giro(*centro, *de, agora), shift), std::mem::replace(primeiro, false))),
                 Some(ArrasteSel::Caixa { ate, .. }) => {
                     *ate = agora;
@@ -310,7 +321,7 @@ impl OzVideo {
             };
             match passo {
                 Some(Passo::Deslocar(c, dx, dy, novo)) => self.editar_motion(novo, move |p, co, _| selecao::deslocar(p, co, &c, dx, dy)),
-                Some(Passo::Escalar(b, centro, f, novo)) => self.editar_motion(novo, move |p, co, mp| selecao::escalar(p, co, &b, mp, t, centro, f)),
+                Some(Passo::Redim(b, de_r, para_r, novo)) => self.editar_motion(novo, move |p, co, mp| oz_ponte::redimensionar::aplicar(p, co, &b, mp, t, de_r, para_r)),
                 Some(Passo::Girar(b, centro, g, novo)) => self.editar_motion(novo, move |p, co, mp| selecao::girar(p, co, &b, mp, t, centro, g)),
                 None => {}
             }
@@ -357,7 +368,7 @@ impl OzVideo {
                 pintor.add(egui::Shape::closed_line(pts.clone(), Stroke::new(1.5, COR_MOTION)));
             }
             desenhar_alca_de_girar(&pintor, &pts, COR_MOTION);
-            for k in pts {
+            for k in oito_alcas(&[pts[0], pts[1], pts[2], pts[3]]) {
                 pintor.rect(Rect::from_center_size(k, vec2(8.0, 8.0)), 1.5, DESTAQUE, Stroke::new(1.0, COR_MOTION), StrokeKind::Outside);
             }
         }
@@ -433,6 +444,22 @@ impl OzVideo {
 
 /// A caixa das alças um pouco para fora do conteúdo (8 px na tela), para os quadradinhos não
 /// cobrirem as letras.
+/// As 8 alças (4 cantos e os meios dos lados) na ordem de `redimensionar::Alca::TODAS`.
+fn oito_alcas(c: &[Pos2; 4]) -> [Pos2; 8] {
+    let m = |a: Pos2, b: Pos2| Pos2::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+    [c[0], c[1], c[2], c[3], m(c[0], c[1]), m(c[1], c[2]), m(c[2], c[3]), m(c[3], c[0])]
+}
+
+/// Cursor de redimensionar certo para cada alça.
+fn cursor_da_alca(a: oz_ponte::redimensionar::Alca) -> egui::CursorIcon {
+    match (a.h, a.v) {
+        (0, _) => egui::CursorIcon::ResizeVertical,
+        (_, 0) => egui::CursorIcon::ResizeHorizontal,
+        (h, v) if h == v => egui::CursorIcon::ResizeNwSe,
+        _ => egui::CursorIcon::ResizeNeSw,
+    }
+}
+
 fn afastar(c: &[Pos2; 4]) -> [Pos2; 4] {
     let centro = Pos2::new(c.iter().map(|p| p.x).sum::<f32>() / 4.0, c.iter().map(|p| p.y).sum::<f32>() / 4.0);
     c.map(|p| {
@@ -747,6 +774,50 @@ mod testes {
         h.run_steps(2);
         let volta: Vec<Tick> = h.state().motion.as_ref().unwrap().faixas.iter().map(|f| f.inicio).collect();
         assert_eq!(volta[0], volta[1], "Ctrl+Z desfaz o escalonar de uma vez");
+    }
+
+    /// Puxar a alça do meio do lado direito de um retângulo muda só a largura da forma.
+    #[test]
+    fn alca_do_lado_muda_so_a_largura_da_forma_e_ctrl_z_volta() {
+        let mut h = com_motion_aberto();
+        h.state_mut().vista = Vista::SoMotion;
+        h.state_mut().novo_elemento(|p, c| oz_ponte::formas::adicionar_forma(p, c, oz_ponte::formas::TipoForma::Retangulo));
+        h.run_steps(3);
+        let i = h.state().camada_sel.expect("a forma nova fica escolhida");
+        let forma = |h: &Harness<'_, OzVideo>| {
+            let m = h.state().motion.as_ref().unwrap();
+            oz_ponte::formas::ler_forma(m.fonte.projeto(), m.fonte.comp(), i).unwrap()
+        };
+        let antes = forma(&h);
+        let alca = {
+            let app = h.state();
+            let (mapa, _, _) = app.mapa_tela_motion(app.visor_tela.unwrap()).unwrap();
+            let m = app.motion.as_ref().unwrap();
+            let t = effectcraft_time::Tick(m.mapa.video_para_motion(app.cursor).0);
+            let c = oz_ponte::timeline_motion::caixas_camadas(m.fonte.projeto(), m.fonte.comp(), t).into_iter().find(|(k, _)| *k == i).unwrap().1;
+            let tela = c.map(|p| {
+                let v = mapa.apply(filmcraft_geom::Vec2::new(p[0], p[1]));
+                Pos2::new(v.x as f32, v.y as f32)
+            });
+            oito_alcas(&afastar(&tela))[5]
+        };
+        let para = alca + vec2(60.0, 25.0);
+        h.event(egui::Event::PointerMoved(alca));
+        h.run_steps(1);
+        h.event(egui::Event::PointerButton { pos: alca, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+        h.run_steps(1);
+        for k in 1..=8 {
+            h.event(egui::Event::PointerMoved(alca + (para - alca) * (k as f32 / 8.0)));
+            h.run_steps(1);
+        }
+        h.event(egui::Event::PointerButton { pos: para, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+        h.run_steps(2);
+        let depois = forma(&h);
+        assert!(depois.largura > antes.largura + 10.0, "a largura cresce: {} -> {}", antes.largura, depois.largura);
+        assert!((depois.altura - antes.altura).abs() < 0.01, "a altura não muda (puxou o lado)");
+        h.key_press_modifiers(Modifiers::COMMAND, egui::Key::Z);
+        h.run_steps(3);
+        assert!((forma(&h).largura - antes.largura).abs() < 0.01, "um Ctrl+Z volta o gesto inteiro");
     }
 
     #[test]

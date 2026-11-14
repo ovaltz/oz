@@ -16,6 +16,7 @@
 #![recursion_limit = "256"]
 
 pub mod adaptar;
+pub mod amostra;
 pub mod animador_texto;
 pub mod after;
 pub mod barras;
@@ -25,8 +26,11 @@ pub mod curva;
 pub mod efeitos;
 pub mod formas;
 pub mod legendas;
+pub mod mascaras;
 pub mod mola;
 pub mod propriedades;
+pub mod rascunho;
+pub mod redimensionar;
 pub mod roteiro_motion;
 pub mod selecao;
 pub mod timeline_motion;
@@ -48,6 +52,8 @@ pub struct FonteMotion {
     projeto: Arc<EcProject>,
     comp: EcItemId,
     info: MediaInfo,
+    /// Cópia para a prévia em rascunho (feita na primeira vez que é pedida).
+    rascunho: std::sync::OnceLock<EcProject>,
 }
 
 impl FonteMotion {
@@ -74,7 +80,7 @@ impl FonteMotion {
             start_timecode: None,
             file_size: None,
         };
-        Ok(Self { projeto, comp, info })
+        Ok(Self { projeto, comp, info, rascunho: std::sync::OnceLock::new() })
     }
 
     /// O projeto do EffectCraft que guarda o motion.
@@ -94,9 +100,17 @@ impl FonteMotion {
     }
 
     /// Desenha o quadro do tempo `t` (tempo do motion, 0 = começo do clipe) já no formato do FilmCraft.
+    /// No modo rascunho da prévia ([`rascunho::ativo`]) sai sem desfoque de movimento e sem os
+    /// efeitos pesados; exportando, sempre completo.
     pub fn quadro(&self, t: Tick, escala: f32) -> VideoFrame {
+        self.quadro_com(t, escala, rascunho::ativo())
+    }
+
+    /// Como [`quadro`](Self::quadro), escolhendo se é rascunho.
+    pub fn quadro_com(&self, t: Tick, escala: f32, rascunho: bool) -> VideoFrame {
         let escala = f64::from(escala.clamp(0.05, 1.0));
-        let img = effectcraft_render::render_frame(&self.projeto, self.comp, effectcraft_time::Tick(t.0), escala);
+        let projeto: &EcProject = if rascunho { self.rascunho.get_or_init(|| rascunho::versao_rascunho(&self.projeto)) } else { &self.projeto };
+        let img = effectcraft_render::render_frame(projeto, self.comp, effectcraft_time::Tick(t.0), escala);
         let mut dados = Vec::with_capacity(img.data.len() * 4);
         for px in &img.data {
             dados.extend_from_slice(&para_linear_premultiplicado(*px));

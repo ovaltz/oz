@@ -184,12 +184,21 @@ pub fn iniciar(s: &mut Session, p: &Pedido) -> Result<u64, String> {
         params["endSeconds"] = json!(b);
     }
     let r = s.execute("file.exportMedia", params).map_err(|e| e.to_string())?;
-    r["job"].as_u64().ok_or_else(|| format!("a exportação não começou: {r}"))
+    let job = r["job"].as_u64().ok_or_else(|| format!("a exportação não começou: {r}"))?;
+    // exportando, nenhum motion sai em rascunho (a exportação é sempre na qualidade total)
+    oz_ponte::rascunho::exportacao_comecou(job);
+    Ok(job)
 }
 
 pub fn situacao(s: &Session, job: u64) -> Situacao {
-    let Some(j) = s.jobs.iter().find(|j| j.id == job) else { return Situacao::Falhou("trabalho de exportação não encontrado".into()) };
+    let Some(j) = s.jobs.iter().find(|j| j.id == job) else {
+        oz_ponte::rascunho::exportacao_terminou(job);
+        return Situacao::Falhou("trabalho de exportação não encontrado".into());
+    };
     let resultado = j.result.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if resultado.is_some() {
+        oz_ponte::rascunho::exportacao_terminou(job);
+    }
     match resultado {
         None => Situacao::Andando(j.progress.fraction()),
         Some(Ok(rel)) => Situacao::Pronto { caminho: rel.path.clone(), segundos: rel.seconds },
@@ -199,6 +208,7 @@ pub fn situacao(s: &Session, job: u64) -> Situacao {
 
 pub fn cancelar(s: &mut Session, job: u64) {
     let _ = s.execute("jobs.cancel", json!({"job": job}));
+    oz_ponte::rascunho::exportacao_terminou(job);
 }
 
 /// Pasta Vídeos do usuário.
@@ -265,6 +275,30 @@ mod tests {
                 Situacao::Pronto { caminho, .. } => return caminho,
                 Situacao::Falhou(e) => panic!("{e}"),
             }
+        }
+    }
+
+    #[test]
+    fn exportar_ignora_o_rascunho_da_previa() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        let caminho = caminho_final(&std::env::temp_dir(), &format!("oz-teste-rascunho-{}", std::process::id()), TipoArquivo::Mp4);
+        let job = iniciar(&mut s, &Pedido { caminho: caminho.to_string_lossy().to_string(), tipo: TipoArquivo::Mp4, sequencia: None, placa_de_video: false, trecho: Some((0.0, 0.2)), escala: 0.125, tamanho: None, ajuste: Ajuste::Encaixar }).unwrap();
+        assert!(oz_ponte::rascunho::exportando(job), "a exportação fica registrada");
+        assert!(!oz_ponte::rascunho::vale(true, oz_ponte::rascunho::exportando(job)), "mesmo com a prévia em rascunho, exportando sai completo");
+        let inicio = std::time::Instant::now();
+        let fim = loop {
+            match situacao(&s, job) {
+                Situacao::Andando(_) => {
+                    assert!(inicio.elapsed().as_secs() < 120, "travou");
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                outra => break outra,
+            }
+        };
+        assert!(!oz_ponte::rascunho::exportando(job), "acabou: sai do registro ({fim:?})");
+        if let Situacao::Pronto { caminho, .. } = fim {
+            let _ = std::fs::remove_file(caminho);
         }
     }
 

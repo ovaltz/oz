@@ -9,7 +9,7 @@ use crate::batidas;
 pub(super) struct EstadoRitmo {
     tarefa: Option<batidas::Tarefa>,
     /// Último resultado: clipe de música analisado e os tempos (s desde o começo dele).
-    resultado: Option<(ClipId, batidas::Resultado)>,
+    pub resultado: Option<(ClipId, batidas::Resultado)>,
     /// Marcar só uma a cada N batidas (1, 2, 4).
     pub a_cada: usize,
     /// O ímã da timeline gruda nas batidas.

@@ -387,7 +387,36 @@ pub fn escrever_texto(p: &mut EcProject, comp: EcItemId, i: usize, novo: &Texto)
     if l.name == nome_da_camada(&texto_antes) || l.name.is_empty() || l.name == "Texto" {
         l.name = nome_da_camada(&novo.texto);
     }
+    if texto_antes != novo.texto {
+        sincronizar_copias(p, comp, i, &texto_antes, &novo.texto);
+    }
     true
+}
+
+/// Camadas de texto escondidas que servem de recorte de outra (ex.: "Letras do brilho" no Corte
+/// de Luz, uma cópia do título para a luz só aparecer em cima das letras) e tinham o mesmo texto
+/// acompanham a troca do texto: a pessoa troca só o título e o brilho continua certo.
+pub fn sincronizar_copias(p: &mut EcProject, comp: EcItemId, i: usize, antes: &str, novo: &str) {
+    let Some(c) = p.comp_mut(comp) else { return };
+    let recortes: Vec<effectcraft_project::LayerId> = c.layers.iter().filter_map(|l| l.track_matte.map(|m| m.layer)).collect();
+    for (j, l) in c.layers.iter_mut().enumerate() {
+        if j == i || l.switches.video || !recortes.contains(&l.id) {
+            continue;
+        }
+        let Some(pr) = l.props.prop_mut(CAMINHO_TEXTO) else { continue };
+        let mudar = |v: &mut Value| {
+            if let Value::Text(doc) = v
+                && doc.text == antes
+            {
+                reajustar_trechos(doc, novo);
+                doc.text = novo.to_string();
+            }
+        };
+        mudar(&mut pr.value);
+        for k in &mut pr.keys {
+            mudar(&mut k.value);
+        }
+    }
 }
 
 /// Dá um nome à camada `i` (vazio volta ao nome automático, para texto).

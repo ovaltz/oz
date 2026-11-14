@@ -39,16 +39,19 @@ pub enum Qualidade {
     Automatica,
     Cheia,
     Metade,
+    /// Um terço (o "Terço" do After).
+    Terco,
     Quarto,
 }
 
 impl Qualidade {
-    pub const TODAS: [Qualidade; 4] = [Qualidade::Automatica, Qualidade::Cheia, Qualidade::Metade, Qualidade::Quarto];
+    pub const TODAS: [Qualidade; 5] = [Qualidade::Automatica, Qualidade::Cheia, Qualidade::Metade, Qualidade::Terco, Qualidade::Quarto];
     pub fn nome(self) -> &'static str {
         match self {
             Qualidade::Automatica => "Automática",
             Qualidade::Cheia => "Cheia",
             Qualidade::Metade => "Metade",
+            Qualidade::Terco => "1/3",
             Qualidade::Quarto => "1/4",
         }
     }
@@ -57,6 +60,7 @@ impl Qualidade {
             Qualidade::Automatica => "Metade da resolução tocando e cheia parado",
             Qualidade::Cheia => "Sempre na resolução do vídeo (pede mais da máquina no play)",
             Qualidade::Metade => "Metade da resolução, tocando e parado",
+            Qualidade::Terco => "Um terço da resolução: meio-termo entre Metade e 1/4",
             Qualidade::Quarto => "Um quarto da resolução: para projetos pesados ou máquinas fracas",
         }
     }
@@ -72,14 +76,33 @@ impl Qualidade {
             }
             Qualidade::Cheia => 1.0,
             Qualidade::Metade => 0.5,
+            Qualidade::Terco => 1.0 / 3.0,
             Qualidade::Quarto => 0.25,
         }
+    }
+    /// Ctrl+J: Cheia → Metade → 1/4 → Cheia (das outras, vai para Cheia).
+    pub fn proxima_atalho(self) -> Self {
+        match self {
+            Qualidade::Cheia => Qualidade::Metade,
+            Qualidade::Metade => Qualidade::Quarto,
+            _ => Qualidade::Cheia,
+        }
+    }
+    /// Aviso discreto no visor quando a prévia não está na resolução cheia ("Prévia em 1/2").
+    pub fn aviso(self, tocando: bool) -> Option<String> {
+        let e = self.escala(tocando);
+        if e >= 0.999 {
+            return None;
+        }
+        let d = (1.0 / e).round() as u32;
+        Some(format!("Prévia em 1/{d}"))
     }
     fn chave(self) -> &'static str {
         match self {
             Qualidade::Automatica => "auto",
             Qualidade::Cheia => "cheia",
             Qualidade::Metade => "metade",
+            Qualidade::Terco => "terco",
             Qualidade::Quarto => "quarto",
         }
     }
@@ -100,11 +123,14 @@ pub struct Configuracoes {
     pub ram_mb: u32,
     pub render: Render,
     pub qualidade: Qualidade,
+    /// Rascunho (o "Draft"/"Fast Previews" do After): a prévia sai sem desfoque de movimento
+    /// e sem os efeitos pesados. Nunca vale na exportação.
+    pub rascunho: bool,
 }
 
 impl Default for Configuracoes {
     fn default() -> Self {
-        Self { pasta_cache: None, ram_mb: RAM_PADRAO_MB, render: Render::Gpu, qualidade: Qualidade::Automatica }
+        Self { pasta_cache: None, ram_mb: RAM_PADRAO_MB, render: Render::Gpu, qualidade: Qualidade::Automatica, rascunho: false }
     }
 }
 
@@ -135,6 +161,7 @@ impl Configuracoes {
                 _ => Render::Gpu,
             },
             qualidade: Qualidade::da_chave(v.get("qualidadePrevia").and_then(Value::as_str).unwrap_or_default()),
+            rascunho: v.get("previaRascunho").and_then(Value::as_bool).unwrap_or(false),
         }
     }
 
@@ -144,6 +171,7 @@ impl Configuracoes {
             "ramMb": self.ram_mb,
             "render": self.render.chave(),
             "qualidadePrevia": self.qualidade.chave(),
+            "previaRascunho": self.rascunho,
         })
     }
 
@@ -258,10 +286,31 @@ mod tests {
 
     #[test]
     fn ida_e_volta_pelo_json() {
-        let c = Configuracoes { pasta_cache: Some(PathBuf::from(r"D:\cache oz")), ram_mb: RAM_MIN_MB, render: Render::Cpu, qualidade: Qualidade::Quarto };
+        let c = Configuracoes { pasta_cache: Some(PathBuf::from(r"D:\cache oz")), ram_mb: RAM_MIN_MB, render: Render::Cpu, qualidade: Qualidade::Terco, rascunho: true };
         assert_eq!(Configuracoes::de_json(&c.para_json()), c);
         assert_eq!(Configuracoes::de_json(&json!({})), Configuracoes::default(), "arquivo vazio = padrão");
         assert_eq!(Configuracoes::de_json(&json!({"ramMb": 1, "render": "??"})).ram_mb, RAM_MIN_MB, "memória fora do limite volta para o mínimo");
+    }
+
+    #[test]
+    fn escalas_da_previa_como_no_after() {
+        assert_eq!(Qualidade::Cheia.escala(true), 1.0);
+        assert_eq!(Qualidade::Metade.escala(false), 0.5);
+        assert!((Qualidade::Terco.escala(false) - 1.0 / 3.0).abs() < 1e-6);
+        assert_eq!(Qualidade::Quarto.escala(true), 0.25);
+        assert_eq!(Qualidade::Automatica.escala(true), 0.5);
+        assert_eq!(Qualidade::Automatica.escala(false), 1.0);
+        assert_eq!(Qualidade::Terco.aviso(false).as_deref(), Some("Prévia em 1/3"));
+        assert_eq!(Qualidade::Metade.aviso(false).as_deref(), Some("Prévia em 1/2"));
+        assert_eq!(Qualidade::Cheia.aviso(true), None);
+        assert_eq!(Qualidade::Automatica.aviso(false), None, "parado, a automática fica cheia");
+        // Ctrl+J
+        assert_eq!(Qualidade::Cheia.proxima_atalho(), Qualidade::Metade);
+        assert_eq!(Qualidade::Metade.proxima_atalho(), Qualidade::Quarto);
+        assert_eq!(Qualidade::Quarto.proxima_atalho(), Qualidade::Cheia);
+        for q in Qualidade::TODAS {
+            assert_eq!(Qualidade::da_chave(q.chave()), q);
+        }
     }
 
     #[test]

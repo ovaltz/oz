@@ -25,6 +25,16 @@ impl Regua {
         self.px_por_seg = (self.px_por_seg * fator).clamp(4.0, 2000.0);
         self.inicio_seg = seg(fixo) - f64::from((x - self.x0) / self.px_por_seg);
     }
+    /// A janela de tempo nunca começa antes do 00:00; e quando o vídeo inteiro cabe na largura,
+    /// o 00:00 encosta na esquerda (sem espaço vazio antes do começo).
+    pub fn limitar(&mut self, duracao_seg: f64, largura: f32) {
+        let cabe = duracao_seg * f64::from(self.px_por_seg) <= f64::from(largura);
+        if cabe || !self.inicio_seg.is_finite() {
+            self.inicio_seg = 0.0;
+        } else {
+            self.inicio_seg = self.inicio_seg.max(0.0);
+        }
+    }
     /// Intervalo entre marcas da régua, em segundos, para não ficar nem apertado nem vazio.
     pub fn passo_marcas(&self) -> f64 {
         const PASSOS: [f64; 10] = [0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0];
@@ -58,6 +68,23 @@ pub fn timecode(t: Tick, fps: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zoom_vai_e_volta_sem_andar_a_timeline() {
+        // BUG-0009: zoom com o ponteiro no meio, várias vezes: o 00:00 ia para o meio da tela
+        let mut r = Regua { x0: 255.0, px_por_seg: 40.0, inicio_seg: 0.0 };
+        for _ in 0..10 {
+            r.zoom_em(900.0, 1.4);
+            r.limitar(30.0, 1000.0);
+            r.zoom_em(900.0, 1.0 / 1.4);
+            r.zoom_em(900.0, 1.0 / 1.4);
+            r.limitar(30.0, 1000.0);
+            assert!(r.inicio_seg >= 0.0, "nunca antes do 00:00: {}", r.inicio_seg);
+        }
+        r.px_por_seg = 20.0;
+        r.limitar(30.0, 1000.0);
+        assert_eq!(r.x(Tick::ZERO), 255.0, "com o vídeo inteiro cabendo, o 00:00 encosta na esquerda");
+    }
 
     #[test]
     fn tempo_e_posicao_vao_e_voltam() {

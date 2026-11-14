@@ -8,11 +8,53 @@ use super::*;
 pub(super) struct EstadoSoltar {
     /// O fantasma do arraste: começo, fim, trilha e nome (também lido pelos testes).
     pub fantasma: Option<(Tick, Tick, String, String)>,
+    /// O que foi apertado num cartão (Mídia ou Presets) e onde; vira arraste quando o mouse anda.
+    pub pegando: Option<(Carga, Pos2)>,
     /// Duração dos presets já lidos (não abre o arquivo a cada quadro).
     duracao_presets: HashMap<std::path::PathBuf, Tick>,
 }
 
+/// Quanto o mouse precisa andar, apertado, para virar arraste (menos que isso é clique).
+const LIMIAR_ARRASTE: f32 = 5.0;
+
 impl OzVideo {
+    /// Chamado por cada cartão: se o botão foi apertado em cima dele (e ele está visível), guarda.
+    pub(super) fn pegar_se_apertou(&mut self, ui: &Ui, r: Rect, carga: Carga) {
+        let apertou = ui.input(|i| if i.pointer.primary_pressed() { i.pointer.press_origin() } else { None });
+        if let Some(o) = apertou
+            && r.contains(o)
+            && ui.clip_rect().contains(o)
+        {
+            self.soltar.pegando = Some((carga, o));
+        }
+    }
+
+    /// Todo quadro, antes dos painéis: o que foi pego vira arraste quando o mouse anda com o botão
+    /// apertado; um rótulo com o nome acompanha o ponteiro por cima de tudo.
+    pub(super) fn acompanhar_arraste_midia(&mut self, ctx: &egui::Context) {
+        let (apertado, solto, pos) = ctx.input(|i| (i.pointer.primary_down(), i.pointer.any_released(), i.pointer.latest_pos()));
+        if let Some((carga, origem)) = &self.soltar.pegando {
+            if apertado && pos.is_some_and(|p| p.distance(*origem) > LIMIAR_ARRASTE) && egui::DragAndDrop::payload::<Carga>(ctx).is_none() {
+                egui::DragAndDrop::set_payload(ctx, carga.clone());
+            }
+            if !apertado && !solto {
+                self.soltar.pegando = None;
+            }
+        }
+        if let (Some(c), Some(p)) = (egui::DragAndDrop::payload::<Carga>(ctx), pos) {
+            let nome = match &*c {
+                Carga::Item(i) => self.sessao.project.item(*i).map(|x| x.name.clone()).unwrap_or_default(),
+                Carga::Preset(pr) => pr.nome.clone(),
+            };
+            egui::Area::new(egui::Id::new("arraste_midia")).order(egui::Order::Tooltip).interactable(false).fixed_pos(p + vec2(14.0, 10.0)).show(ctx, |ui| {
+                egui::Frame::new().fill(SUPERFICIE_2).stroke(Stroke::new(1.0, BORDA_FORTE)).corner_radius(6).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+                    ui.label(egui::RichText::new(cortar(&nome, 32)).size(12.0).color(TEXTO));
+                });
+            });
+            ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
+    }
+
     fn duracao_da_carga(&mut self, c: &Carga) -> (Tick, String, bool) {
         match c {
             Carga::Item(i) => {
