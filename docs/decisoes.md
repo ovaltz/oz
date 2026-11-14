@@ -3,6 +3,14 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-11-13 — Cortes entram dentro do OZ Vídeo
+
+### Decidido pelo dono
+- **O "app de cortes" (estilo OpusClip) não será um app separado: entra dentro do OZ Vídeo**, como modo "Cortes" na tela inicial. · Quase tudo já existe no OZ Vídeo (transcrição, seguir rosto, legenda, IA, 9:16, exportar) e o corte vai direto para a edição. Muda a decisão de 27/10 (app próprio).
+- **Completo já na primeira versão:** podcast/vídeo falado (cortes pela fala) e live de jogo (cortes pelo relatório do OZ Live).
+- Fluxo aprovado: escolher o vídeo (e o relatório, se for live) → lista de cortes com nota, título e legenda → exportar direto em 9:16 ou abrir no editor.
+- Fica para depois: link do VOD baixando só as janelas, aba Desempenho, publicação direta.
+
 ## 2026-10-29 — Relatório do OZ Live completado para o app de cortes
 
 ### Decidido pelo dono

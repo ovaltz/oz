@@ -1,5 +1,7 @@
 # Ideia: app de cortes alimentado pelo OZ Live
 
+> **Atualização de 13/11/2026:** o dono decidiu que os cortes entram **dentro do OZ Vídeo** (modo "Cortes"), completos na primeira versão (fala + relatório do OZ Live). O que este arquivo diz sobre "app próprio" fica como histórico; o motor está em `crates/oz-video/src/cortes.rs`. Ver `docs/decisoes.md`.
+>
 > **Em debate** (conversa com o dono, 27/10/2026). Já decidido: app próprio, local, e o que fica nele × no OZ Vídeo (ver abaixo).
 > Inspirado no estudo do SupoClip (`docs/estudos/supoclip.md`).
 
