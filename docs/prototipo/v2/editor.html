@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oz vídeo · protótipo v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+@font-face { font-family: "After"; src: url("After-Regular.ttf"); }
+:root {
+  --fundo: #08080a;
+  --painel: #131316;
+  --painel-2: #1a1a1e;
+  --campo: #0e0e10;
+  --linha: rgba(255,255,255,.06);
+  --linha-2: rgba(255,255,255,.10);
+  --texto: #f2f2f3;
+  --texto-2: #b9b9bf;
+  --fraco: #77777f;
+  --brasa: #ececee;
+  --brasa-2: #c9c9ce;
+  --brasa-suave: rgba(255,255,255,.07);
+  --video: #6b6b73;
+  --audio: #8a8a92;
+  --motion: #b4b4ba;
+  --legenda: #8a8a92;
+  --r-painel: 10px;
+  --r-bloco: 6px;
+  --gap: 10px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--fundo);
+  color: var(--texto); font: 13px/1.35 Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased; overflow: hidden;
+}
+.mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+svg { display: block; }
+.ic { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.app {
+  height: 100vh; padding: var(--gap); gap: var(--gap);
+  display: grid;
+  grid-template-columns: 72px 280px minmax(0,1fr) 320px;
+  grid-template-rows: 52px minmax(0,1fr) 300px;
+  grid-template-areas:
+    "topo topo topo topo"
+    "trilho gaveta visor inspetor"
+    "trilho linha linha linha";
+}
+.painel { background: var(--painel); border: 1px solid var(--linha); border-radius: var(--r-painel); min-height: 0; min-width: 0; }
+
+/* ---------- topo ---------- */
+.topo { grid-area: topo; display: flex; align-items: center; gap: 14px; padding: 0 6px 0 8px; }
+.marca { display: flex; align-items: center; gap: 10px; width: 330px; }
+.marca .selo { width: 32px; height: 32px; border-radius: 7px; background: linear-gradient(135deg, var(--brasa), var(--brasa-2)); display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+.marca .nome { white-space: nowrap; font-family: After, Inter; font-size: 21px; letter-spacing: .2px; }
+.menu { display: flex; gap: 2px; color: var(--texto-2); }
+.menu button { padding: 6px 10px; border-radius: 8px; }
+.menu button:hover { background: var(--painel-2); color: var(--texto); }
+.projeto { margin: 0 auto; display: flex; align-items: center; gap: 10px; background: var(--painel); border: 1px solid var(--linha); border-radius: 7px; padding: 6px 8px 6px 16px; }
+.projeto .caminho { color: var(--fraco); }
+.projeto .caminho b { color: var(--texto); font-weight: 600; }
+.chip { font-size: 11px; color: var(--texto-2); background: var(--painel-2); border: 1px solid var(--linha); border-radius: 7px; padding: 3px 9px; }
+.chip.motion { color: #dcdce0; background: rgba(160,160,170,.14); border-color: rgba(160,160,170,.3); }
+.acoes { display: flex; align-items: center; gap: 8px; }
+.redondo { width: 36px; height: 36px; border-radius: 7px; background: var(--painel); border: 1px solid var(--linha); display: grid; place-items: center; color: var(--texto-2); }
+.redondo:hover { color: var(--texto); border-color: var(--linha-2); }
+.pilula { white-space: nowrap; height: 36px; padding: 0 16px; border-radius: 7px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.pilula.fantasma { background: var(--painel); border: 1px solid var(--linha); color: var(--texto-2); }
+.pilula.brasa { background: linear-gradient(135deg, var(--brasa), var(--brasa-2)); color: #111; box-shadow: 0 8px 22px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.25); }
+
+/* ---------- trilho de ferramentas ---------- */
+.trilho { grid-area: trilho; display: flex; flex-direction: column; align-items: center; padding: 12px 0; gap: 4px; }
+.ferr { width: 60px; padding: 4px 0 3px; border-radius: 7px; display: flex; flex-direction: column; align-items: center; gap: 5px; color: var(--fraco); font-size: 10.5px; position: relative; }
+.ferr .bola { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: var(--painel-2); border: 1px solid var(--linha); color: var(--texto-2); transition: .15s; }
+.ferr:hover .bola { color: var(--texto); border-color: var(--linha-2); }
+.ferr.ativa { color: var(--texto); }
+.ferr.ativa .bola { background: linear-gradient(135deg, var(--brasa), var(--brasa-2)); color: #111; border-color: transparent; box-shadow: 0 6px 16px rgba(0,0,0,.45); }
+.ferr kbd { position: absolute; top: 4px; right: 6px; font: 9px "JetBrains Mono"; color: var(--fraco); opacity: 0; }
+.ferr:hover kbd { opacity: 1; }
+.separa { width: 28px; height: 1px; background: var(--linha-2); margin: 6px 0; }
+
+/* ---------- gaveta (camadas / mídia) ---------- */
+.gaveta { grid-area: gaveta; display: flex; flex-direction: column; }
+.cabeca { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 10px; }
+.cabeca h2 { font-size: 13px; font-weight: 600; }
+.cabeca .conta { color: var(--fraco); font-weight: 500; margin-left: 6px; }
+.segmento { display: flex; background: var(--campo); border: 1px solid var(--linha); border-radius: 7px; padding: 3px; margin: 0 14px 10px; }
+.segmento button { flex: 1; height: 28px; border-radius: 7px; color: var(--fraco); font-weight: 500; font-size: 12px; }
+.segmento button.on { background: var(--painel-2); color: var(--texto); box-shadow: 0 0 0 1px var(--brasa) inset; }
+.busca { margin: 0 14px 10px; height: 34px; border-radius: 7px; background: var(--campo); border: 1px solid var(--linha); display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--fraco); }
+.rolagem { overflow: auto; padding: 0 8px 12px; flex: 1; }
+.grupo-titulo { font: 500 10.5px "JetBrains Mono"; letter-spacing: .6px; color: var(--fraco); padding: 10px 8px 6px; text-transform: uppercase; }
+.grade-midia { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 6px; }
+.midia { border-radius: var(--r-bloco); overflow: hidden; background: var(--painel-2); border: 1px solid var(--linha); }
+.midia .mini { aspect-ratio: 16/10; background-size: cover; background-position: center; position: relative; }
+.midia .mini span { position: absolute; right: 6px; bottom: 6px; font: 10px "JetBrains Mono"; background: rgba(0,0,0,.6); padding: 2px 5px; border-radius: 5px; }
+.midia .rot { padding: 7px 9px; font-size: 11.5px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.camada { display: grid; grid-template-columns: 18px 18px 18px 22px 22px 1fr auto; align-items: center; gap: 2px; height: 34px; padding: 0 8px; border-radius: 7px; color: var(--texto-2); }
+.camada:hover { background: var(--painel-2); }
+.camada.sel { background: var(--brasa-suave); color: var(--texto); }
+.camada.principal { box-shadow: inset 0 0 0 1px rgba(255,255,255,.55); }
+.camada .ch { color: #4a4a52; }
+.camada .ch.on { color: var(--texto-2); }
+.camada .n { font: 10.5px "JetBrains Mono"; color: var(--fraco); text-align: right; padding-right: 6px; }
+.camada .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.camada .pai { font-size: 10px; color: var(--fraco); }
+.camada .cor { width: 6px; height: 6px; border-radius: 99px; }
+
+/* ---------- visor ---------- */
+.visor { grid-area: visor; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+.visor .barra { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; z-index: 3; pointer-events: none; }
+.visor .barra > * { pointer-events: auto; }
+.vidro { background: rgba(20,20,24,.62); backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,.08); border-radius: 7px; }
+.alterna { display: flex; padding: 3px; }
+.alterna button { height: 28px; padding: 0 12px; border-radius: 7px; color: var(--texto-2); font-size: 12px; }
+.alterna button.on { background: rgba(255,255,255,.12); color: var(--texto); }
+.info { display: flex; align-items: center; gap: 12px; height: 34px; padding: 0 14px; color: var(--texto-2); font-size: 11.5px; }
+.info b { color: var(--texto); font-weight: 500; }
+.palco { flex: 1; display: grid; place-items: center; padding: 56px 0 74px; background:
+  radial-gradient(circle at 50% 50%, rgba(255,255,255,.025), transparent 60%),
+  repeating-conic-gradient(#121215 0 25%, #0f0f12 0 50%) 0 0 / 22px 22px; }
+.quadro { height: 100%; aspect-ratio: 9/16; border-radius: 7px; background: url(img/visor.jpg) center/cover; position: relative; box-shadow: 0 30px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.06); }
+.segura { position: absolute; inset: 6% 8%; border: 1px dashed rgba(255,255,255,.18); border-radius: 6px; }
+.obj { position: absolute; border: 1.5px solid var(--brasa); }
+.obj i { position: absolute; width: 9px; height: 9px; background: #fff; border: 1.5px solid var(--brasa); border-radius: 2px; }
+.obj i:nth-child(1){left:-5px;top:-5px} .obj i:nth-child(2){right:-5px;top:-5px} .obj i:nth-child(3){right:-5px;bottom:-5px} .obj i:nth-child(4){left:-5px;bottom:-5px}
+.obj .gira { position: absolute; left: 50%; top: -26px; width: 11px; height: 11px; margin-left: -5px; border-radius: 99px; background: #fff; border: 1.5px solid var(--brasa); }
+.obj .gira::after { content: ""; position: absolute; left: 4px; top: 11px; width: 1.5px; height: 14px; background: var(--brasa); }
+.grupo-sel { position: absolute; border: 1.5px dashed var(--brasa); }
+.etiqueta { position: absolute; top: -26px; left: 0; font: 600 10.5px Inter; color: #111; background: var(--brasa); padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
+.tarja { position: absolute; left: 10%; right: 22%; bottom: 17%; height: 9%; border-radius: 4px; background: #f2f2f3; color: #111; display: flex; flex-direction: column; justify-content: center; padding-left: 7%; box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+.tarja b { font: 700 12px Inter; white-space: nowrap; letter-spacing: .3px; }
+.tarja small { font-size: 10px; color: #55555c; }
+.transporte { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px; z-index: 3; }
+.transporte .tempo { padding: 0 12px; font: 12px "JetBrains Mono"; color: var(--texto-2); }
+.transporte .tempo b { color: var(--texto); font-weight: 500; }
+.transporte .bt { width: 34px; height: 34px; border-radius: 7px; display: grid; place-items: center; color: var(--texto-2); }
+.transporte .bt:hover { background: rgba(255,255,255,.08); color: var(--texto); }
+.transporte .play { border-radius: 8px; width: 42px; height: 42px; background: #fff; color: #111; }
+.transporte .div { width: 1px; height: 20px; background: rgba(255,255,255,.12); margin: 0 4px; }
+
+/* ---------- inspetor ---------- */
+.inspetor { grid-area: inspetor; display: flex; flex-direction: column; }
+.objeto { display: flex; align-items: center; gap: 10px; padding: 14px 14px 12px; }
+.objeto .icone { width: 36px; height: 36px; border-radius: 7px; display: grid; place-items: center; background: var(--painel-2); color: var(--texto); }
+.objeto h3 { font-size: 14px; font-weight: 600; }
+.objeto p { font-size: 11.5px; color: var(--fraco); }
+.cartao { background: var(--painel-2); border: 1px solid var(--linha); border-radius: 7px; margin: 0 12px 10px; padding: 12px; }
+.cartao h4 { display: flex; align-items: center; justify-content: space-between; font: 600 11px Inter; letter-spacing: .4px; color: var(--texto-2); text-transform: uppercase; margin-bottom: 10px; }
+.cartao h4 .mais { color: var(--fraco); font: 500 11px Inter; text-transform: none; letter-spacing: 0; }
+.alinhar { display: flex; justify-content: space-between; }
+.alinhar button { width: 32px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--texto-2); }
+.alinhar button:hover { background: var(--campo); color: var(--texto); }
+.alinhar .div { width: 1px; background: var(--linha-2); margin: 4px 2px; }
+.campos2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.campo { display: flex; align-items: center; height: 32px; background: var(--campo); border: 1px solid var(--linha); border-radius: 5px; padding: 0 10px; gap: 8px; }
+.campo label { color: var(--fraco); font-size: 11px; width: 12px; }
+.campo span { font: 12px "JetBrains Mono"; flex: 1; }
+.campo .k { width: 9px; height: 9px; transform: rotate(45deg); border: 1.4px solid #55555c; border-radius: 1.5px; }
+.campo .k.on { background: var(--brasa); border-color: var(--brasa); }
+.deslize { display: grid; grid-template-columns: 12px 74px 1fr 52px; align-items: center; gap: 8px; height: 30px; }
+.deslize .k { width: 9px; height: 9px; transform: rotate(45deg); border: 1.4px solid #55555c; border-radius: 1.5px; }
+.deslize .k.on { background: var(--brasa); border-color: var(--brasa); }
+.deslize .nome { color: var(--texto-2); font-size: 12px; }
+.trilha-d { height: 3px; border-radius: 99px; background: #2a2a30; position: relative; }
+.trilha-d b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: linear-gradient(90deg, var(--brasa-2), var(--brasa)); }
+.trilha-d i { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 99px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.6); }
+.deslize .val { height: 26px; border-radius: 7px; background: var(--campo); border: 1px solid var(--linha); font: 11.5px "JetBrains Mono"; display: grid; place-items: center; }
+.curvas { display: grid; grid-template-columns: repeat(4,1fr); gap: 6px; }
+.curva { height: 46px; border-radius: 5px; background: var(--campo); border: 1px solid var(--linha); display: grid; place-items: center; color: var(--fraco); }
+.curva.on { border-color: var(--brasa); color: var(--brasa); background: var(--brasa-suave); }
+.linha-ch { display: flex; align-items: center; justify-content: space-between; height: 30px; color: var(--texto-2); }
+.chave { width: 30px; height: 18px; border-radius: 99px; background: #2c2c33; position: relative; }
+.chave::after { content: ""; position: absolute; left: 3px; top: 3px; width: 12px; height: 12px; border-radius: 99px; background: #8a8a92; transition: .15s; }
+.chave.on { background: var(--brasa); }
+.chave.on::after { left: 15px; background: #111; }
+.seletor { height: 32px; border-radius: 5px; background: var(--campo); border: 1px solid var(--linha); display: flex; align-items: center; justify-content: space-between; padding: 0 10px; color: var(--texto); font-size: 12px; margin-bottom: 8px; }
+.seletor small { color: var(--fraco); font-size: 11px; margin-right: auto; margin-left: 0; width: 64px; }
+.nota-multi { margin: 0 12px 10px; padding: 9px 12px; border-radius: 7px; background: var(--brasa-suave); color: #d6d6da; font-size: 11.5px; display: flex; gap: 8px; align-items: center; }
+
+/* ---------- timeline ---------- */
+.linha-tempo { grid-area: linha; display: grid; grid-template-rows: 46px 30px 1fr; overflow: hidden; }
+.tl-barra { display: flex; align-items: center; gap: 4px; padding: 0 10px; border-bottom: 1px solid var(--linha); }
+.tl-barra .grupo { display: flex; gap: 2px; padding: 3px; background: var(--campo); border: 1px solid var(--linha); border-radius: 7px; }
+.tl-barra .grupo button { width: 32px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--texto-2); }
+.tl-barra .grupo button:hover { background: var(--painel-2); color: var(--texto); }
+.tl-barra .grupo button.on { background: var(--brasa-suave); color: var(--brasa); }
+.tl-barra .esp { flex: 1; }
+.tl-barra .rot { color: var(--fraco); font-size: 11.5px; display: flex; align-items: center; gap: 8px; margin-left: 12px; }
+.zoom { width: 120px; }
+.regua-l { display: grid; grid-template-columns: 168px 1fr; }
+.regua-l .tc { display: flex; align-items: center; padding-left: 14px; font: 500 12px "JetBrains Mono"; color: var(--texto); }
+.regua { position: relative; border-left: 1px solid var(--linha); }
+.regua span { position: absolute; top: 9px; font: 10px "JetBrains Mono"; color: var(--fraco); transform: translateX(-50%); }
+.regua em { position: absolute; bottom: 0; width: 1px; height: 6px; background: #34343a; }
+.faixas { min-height: 0; display: grid; grid-template-columns: 168px 1fr; overflow: hidden; position: relative; }
+.cabecas { border-right: 1px solid var(--linha); }
+.cab { height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 12px; color: var(--texto-2); border-bottom: 1px solid var(--linha); }
+.cab .ico { width: 28px; height: 28px; border-radius: 8px; background: var(--painel-2); display: grid; place-items: center; }
+.cab .mini-ch { margin-left: auto; display: flex; gap: 6px; color: #4a4a52; }
+.cab.sub { height: 26px; padding-left: 50px; color: var(--fraco); font-size: 11.5px; }
+.pistas { position: relative; }
+.pista { height: 46px; position: relative; border-bottom: 1px solid var(--linha); }
+.pista.sub { height: 26px; }
+.clipe { position: absolute; top: 6px; bottom: 6px; border-radius: 7px; overflow: hidden; display: flex; align-items: center; font-size: 11.5px; font-weight: 500; }
+.clipe.video { background: #1c1c20; box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+.clipe.video .tiras { position: absolute; inset: 0; display: flex; opacity: .85; }
+.clipe.video .tiras div { flex: 1 0 auto; height: 100%; aspect-ratio: 9/16; background-size: cover; background-position: center; border-right: 1px solid rgba(0,0,0,.35); }
+.clipe.video .nome { position: relative; margin-left: 8px; background: rgba(0,0,0,.55); padding: 2px 7px; border-radius: 6px; }
+.clipe.audio { background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); color: #d6d6da; padding-left: 10px; }
+.onda { position: absolute; inset: 7px 8px; display: flex; align-items: center; gap: 2px; opacity: .8; }
+.onda i { flex: 1; background: var(--audio); border-radius: 2px; min-width: 2px; }
+.clipe.audio .nome { position: relative; background: rgba(8,8,10,.7); padding: 2px 7px; border-radius: 6px; }
+.clipe.texto { background: rgba(255,255,255,.10); box-shadow: inset 0 0 0 1px rgba(255,255,255,.5); padding: 0 16px; color: #d6d6da; }
+.clipe.texto::before, .clipe.texto::after { content: ""; position: absolute; top: 0; bottom: 0; width: 9px; background: var(--brasa); }
+.clipe.texto::before { left: 0; } .clipe.texto::after { right: 0; }
+.clipe.motion { background: rgba(160,160,170,.14); box-shadow: inset 0 0 0 1px rgba(160,160,170,.55); color: #dcdce0; padding-left: 10px; }
+.clipe.sel { box-shadow: inset 0 0 0 2px var(--brasa), 0 0 0 3px rgba(255,255,255,.18); }
+.barra-camada { position: absolute; top: 9px; bottom: 9px; border-radius: 8px; background: rgba(160,160,170,.16); box-shadow: inset 0 0 0 1px rgba(160,160,170,.45); }
+.barra-camada.sel { background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1px rgba(255,255,255,.65); }
+.kf { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; transform: rotate(45deg); background: #e9e9ec; border-radius: 1.5px; }
+.kf.sel { background: var(--brasa); }
+.fora { position: absolute; top: 0; bottom: 0; background: rgba(0,0,0,.45); }
+.cabecote { position: absolute; top: -30px; bottom: 0; width: 2px; margin-left: -1px; background: var(--brasa); z-index: 5; pointer-events: none; }
+.cabecote::before { content: ""; position: absolute; top: 0; left: -6px; width: 14px; height: 18px; border-radius: 4px 4px 7px 7px; background: var(--brasa); box-shadow: 0 2px 8px rgba(0,0,0,.45); }
+
+/* ---------- troca de estado (só no protótipo) ---------- */
+.so-motion { display: none; }
+body.motion .so-motion { display: revert; }
+body.motion .so-editor { display: none !important; }
+body.motion .pilula.so-motion { display: inline-flex !important; }
+body.motion .nota-multi.so-motion { display: flex !important; }
+.demo { position: fixed; right: 18px; bottom: 18px; z-index: 50; display: flex; gap: 4px; padding: 4px; }
+.demo button { height: 30px; padding: 0 12px; border-radius: 7px; font-size: 12px; color: var(--texto-2); }
+.demo button.on { background: #fff; color: #111; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- TOPO -->
+  <header class="topo">
+    <div class="marca">
+      <div class="selo"><svg class="ic" viewBox="0 0 24 24" style="stroke:#111"><path d="M8 5.5v13l10-6.5z" fill="#111"/></svg></div>
+      <span class="nome">oz vídeo</span>
+      <nav class="menu" style="margin-left:14px"><button>Arquivo</button><button>Editar</button><button>Camada</button><button>Janela</button></nav>
+    </div>
+    <div class="projeto">
+      <span class="caminho so-editor">Projetos / <b>Highlights da live</b></span>
+      <span class="caminho so-motion">Highlights da live / <b>Tarja de nome</b></span>
+      <span class="chip so-motion motion">MOTION</span>
+      <span class="chip mono">1080×1920 · 30 fps</span>
+      <svg class="ic" viewBox="0 0 24 24" style="color:var(--fraco);width:16px"><path d="m7 10 5 5 5-5"/></svg>
+    </div>
+    <div class="acoes">
+      <button class="redondo" title="Desfazer"><svg class="ic" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+      <button class="redondo" title="Refazer"><svg class="ic" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+      <button class="pilula fantasma"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Analisar</button>
+      <button class="pilula brasa so-editor"><svg class="ic" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>Exportar</button>
+      <button class="pilula brasa so-motion"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m11 6-6 6 6 6"/></svg>Voltar à timeline</button>
+    </div>
+  </header>
+
+  <!-- TRILHO DE FERRAMENTAS -->
+  <aside class="painel trilho">
+    <button class="ferr ativa"><kbd>V</kbd><span class="bola"><svg class="ic" viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-2 6z"/></svg></span>Seleção</button>
+    <button class="ferr"><kbd>A</kbd><span class="bola"><svg class="ic" viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-2 6z" fill="currentColor"/></svg></span>Direta</button>
+    <button class="ferr"><kbd>T</kbd><span class="bola"><svg class="ic" viewBox="0 0 24 24"><path d="M5 6V4h14v2"/><path d="M12 4v16"/><path d="M9 20h6"/></svg></span>Texto</button>
+    <button class="ferr"><kbd>U</kbd><span class="bola"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/></svg></span>Forma</button>
+    <button class="ferr"><kbd>P</kbd><span class="bola"><svg class="ic" viewBox="0 0 24 24"><path d="M12 19 5 12l7-9 7 9z"/><circle cx="12" cy="12" r="1.6"/></svg></span>Caneta</button>
+    <button class="ferr"><kbd>C</kbd><span class="bola"><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5 20 18"/><path d="M8.5 15.5 20 6"/></svg></span>Navalha</button>
+    <div class="separa"></div>
+    <button class="ferr"><span class="bola"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 15h4"/><path d="M13 15h4"/><path d="M7 11h10"/></svg></span>Legendas</button>
+    <button class="ferr"><span class="bola"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M8 7v6"/><path d="M16 7v6"/><path d="M4 10v1"/><path d="M20 10v1"/></svg></span>Áudio</button>
+    <button class="ferr"><span class="bola"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l2.4 5 5.6.8-4 4 1 5.6L12 16l-5 2.4 1-5.6-4-4 5.6-.8z"/></svg></span>Efeitos</button>
+    <button class="ferr"><span class="bola"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></span>Presets</button>
+    <button class="ferr"><span class="bola"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3v3"/><path d="M12 18v3"/><path d="M3 12h3"/><path d="M18 12h3"/><path d="m6 6 2 2"/><path d="m16 16 2 2"/><path d="m18 6-2 2"/><path d="m8 16-2 2"/><circle cx="12" cy="12" r="3"/></svg></span>IA</button>
+    <div style="flex:1"></div>
+    <button class="ferr"><span class="bola"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>Ajustes</button>
+  </aside>
+
+  <!-- GAVETA -->
+  <section class="painel gaveta">
+    <!-- editor: mídia -->
+    <div class="so-editor" style="display:flex;flex-direction:column;min-height:0;flex:1">
+      <div class="segmento" style="margin-top:12px"><button class="on">Mídia</button><button>Camadas</button><button>Presets</button></div>
+      <div class="busca"><svg class="ic" viewBox="0 0 24 24" style="width:15px"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Buscar na mídia</div>
+      <div class="rolagem">
+        <div class="grupo-titulo">Gravações · 4</div>
+        <div class="grade-midia">
+          <div class="midia"><div class="mini" style="background-image:url(img/q2.jpg)"><span>2:14</span></div><div class="rot">live-31-10.mp4</div></div>
+          <div class="midia"><div class="mini" style="background-image:url(img/q5.jpg)"><span>0:46</span></div><div class="rot">Momento 1.mp4</div></div>
+          <div class="midia"><div class="mini" style="background-image:url(img/q7.jpg)"><span>0:18</span></div><div class="rot">Momento 2.mp4</div></div>
+          <div class="midia"><div class="mini" style="background-image:url(img/q3.jpg)"><span>1:02</span></div><div class="rot">webcam.mp4</div></div>
+        </div>
+        <div class="grupo-titulo" style="margin-top:6px">Motions · 2</div>
+        <div class="grade-midia">
+          <div class="midia"><div class="mini" style="background:linear-gradient(135deg,#26262b,#141417);display:grid;place-items:center"><div style="width:70%;height:18%;border-radius:99px;background:linear-gradient(90deg,#3a3a40,#55555c)"></div></div><div class="rot">Tarja de nome</div></div>
+          <div class="midia"><div class="mini" style="background:linear-gradient(135deg,#26262b,#141417);display:grid;place-items:center;font:700 13px Inter;color:#e6e6ea">INSCREVA-SE</div><div class="rot">Inscreva-se</div></div>
+        </div>
+      </div>
+    </div>
+    <!-- motion: camadas no jeito do After -->
+    <div class="so-motion" style="display:none;flex-direction:column;min-height:0;flex:1">
+      <div class="cabeca"><h2>Camadas<span class="conta">5</span></h2>
+        <div style="display:flex;gap:6px"><button class="redondo" style="width:30px;height:30px" title="Novo elemento"><svg class="ic" viewBox="0 0 24 24" style="width:15px"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button><button class="redondo" style="width:30px;height:30px" title="Criar com IA"><svg class="ic" viewBox="0 0 24 24" style="width:15px"><path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></button></div>
+      </div>
+      <div class="segmento"><button class="on">Camadas</button><button>Efeitos</button></div>
+      <div class="rolagem">
+        <div class="camada"><span class="ch on">●</span><span class="ch">○</span><span class="ch">⌂</span><span class="n">1</span><svg class="ic" viewBox="0 0 24 24" style="width:15px"><rect x="5" y="9" width="14" height="6" rx="3"/></svg><span class="t">Grupo</span><span class="pai">nulo</span></div>
+        <div class="camada sel"><span class="ch on">●</span><span class="ch">○</span><span class="ch">⌂</span><span class="n">2</span><svg class="ic" viewBox="0 0 24 24" style="width:15px"><path d="M5 6V4h14v2"/><path d="M12 4v16"/></svg><span class="t">Função</span><span class="pai">↳ Grupo</span></div>
+        <div class="camada sel principal"><span class="ch on">●</span><span class="ch">○</span><span class="ch">⌂</span><span class="n">3</span><svg class="ic" viewBox="0 0 24 24" style="width:15px"><path d="M5 6V4h14v2"/><path d="M12 4v16"/></svg><span class="t">Nome</span><span class="pai">↳ Grupo</span></div>
+        <div class="camada sel"><span class="ch on">●</span><span class="ch">○</span><span class="ch">⌂</span><span class="n">4</span><svg class="ic" viewBox="0 0 24 24" style="width:15px"><rect x="4" y="6" width="16" height="12" rx="6"/></svg><span class="t">Tarja</span><span class="pai">↳ Grupo</span></div>
+        <div class="camada"><span class="ch">●</span><span class="ch">○</span><span class="ch on">🔒︎</span><span class="n">5</span><svg class="ic" viewBox="0 0 24 24" style="width:15px"><rect x="4" y="4" width="16" height="16" rx="2"/></svg><span class="t" style="color:var(--fraco)">Fundo</span><span class="pai">sólido</span></div>
+        <div class="grupo-titulo" style="margin-top:8px">Entradas prontas</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 6px">
+          <button class="chip" style="height:32px;border-radius:9px">Subir</button><button class="chip" style="height:32px;border-radius:9px">Escala</button>
+          <button class="chip" style="height:32px;border-radius:9px">Deslizar</button><button class="chip" style="height:32px;border-radius:9px">Revelar</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VISOR -->
+  <section class="painel visor">
+    <div class="barra">
+      <div class="vidro alterna"><button class="on">Vídeo completo</button><button>Só motion</button></div>
+      <div class="vidro info"><span>Área segura</span><span style="opacity:.4">|</span><span>Prévia <b>auto</b></span><span style="opacity:.4">|</span><span><b>42%</b></span></div>
+    </div>
+    <div class="palco">
+      <div class="quadro">
+        <div class="segura"></div>
+        <div class="tarja"><b>VALTER KOBAYASHI</b><small>diretor de arte</small></div>
+        <!-- editor: clipe escolhido -->
+        <div class="obj so-editor" style="left:8%;right:20%;bottom:15.5%;height:12%"><i></i><i></i><i></i><i></i><span class="gira"></span><span class="etiqueta">Tarja de nome · motion</span></div>
+        <!-- motion: 3 escolhidos, caixa do grupo -->
+        <div class="grupo-sel so-motion" style="left:8%;right:20%;bottom:15.5%;height:12%"><span class="etiqueta">3 elementos</span><div class="obj" style="inset:-1px;border:0"><i></i><i></i><i></i><i></i><span class="gira"></span></div></div>
+      </div>
+    </div>
+    <div class="vidro transporte">
+      <span class="tempo"><b>00:00:12:04</b> / 00:01:02:00</span>
+      <span class="div"></span>
+      <button class="bt"><svg class="ic" viewBox="0 0 24 24"><path d="M6 5v14"/><path d="m18 6-8 6 8 6z"/></svg></button>
+      <button class="bt play"><svg class="ic" viewBox="0 0 24 24" style="stroke:#111"><path d="M8 5.5v13l10-6.5z" fill="#111"/></svg></button>
+      <button class="bt"><svg class="ic" viewBox="0 0 24 24"><path d="M18 5v14"/><path d="m6 6 8 6-8 6z"/></svg></button>
+      <span class="div"></span>
+      <button class="bt"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg></button>
+    </div>
+  </section>
+
+  <!-- INSPETOR -->
+  <section class="painel inspetor">
+    <div class="objeto">
+      <div class="icone"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="10" rx="5"/></svg></div>
+      <div class="so-editor"><h3>Tarja de nome</h3><p>Motion · 00:08 → 00:14</p></div>
+      <div class="so-motion"><h3>3 elementos</h3><p>Nome, Função e Tarja</p></div>
+    </div>
+    <div class="segmento"><button class="on">Ajustar</button><button>Efeitos</button><button>Camada</button></div>
+    <div class="rolagem" style="padding:0">
+      <div class="nota-multi so-motion"><svg class="ic" viewBox="0 0 24 24" style="width:15px;flex:none"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg>Escala, rotação e opacidade valem para os 3</div>
+      <div class="cartao">
+        <h4>Alinhar <span class="mais">à seleção ▾</span></h4>
+        <div class="alinhar">
+          <button title="Esquerda"><svg class="ic" viewBox="0 0 24 24"><path d="M4 3v18"/><rect x="7" y="6" width="12" height="4" rx="1"/><rect x="7" y="14" width="7" height="4" rx="1"/></svg></button>
+          <button title="Centro"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3v18"/><rect x="6" y="6" width="12" height="4" rx="1"/><rect x="8.5" y="14" width="7" height="4" rx="1"/></svg></button>
+          <button title="Direita"><svg class="ic" viewBox="0 0 24 24"><path d="M20 3v18"/><rect x="5" y="6" width="12" height="4" rx="1"/><rect x="10" y="14" width="7" height="4" rx="1"/></svg></button>
+          <span class="div"></span>
+          <button title="Topo"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4h18"/><rect x="6" y="7" width="4" height="12" rx="1"/><rect x="14" y="7" width="4" height="7" rx="1"/></svg></button>
+          <button title="Meio"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h18"/><rect x="6" y="6" width="4" height="12" rx="1"/><rect x="14" y="8.5" width="4" height="7" rx="1"/></svg></button>
+          <button title="Base"><svg class="ic" viewBox="0 0 24 24"><path d="M3 20h18"/><rect x="6" y="5" width="4" height="12" rx="1"/><rect x="14" y="10" width="4" height="7" rx="1"/></svg></button>
+          <span class="div"></span>
+          <button title="Distribuir"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="7" width="3" height="10" rx="1"/><rect x="10.5" y="7" width="3" height="10" rx="1"/><rect x="18" y="7" width="3" height="10" rx="1"/></svg></button>
+        </div>
+      </div>
+      <div class="cartao">
+        <h4>Transformar <span class="mais">No cursor · 00:12</span></h4>
+        <div class="campos2" style="margin-bottom:8px">
+          <div class="campo"><label>X</label><span>576</span><i class="k on"></i></div>
+          <div class="campo"><label>Y</label><span>1 488</span></div>
+        </div>
+        <div class="deslize"><i class="k on"></i><span class="nome">Escala</span><div class="trilha-d"><b style="width:50%"></b><i style="left:50%"></i></div><span class="val">100%</span></div>
+        <div class="deslize"><i class="k"></i><span class="nome">Rotação</span><div class="trilha-d"><b style="width:50%"></b><i style="left:50%"></i></div><span class="val">0°</span></div>
+        <div class="deslize"><i class="k on"></i><span class="nome">Opacidade</span><div class="trilha-d"><b style="width:100%"></b><i style="left:100%"></i></div><span class="val">100%</span></div>
+      </div>
+      <div class="cartao">
+        <h4>Curva do keyframe</h4>
+        <div class="curvas">
+          <div class="curva"><svg viewBox="0 0 40 24" width="40" height="24"><path d="M4 20 36 4" stroke="currentColor" fill="none" stroke-width="1.6"/></svg></div>
+          <div class="curva on"><svg viewBox="0 0 40 24" width="40" height="24"><path d="M4 20C20 20 22 4 36 4" stroke="currentColor" fill="none" stroke-width="1.6"/></svg></div>
+          <div class="curva"><svg viewBox="0 0 40 24" width="40" height="24"><path d="M4 20C10 4 30 4 36 4" stroke="currentColor" fill="none" stroke-width="1.6"/></svg></div>
+          <div class="curva"><svg viewBox="0 0 40 24" width="40" height="24"><path d="M4 20C28 20 12 4 36 4" stroke="currentColor" fill="none" stroke-width="1.6"/></svg></div>
+        </div>
+      </div>
+      <div class="cartao so-editor">
+        <h4>Aparência</h4>
+        <div class="seletor"><small>Mesclagem</small>Normal<svg class="ic" viewBox="0 0 24 24" style="width:14px;margin-left:auto"><path d="m7 10 5 5 5-5"/></svg></div>
+        <div class="linha-ch">Desfoque de movimento<span class="chave on"></span></div>
+        <div class="linha-ch">Seguir rosto no 9:16<span class="chave"></span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TIMELINE -->
+  <section class="painel linha-tempo">
+    <div class="tl-barra">
+      <div class="grupo">
+        <button class="on" title="Seleção"><svg class="ic" viewBox="0 0 24 24" style="width:16px"><path d="M5 3l14 8-6 2-2 6z"/></svg></button>
+        <button title="Navalha"><svg class="ic" viewBox="0 0 24 24" style="width:16px"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5 20 18"/><path d="M8.5 15.5 20 6"/></svg></button>
+        <button title="Apagar"><svg class="ic" viewBox="0 0 24 24" style="width:16px"><path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg></button>
+        <button title="Duplicar"><svg class="ic" viewBox="0 0 24 24" style="width:16px"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button>
+      </div>
+      <div class="grupo">
+        <button title="Marcador"><svg class="ic" viewBox="0 0 24 24" style="width:16px"><path d="M6 3h12v18l-6-5-6 5z"/></svg></button>
+        <button title="Keyframe"><svg class="ic" viewBox="0 0 24 24" style="width:16px"><path d="m12 3 9 9-9 9-9-9z"/></svg></button>
+      </div>
+      <span class="rot so-editor">3 trilhas · 01:02</span>
+      <span class="rot so-motion" style="display:none">Timeline do motion · alinhada ao vídeo</span>
+      <span class="esp"></span>
+      <span class="rot">Ímã <span class="chave on"></span></span>
+      <span class="rot">Zoom <span class="trilha-d zoom"><b style="width:55%"></b><i style="left:55%"></i></span></span>
+    </div>
+    <div class="regua-l">
+      <div class="tc">00:00:12:04</div>
+      <div class="regua" id="regua"></div>
+    </div>
+    <div class="faixas">
+      <div class="cabecas">
+        <div class="so-editor">
+          <div class="cab"><span class="ico"><svg class="ic" viewBox="0 0 24 24" style="width:15px"><path d="M5 6V4h14v2"/><path d="M12 4v16"/></svg></span>Legenda<span class="mini-ch">●</span></div>
+          <div class="cab"><span class="ico" style="color:var(--motion)"><svg class="ic" viewBox="0 0 24 24" style="width:15px"><path d="M12 3l2.4 5 5.6.8-4 4 1 5.6L12 16l-5 2.4 1-5.6-4-4 5.6-.8z"/></svg></span>Motion<span class="mini-ch">●</span></div>
+          <div class="cab"><span class="ico" style="color:#b4b4ba"><svg class="ic" viewBox="0 0 24 24" style="width:15px"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg></span>Vídeo<span class="mini-ch">●</span></div>
+          <div class="cab"><span class="ico" style="color:var(--audio)"><svg class="ic" viewBox="0 0 24 24" style="width:15px"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>Música<span class="mini-ch">●</span></div>
+        </div>
+        <div class="so-motion" style="display:none">
+          <div class="cab">Grupo</div>
+          <div class="cab" style="color:var(--texto)">Função</div>
+          <div class="cab" style="color:var(--texto)">Nome</div>
+          <div class="cab sub">Opacidade</div>
+          <div class="cab" style="color:var(--texto)">Tarja</div>
+          <div class="cab sub">Posição</div>
+        </div>
+      </div>
+      <div class="pistas">
+        <div class="so-editor">
+          <div class="pista">
+            <div class="clipe texto" style="left:2%;width:22%">Isso foi incrível, mano</div>
+            <div class="clipe texto" style="left:25%;width:18%">Olha isso aqui</div>
+            <div class="clipe texto" style="left:45%;width:26%">Chegando agora!</div>
+          </div>
+          <div class="pista"><div class="clipe motion sel" style="left:26%;width:20%">✦ Tarja de nome</div><div class="clipe motion" style="left:70%;width:14%">✦ Inscreva-se</div></div>
+          <div class="pista">
+            <div class="clipe video" style="left:0;width:48%"><div class="tiras"><div style="background-image:url(img/q1.jpg)"></div><div style="background-image:url(img/q2.jpg)"></div><div style="background-image:url(img/q3.jpg)"></div><div style="background-image:url(img/q4.jpg)"></div><div style="background-image:url(img/q5.jpg)"></div><div style="background-image:url(img/q1.jpg)"></div><div style="background-image:url(img/q2.jpg)"></div><div style="background-image:url(img/q3.jpg)"></div><div style="background-image:url(img/q4.jpg)"></div><div style="background-image:url(img/q5.jpg)"></div><div style="background-image:url(img/q1.jpg)"></div><div style="background-image:url(img/q2.jpg)"></div></div><span class="nome">live-31-10.mp4</span></div>
+            <div class="clipe video" style="left:48.4%;width:40%"><div class="tiras"><div style="background-image:url(img/q6.jpg)"></div><div style="background-image:url(img/q7.jpg)"></div><div style="background-image:url(img/q8.jpg)"></div><div style="background-image:url(img/q6.jpg)"></div><div style="background-image:url(img/q7.jpg)"></div><div style="background-image:url(img/q8.jpg)"></div><div style="background-image:url(img/q6.jpg)"></div><div style="background-image:url(img/q7.jpg)"></div><div style="background-image:url(img/q8.jpg)"></div><div style="background-image:url(img/q6.jpg)"></div></div><span class="nome">Momento 1.mp4</span></div>
+          </div>
+          <div class="pista"><div class="clipe audio" style="left:0;width:88%"><div class="onda" id="onda"></div><span class="nome">♪ trilha-lofi.mp3 · abaixa na fala</span></div></div>
+        </div>
+        <div class="so-motion" style="display:none">
+          <div class="fora" style="left:0;width:26%"></div><div class="fora" style="left:46%;right:0"></div>
+          <div class="pista"><div class="barra-camada" style="left:26%;width:20%"></div></div>
+          <div class="pista"><div class="barra-camada sel" style="left:26%;width:20%"><i class="kf" style="left:12%"></i><i class="kf" style="left:28%"></i></div></div>
+          <div class="pista"><div class="barra-camada sel" style="left:26%;width:20%"><i class="kf sel" style="left:6%"></i><i class="kf sel" style="left:22%"></i><i class="kf" style="left:88%"></i></div></div>
+          <div class="pista sub"><i class="kf sel" style="left:27.2%"></i><i class="kf sel" style="left:30.4%"></i></div>
+          <div class="pista"><div class="barra-camada sel" style="left:26%;width:20%"><i class="kf" style="left:2%"></i><i class="kf" style="left:16%"></i></div></div>
+          <div class="pista sub"><i class="kf" style="left:26.4%"></i><i class="kf" style="left:29.2%"></i></div>
+        </div>
+        <div class="cabecote" style="left:31%"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="vidro demo"><button id="b1" class="on">Editor</button><button id="b2">Motion aberto · 3 escolhidos</button></div>
+
+<script>
+// régua
+const r = document.getElementById('regua');
+for (let s = 0; s <= 62; s += 1) {
+  const x = (s / 62) * 100;
+  if (s % 5 === 0) { const t = document.createElement('span'); t.style.left = x + '%'; t.textContent = '00:' + String(s).padStart(2, '0'); r.appendChild(t); }
+  const m = document.createElement('em'); m.style.left = x + '%'; m.style.height = s % 5 ? '4px' : '8px'; r.appendChild(m);
+}
+// onda
+const o = document.getElementById('onda');
+for (let k = 0; k < 220; k++) { const i = document.createElement('i'); i.style.height = (18 + 70 * Math.abs(Math.sin(k * .37) * Math.cos(k * .11))) + '%'; o.appendChild(i); }
+// troca de estado
+const b1 = document.getElementById('b1'), b2 = document.getElementById('b2');
+function estado(m) {
+  document.body.classList.toggle('motion', m); b1.classList.toggle('on', !m); b2.classList.toggle('on', m);
+  document.querySelectorAll('.so-motion').forEach(e => { if (e.style.display === 'none') e.style.display = m ? (e.classList.contains('gaveta') ? 'flex' : '') : 'none'; else if (!m) e.style.display = 'none'; });
+  document.querySelectorAll('.gaveta > .so-motion').forEach(e => e.style.display = m ? 'flex' : 'none');
+  document.querySelectorAll('.so-editor').forEach(e => e.style.display = m ? 'none' : '');
+  document.querySelector('.gaveta > .so-editor').style.display = m ? 'none' : 'flex';
+}
+b1.onclick = () => estado(false); b2.onclick = () => estado(true);
+if (location.hash === '#motion') estado(true);
+</script>
+</body>
+</html>
