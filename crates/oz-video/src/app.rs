@@ -260,7 +260,7 @@ impl OzVideo {
         let hardware = format!("{:?}", oz_motor::ligar_hardware());
         let args: Vec<String> = std::env::args().collect();
         // abre direto no editor com o exemplo: nos testes e com as opções de conferir a tela
-        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido" | "--reposicionar-demo" | "--musica" | "--cor-demo" | "--voz-demo" | "--ia" | "--ia-feito" | "--rosto-demo"));
+        let exemplo = cfg!(test) || args.iter().any(|a| matches!(a.as_str(), "--exemplo" | "--abrir-motion" | "--efeitos-demo" | "--camada-demo" | "--ia-motion-demo" | "--so-motion" | "--exportar" | "--novo-texto" | "--selecionar-clipe" | "--legendas" | "--legendas-demo" | "--legendas-demo-motion" | "--selecionar-pip" | "--analise" | "--roda" | "--formato-9-16" | "--medir-play" | "--configuracoes" | "--presets" | "--nova-forma" | "--tarja-demo" | "--midia" | "--recorte-demo" | "--transicao-demo" | "--nivel-rapido" | "--reposicionar-demo" | "--musica" | "--cor-demo" | "--voz-demo" | "--ia" | "--ia-feito" | "--rosto-demo"));
         let config = if cfg!(test) { configuracoes::Configuracoes::default() } else { configuracoes::Configuracoes::carregar() };
         let mut sessao = oz_motor::nova_sessao();
         aplicar_config_na_sessao(&mut sessao, &config);
@@ -655,6 +655,45 @@ Fecha com a cidade à noite e o convite para seguir o canal.".into();
                     app.vista = Vista::SoMotion;
                 }
             }
+        }
+        // `--efeitos-demo` (com `--abrir-motion`): dois efeitos no elemento escolhido e os painéis
+        // de efeitos abertos; `--camada-demo`: a aba Camada
+        if args.iter().any(|a| a == "--efeitos-demo") && app.motion.is_some() {
+            let meio = app.motion.as_ref().map(|m| Tick(m.mapa.inicio_clipe.0 + m.mapa.duracao.0 / 2));
+            if let Some(t) = meio {
+                app.cursor = t;
+            }
+            for nome in ["gaussian blur", "glow"] {
+                if let Some(inf) = oz_ponte::efeitos::buscar(nome).first() {
+                    app.aplicar_efeito(inf.id);
+                }
+            }
+            app.pm.esquerda = painel_motion::AbaElementos::Efeitos;
+        }
+        // `--ia-motion-demo` (com `--abrir-motion`): aplica um roteiro de exemplo, como se a IA
+        // tivesse respondido
+        if args.iter().any(|a| a == "--ia-motion-demo") && app.motion.is_some() {
+            let roteiro = r##"{"limpar": true, "elementos": [
+                {"tipo": "nulo", "nome": "Grupo", "x": 0.5, "y": 0.82},
+                {"tipo": "retangulo", "nome": "Tarja", "largura": 0.46, "altura": 0.11, "cantos": 1, "cor": "#7A3CFF", "x": 0.3, "y": 0.82, "pai": "Grupo", "entrada": "deslizar", "efeitos": [{"nome": "Drop Shadow", "parametros": [{"nome": "Distance", "valor": [14]}, {"nome": "Softness", "valor": [30]}]}]},
+                {"tipo": "texto", "nome": "Nome", "texto": "VALTER KOBAYASHI", "tamanho": 0.045, "cor": "#FFFFFF", "x": 0.3, "y": 0.815, "pai": "Grupo", "animacoes": [{"propriedade": "opacidade", "chaves": [{"t": 0.2, "valor": [0], "curva": "saida"}, {"t": 0.6, "valor": [100], "curva": "suave"}]}]},
+                {"tipo": "texto", "nome": "Função", "texto": "diretor de arte", "tamanho": 0.028, "cor": "#E6D9FF", "x": 0.3, "y": 0.86, "pai": "Grupo", "animacoes": [{"propriedade": "opacidade", "chaves": [{"t": 0.35, "valor": [0], "curva": "saida"}, {"t": 0.75, "valor": [100], "curva": "suave"}]}]}
+            ]}"##;
+            if let Err(e) = app.ia_motion_aplicar(roteiro) {
+                app.aviso = Some(e);
+            }
+            let meio = app.motion.as_ref().map(|m| Tick(m.mapa.inicio_clipe.0 + m.mapa.duracao.0 / 2));
+            if let Some(t) = meio {
+                app.cursor = t;
+            }
+            if args.iter().any(|a| a == "--ia-motion-janela") {
+                app.abrir_ia_motion();
+            }
+        }
+        if args.iter().any(|a| a == "--camada-demo") && app.motion.is_some() {
+            app.novo_elemento(oz_ponte::camadas::adicionar_nulo);
+            app.camada_sel = Some(1);
+            app.pm.direita = painel_motion::AbaDireita::Camada;
         }
         // `--ajustar-legenda` (com `--legendas-demo --formato-9-16`): a legenda refeita só no 9:16
         if args.iter().any(|a| a == "--ajustar-legenda") {

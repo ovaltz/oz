@@ -13,6 +13,7 @@
 //!
 //! Os dois motores contam o tempo na mesma unidade (254.016.000.000 ticks por
 //! segundo), então a conversão de tempo é direta.
+#![recursion_limit = "256"]
 
 pub mod adaptar;
 pub mod after;
@@ -22,6 +23,7 @@ pub mod efeitos;
 pub mod formas;
 pub mod legendas;
 pub mod propriedades;
+pub mod roteiro_motion;
 pub mod timeline_motion;
 
 use std::sync::Arc;

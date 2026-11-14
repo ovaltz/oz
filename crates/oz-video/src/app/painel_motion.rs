@@ -7,12 +7,15 @@
 //! - **Camada** (direita): modo de mesclagem, pai, recorte por outra camada, chaves da camada e
 //!   as configurações do motion (fundo, desfoque de movimento).
 //! - **Novo elemento**: sólido, camada de ajuste, nulo e duplicar.
+//! - **Criar com IA**: a pessoa descreve a animação; o Claude devolve um roteiro de motion que
+//!   vira elementos, keyframes e efeitos editáveis (com a chave, direto; sem ela, pelo site).
 
 use std::collections::HashSet;
 
-use effectcraft_keyframe::Value;
+use effectcraft_project::Value;
 use oz_ponte::camadas;
 use oz_ponte::efeitos::{self, Efeito, Info, Param, Tipo as TipoParam};
+use oz_ponte::roteiro_motion;
 
 use super::*;
 
@@ -41,6 +44,28 @@ pub(super) struct PainelMotion {
     fechados: HashSet<u64>,
     /// Parâmetro que está sendo mudado num mesmo gesto (um passo só no Ctrl+Z).
     gesto: Option<u64>,
+    /// Janela "Criar com IA".
+    pub ia: Option<JanelaIaMotion>,
+}
+
+pub(super) enum EstadoIaMotion {
+    Escrevendo,
+    Pedindo(std::sync::mpsc::Receiver<Result<String, String>>),
+}
+
+pub(super) struct JanelaIaMotion {
+    pub pedido: String,
+    /// A resposta colada do site (caminho sem chave).
+    pub resposta: String,
+    pub estado: EstadoIaMotion,
+    pub erro: Option<String>,
+    /// O que foi criado da última vez, e os avisos.
+    pub feito: Option<(usize, Vec<String>)>,
+}
+
+/// A chave do Claude. Nos testes nunca há chave (nada de chamar a API de verdade).
+fn chave_da_ia() -> Option<String> {
+    if cfg!(test) { None } else { ia::chave_salva() }
 }
 
 enum AcaoFx {
@@ -82,11 +107,155 @@ impl OzVideo {
         ui.add_space(12.0);
         match a {
             AbaElementos::Elementos => {
-                self.menu_novo_elemento(ui);
+                ui.horizontal(|ui| {
+                    self.menu_novo_elemento(ui);
+                    if ui.button("Criar com IA").on_hover_text("Descreva a animação; ela chega pronta em elementos editáveis").clicked() {
+                        self.abrir_ia_motion();
+                    }
+                });
+                self.janela_ia_motion(ui.ctx());
                 ui.add_space(10.0);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.painel_esquerdo(ui));
             }
             AbaElementos::Efeitos => self.painel_catalogo_de_efeitos(ui),
+        }
+    }
+
+    pub(super) fn abrir_ia_motion(&mut self) {
+        if self.pm.ia.is_none() {
+            self.pm.ia = Some(JanelaIaMotion { pedido: String::new(), resposta: String::new(), estado: EstadoIaMotion::Escrevendo, erro: None, feito: None });
+        }
+    }
+
+    /// As instruções para o Claude, com os dados do motion aberto.
+    fn instrucoes_ia_motion(&self) -> Option<String> {
+        let m = self.motion.as_ref()?;
+        let cfg = camadas::ler_motion(m.fonte.projeto(), m.fonte.comp())?;
+        let nomes: Vec<String> = m.faixas.iter().map(|f| f.nome.clone()).collect();
+        Some(roteiro_motion::instrucoes(cfg.largura, cfg.altura, cfg.fps, cfg.duracao_seg, &nomes))
+    }
+
+    /// Aplica o roteiro (o JSON que o Claude devolveu) no motion aberto, como um passo do Ctrl+Z.
+    pub(super) fn ia_motion_aplicar(&mut self, resposta: &str) -> Result<roteiro_motion::Resumo, String> {
+        let json_texto = ia::achar_json(resposta).ok_or("Não achei o roteiro na resposta. Copie a resposta inteira do Claude.")?;
+        let roteiro = roteiro_motion::ler(json_texto)?;
+        let mut saida = Err("Nenhum motion aberto.".to_string());
+        self.editar_motion(true, |p, c, _| {
+            saida = roteiro_motion::aplicar(p, c, &roteiro);
+            saida.is_ok()
+        });
+        if saida.is_ok() {
+            self.camada_sel = Some(0);
+            self.keys_sel.clear();
+        }
+        saida
+    }
+
+    fn janela_ia_motion(&mut self, ctx: &egui::Context) {
+        if self.pm.ia.is_none() {
+            return;
+        }
+        let instrucoes = self.instrucoes_ia_motion();
+        let esquema = roteiro_motion::esquema();
+        let tem_chave = chave_da_ia().is_some();
+        let mut aberta = true;
+        let mut aplicar: Option<String> = None;
+        // resposta do pedido direto
+        if let Some(j) = &mut self.pm.ia
+            && let EstadoIaMotion::Pedindo(rx) = &j.estado
+        {
+            match rx.try_recv() {
+                Ok(Ok(texto)) => {
+                    j.estado = EstadoIaMotion::Escrevendo;
+                    aplicar = Some(texto);
+                }
+                Ok(Err(e)) => {
+                    j.estado = EstadoIaMotion::Escrevendo;
+                    j.erro = Some(e);
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(120)),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    j.estado = EstadoIaMotion::Escrevendo;
+                    j.erro = Some("O pedido parou no meio. Tente de novo.".into());
+                }
+            }
+        }
+        let Some(j) = &mut self.pm.ia else { return };
+        egui::Window::new("Criar com IA").open(&mut aberta).collapsible(false).resizable(false).default_width(460.0).default_pos([330.0, 96.0]).show(ctx, |ui| {
+            ui.set_width(460.0);
+            ui.label(egui::RichText::new("Descreva o que você quer ver. O resultado chega em elementos, keyframes e efeitos que você edita como qualquer outro.").size(12.0).color(TEXTO_FRACO));
+            ui.add_space(8.0);
+            let pedindo = matches!(j.estado, EstadoIaMotion::Pedindo(_));
+            ui.add_enabled(!pedindo, egui::TextEdit::multiline(&mut j.pedido).desired_rows(4).desired_width(f32::INFINITY).hint_text("Ex.: tarja de nome com fundo roxo em pílula entrando da esquerda, nome em branco e a função menor embaixo; some no fim"));
+            ui.add_space(10.0);
+            let vazio = j.pedido.trim().is_empty();
+            if pedindo {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(egui::RichText::new("O Claude está desenhando a animação…").color(TEXTO_2));
+                    if ui.button("Cancelar").clicked() {
+                        j.estado = EstadoIaMotion::Escrevendo;
+                    }
+                });
+            } else if tem_chave {
+                if ui.add_enabled(!vazio && instrucoes.is_some(), egui::Button::new("Criar")).clicked()
+                    && let (Some(chave), Some(sistema)) = (chave_da_ia(), instrucoes.clone())
+                {
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let (texto, esquema) = (j.pedido.clone(), esquema.clone());
+                    std::thread::spawn(move || {
+                        let _ = tx.send(ia::pedir_json(&chave, &sistema, &texto, &esquema));
+                    });
+                    j.estado = EstadoIaMotion::Pedindo(rx);
+                    j.erro = None;
+                    j.feito = None;
+                }
+            } else {
+                rotulo(ui, "PELO SITE (SEM CHAVE)");
+                ui.add_space(6.0);
+                ui.label(egui::RichText::new("1. Copie o pedido e cole numa conversa nova em claude.ai.  2. Copie a resposta inteira e cole aqui embaixo.").size(11.5).color(ROTULO));
+                ui.add_space(6.0);
+                if ui.add_enabled(!vazio && instrucoes.is_some(), egui::Button::new("Copiar pedido")).clicked()
+                    && let Some(sistema) = &instrucoes
+                {
+                    ui.ctx().copy_text(ia::pedido_site(sistema, &j.pedido, &esquema));
+                }
+                ui.add_space(6.0);
+                ui.add(egui::TextEdit::multiline(&mut j.resposta).desired_rows(3).desired_width(f32::INFINITY).hint_text("Cole aqui a resposta do Claude"));
+                ui.add_space(6.0);
+                if ui.add_enabled(!j.resposta.trim().is_empty(), egui::Button::new("Usar resposta")).clicked() {
+                    aplicar = Some(j.resposta.clone());
+                }
+                ui.add_space(4.0);
+                ui.label(egui::RichText::new("Com a chave do Claude salva (botão IA no topo do editor) isto vira um clique só.").size(11.0).color(ROTULO));
+            }
+            if let Some(e) = &j.erro {
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new(e).size(12.0).color(Color32::from_rgb(0xE5, 0x8A, 0x6A)));
+            }
+            if let Some((n, avisos)) = &j.feito {
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new(format!("{n} elemento(s) criado(s). Ctrl+Z desfaz tudo de uma vez.")).size(12.0).color(TEXTO));
+                for a in avisos {
+                    ui.label(egui::RichText::new(format!("· {a}")).size(11.0).color(ROTULO));
+                }
+            }
+        });
+        if let Some(resposta) = aplicar {
+            let r = self.ia_motion_aplicar(&resposta);
+            if let Some(j) = &mut self.pm.ia {
+                match r {
+                    Ok(resumo) => {
+                        j.erro = None;
+                        j.feito = Some((resumo.criados, resumo.avisos));
+                        j.resposta.clear();
+                    }
+                    Err(e) => j.erro = Some(e),
+                }
+            }
+        }
+        if !aberta {
+            self.pm.ia = None;
         }
     }
 
@@ -234,7 +403,7 @@ impl OzVideo {
                         alternar = true;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.menu_button("⋯", |ui| {
+                        ui.menu_button("···", |ui| {
                             if ui.add_enabled(k > 0, egui::Button::new("Subir")).clicked() {
                                 acoes.push(AcaoFx::Mover(fx.uid, -1));
                                 ui.close();
@@ -471,7 +640,7 @@ fn linha_parametro(ui: &mut Ui, p: &Param, camadas_do_motion: &[(u64, String)], 
         } else {
             ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
         }
-        ui.label(egui::RichText::new(cortar(&p.nome, 22)).size(11.5).color(TEXTO_FRACO)).on_hover_text(&p.nome);
+        ui.label(egui::RichText::new(cortar(&p.nome, 16)).size(11.5).color(TEXTO_FRACO)).on_hover_text(&p.nome);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match (&p.tipo, &p.valor) {
             (TipoParam::Numero { min, max, casas, sufixo }, Value::Scalar(v)) => {
                 let mut x = *v;
@@ -607,6 +776,34 @@ mod testes {
         h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Desfoque de movimento").click();
         h.run_steps(3);
         assert!(ler(&h).desfoque_movimento);
+    }
+
+    #[test]
+    fn criar_com_ia_pelo_site_aplica_o_roteiro_e_ctrl_z_desfaz_tudo() {
+        let mut h = com_motion_aberto();
+        let n = h.state().motion.as_ref().unwrap().faixas.len();
+        h.get_by_label("Criar com IA").click();
+        h.run_steps(3);
+        assert!(h.state().pm.ia.is_some(), "a janela abre");
+        // a resposta do site vem com texto em volta do JSON
+        let resposta = r##"Aqui está: {"limpar": false, "elementos": [
+            {"tipo": "retangulo", "nome": "Tarja IA", "largura": 0.4, "altura": 0.1, "cantos": 1, "cor": "#7A3CFF", "x": 0.3, "y": 0.8, "entrada": "deslizar"},
+            {"tipo": "texto", "nome": "Nome IA", "texto": "Valter", "tamanho": 0.06, "x": 0.3, "y": 0.8, "efeitos": [{"nome": "Drop Shadow", "parametros": null}]}
+        ]} Espero que goste."##;
+        h.state_mut().pm.ia.as_mut().unwrap().resposta = resposta.into();
+        h.run_steps(2);
+        h.get_by_label("Usar resposta").click();
+        h.run_steps(3);
+        let app = h.state();
+        let nomes: Vec<String> = app.motion.as_ref().unwrap().faixas.iter().map(|f| f.nome.clone()).collect();
+        assert_eq!(nomes.len(), n + 2, "{nomes:?}");
+        assert_eq!(&nomes[..2], ["Nome IA", "Tarja IA"]);
+        assert_eq!(app.pm.ia.as_ref().unwrap().feito.as_ref().map(|f| f.0), Some(2));
+        h.state_mut().desfazer();
+        h.run_steps(2);
+        assert_eq!(h.state().motion.as_ref().unwrap().faixas.len(), n, "um Ctrl+Z tira tudo");
+        // resposta sem roteiro: mensagem clara, nada muda
+        assert!(h.state_mut().ia_motion_aplicar("não sei fazer isso").is_err());
     }
 
     #[test]

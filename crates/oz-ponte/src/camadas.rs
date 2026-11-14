@@ -144,6 +144,49 @@ pub fn escrever(p: &mut EcProject, comp: EcItemId, i: usize, nova: &Config) -> b
         Some((k, kind)) if k < c.layers.len() && k != i => Some(TrackMatte { layer: c.layers[k].id, kind }),
         _ => None,
     };
+    // trocar de pai não tira o elemento do lugar (como no After): a posição é refeita no
+    // espaço do pai novo
+    let pai_antigo = c.layers[i].parent;
+    if pai_antigo != pai {
+        // o pai é lido no meio do motion: é quando a animação de entrada já terminou
+        let quando = effectcraft_time::Tick(c.duration.0 / 2);
+        let antes = pai_antigo.map_or(IDENTIDADE, |id| matriz_no_mundo(c, id, quando));
+        let depois = pai.map_or(IDENTIDADE, |id| matriz_no_mundo(c, id, quando));
+        if let Some(inv) = inversa(depois) {
+            let m = compor(inv, antes);
+            let giro = m[1].atan2(m[0]).to_degrees();
+            let (ex, ey) = (m[0].hypot(m[1]), m[2].hypot(m[3]));
+            let props = &mut c.layers[i].props;
+            let em_todos = |pr: &mut effectcraft_project::Property, f: &dyn Fn(&mut Value)| {
+                f(&mut pr.value);
+                for k in &mut pr.keys {
+                    f(&mut k.value);
+                }
+            };
+            if let Some(pr) = props.prop_mut("transform/position") {
+                em_todos(pr, &|v| match v {
+                    Value::Vec3([x, y, _]) | Value::Vec2([x, y]) => (*x, *y) = aplicar_matriz(m, *x, *y),
+                    _ => {}
+                });
+            }
+            if let Some(pr) = props.prop_mut("transform/rotation") {
+                em_todos(pr, &|v| {
+                    if let Value::Scalar(r) = v {
+                        *r += giro;
+                    }
+                });
+            }
+            if let Some(pr) = props.prop_mut("transform/scale") {
+                em_todos(pr, &|v| match v {
+                    Value::Vec3([x, y, _]) | Value::Vec2([x, y]) => {
+                        *x *= ex;
+                        *y *= ey;
+                    }
+                    _ => {}
+                });
+            }
+        }
+    }
     let l = &mut c.layers[i];
     l.blend_mode = nova.modo;
     l.parent = pai;
@@ -156,6 +199,67 @@ pub fn escrever(p: &mut EcProject, comp: EcItemId, i: usize, nova: &Config) -> b
     l.switches.effects = nova.efeitos_ligados;
     l.switches.three_d = nova.tres_d;
     true
+}
+
+/// Matriz 2D [a, b, c, d, tx, ty]: x' = a·x + c·y + tx; y' = b·x + d·y + ty.
+type Matriz = [f64; 6];
+const IDENTIDADE: Matriz = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+
+fn compor(m: Matriz, n: Matriz) -> Matriz {
+    // primeiro `n`, depois `m`
+    [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]]
+}
+
+fn inversa(m: Matriz) -> Option<Matriz> {
+    let det = m[0] * m[3] - m[1] * m[2];
+    if det.abs() < 1e-9 {
+        return None;
+    }
+    let (a, b, c, d) = (m[3] / det, -m[1] / det, -m[2] / det, m[0] / det);
+    Some([a, b, c, d, -(a * m[4] + c * m[5]), -(b * m[4] + d * m[5])])
+}
+
+fn aplicar_matriz(m: Matriz, x: f64, y: f64) -> (f64, f64) {
+    (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
+}
+
+fn xy(l: &Layer, caminho: &str, padrao: (f64, f64), t: effectcraft_time::Tick) -> (f64, f64) {
+    match l.props.prop(caminho).map(|p| p.value_at(l.layer_time(t))) {
+        Some(Value::Vec3([x, y, _]) | Value::Vec2([x, y])) => (x, y),
+        _ => padrao,
+    }
+}
+
+/// Transformação da camada no instante `t`: posição, rotação, escala e âncora.
+fn matriz_local(l: &Layer, t: effectcraft_time::Tick) -> Matriz {
+    let (px, py) = xy(l, "transform/position", (0.0, 0.0), t);
+    let (ax, ay) = xy(l, "transform/anchor", (0.0, 0.0), t);
+    let (sx, sy) = xy(l, "transform/scale", (100.0, 100.0), t);
+    let rot = match l.props.prop("transform/rotation").map(|p| p.value_at(l.layer_time(t))) {
+        Some(Value::Scalar(r)) => r.to_radians(),
+        _ => 0.0,
+    };
+    let (co, se) = (rot.cos(), rot.sin());
+    let (sx, sy) = (sx / 100.0, sy / 100.0);
+    let m: Matriz = [co * sx, se * sx, -se * sy, co * sy, px, py];
+    compor(m, [1.0, 0.0, 0.0, 1.0, -ax, -ay])
+}
+
+/// A camada `id` no espaço do motion, seguindo a cadeia de pais.
+fn matriz_no_mundo(c: &Comp, id: LayerId, t: effectcraft_time::Tick) -> Matriz {
+    let mut m = IDENTIDADE;
+    let mut atual = Some(id);
+    let mut voltas = 0;
+    while let Some(x) = atual {
+        let Some(l) = c.layers.iter().find(|l| l.id == x) else { break };
+        m = compor(matriz_local(l, t), m);
+        atual = l.parent;
+        voltas += 1;
+        if voltas > c.layers.len() {
+            break;
+        }
+    }
+    m
 }
 
 fn por_no_topo(p: &mut EcProject, comp: EcItemId, l: Layer) -> Option<usize> {
@@ -285,6 +389,32 @@ mod tests {
         base.pai = Some(0);
         escrever(&mut p, comp, 1, &base);
         assert_eq!(ler(&p, comp, 1).unwrap().pai, None);
+    }
+
+    /// Ganhar um pai (e perder) não tira o elemento do lugar na tela.
+    #[test]
+    fn trocar_de_pai_mantem_o_elemento_no_lugar() {
+        let (mut p, comp) = motion_texto(1920, 1080, (30, 1), 3.0, "Filho");
+        adicionar_nulo(&mut p, comp);
+        // o nulo fora do centro, girado e com escala: o caso difícil
+        {
+            let l = &mut p.comp_mut(comp).unwrap().layers[0];
+            l.props.prop_mut("transform/position").unwrap().value = Value::Vec3([300.0, 800.0, 0.0]);
+            l.props.prop_mut("transform/rotation").unwrap().value = Value::Scalar(30.0);
+            l.props.prop_mut("transform/scale").unwrap().value = Value::Vec3([50.0, 50.0, 100.0]);
+        }
+        let caixa = |p: &EcProject| crate::timeline_motion::caixas_camadas(p, comp, effectcraft_time::Tick(effectcraft_time::TICKS_PER_SECOND * 3 / 2)).into_iter().find(|(i, _)| *i == 1).map(|(_, c)| c).unwrap();
+        let centro = |c: [[f64; 2]; 4]| ((c[0][0] + c[2][0]) / 2.0, (c[0][1] + c[2][1]) / 2.0);
+        let antes = centro(caixa(&p));
+        let mut cfg = ler(&p, comp, 1).unwrap();
+        cfg.pai = Some(0);
+        assert!(escrever(&mut p, comp, 1, &cfg));
+        let com_pai = centro(caixa(&p));
+        assert!((antes.0 - com_pai.0).abs() < 2.0 && (antes.1 - com_pai.1).abs() < 2.0, "{antes:?} → {com_pai:?}");
+        cfg.pai = None;
+        assert!(escrever(&mut p, comp, 1, &cfg));
+        let sem_pai = centro(caixa(&p));
+        assert!((antes.0 - sem_pai.0).abs() < 2.0 && (antes.1 - sem_pai.1).abs() < 2.0, "{antes:?} → {sem_pai:?}");
     }
 
     #[test]
