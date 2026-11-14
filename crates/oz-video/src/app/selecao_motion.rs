@@ -169,6 +169,18 @@ impl OzVideo {
         self.editar_motion(true, move |p, c, _| selecao::deslocar(p, c, &sel, dx, dy));
     }
 
+    /// Escalona os escolhidos, de cima para baixo na lista.
+    pub(super) fn escalonar_selecao(&mut self) {
+        let sel = self.selecao();
+        let Some(m) = &self.motion else { return };
+        if sel.len() < 2 {
+            return;
+        }
+        let fps = camadas::ler_motion(m.fonte.projeto(), m.fonte.comp()).map_or(30.0, |c| c.fps).max(1.0);
+        let passo = Tick((filmcraft_time::TICKS_PER_SECOND as f64 * f64::from(self.escalonar_quadros) / fps).round() as i64);
+        self.editar_motion(true, move |p, c, _| oz_ponte::barras::escalonar(p, c, &sel, passo));
+    }
+
     /// Alinha ou distribui os escolhidos. `ao_video`: em relação ao quadro do vídeo.
     pub(super) fn alinhar_selecao(&mut self, modo: Option<Alinhar>, distribuir_h: Option<bool>, ao_video: bool) {
         let Some(m) = &self.motion else { return };
@@ -216,8 +228,8 @@ impl OzVideo {
             1 => caixas.iter().find(|(i, _)| *i == sel[0]).map(|(_, c)| *c),
             _ => selecao::ret_do_grupo(caixas.iter().filter(|(i, _)| sel.contains(i)).map(|(_, c)| c)).map(selecao::cantos_de),
         };
-        let canto_sob = |p: Pos2, c: &selecao::Cantos| c.iter().any(|k| para_tela(*k).distance(p) <= PEGA_ALCA);
-        let girar_sob = |p: Pos2, c: &selecao::Cantos| alca_de_girar(&c.map(para_tela)).is_some_and(|a| a.distance(p) <= PEGA_ALCA);
+        let canto_sob = |p: Pos2, c: &selecao::Cantos| afastar(&c.map(para_tela)).iter().any(|k| k.distance(p) <= PEGA_ALCA);
+        let girar_sob = |p: Pos2, c: &selecao::Cantos| alca_de_girar(&afastar(&c.map(para_tela))).is_some_and(|a| a.distance(p) <= PEGA_ALCA);
 
         let resp = ui.interact(r.expand(PEGA_ALCA + 30.0), ui.id().with("visor-motion"), Sense::click_and_drag());
         if resp.drag_started() || resp.clicked() {
@@ -338,7 +350,7 @@ impl OzVideo {
             _ => selecao::ret_do_grupo(caixas.iter().filter(|(i, _)| sel.contains(i)).map(|(_, c)| c)).map(selecao::cantos_de),
         };
         if let Some(c) = alcas_agora {
-            let pts: Vec<Pos2> = c.iter().map(|k| para_tela(*k)).collect();
+            let pts: Vec<Pos2> = afastar(&c.map(para_tela)).to_vec();
             if sel.len() > 1 {
                 pintor.add(egui::Shape::dashed_line(&[pts[0], pts[1], pts[2], pts[3], pts[0]], Stroke::new(1.2, COR_MOTION), 5.0, 3.0));
             } else {
@@ -399,11 +411,35 @@ impl OzVideo {
             self.alinhar_selecao(a, d, video);
         }
         if sel.len() > 1 {
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                rotulo(ui, "ESCALONAR");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Escalonar").on_hover_text("Cada elemento começa alguns quadros depois do de cima (o de cima fica onde está)").clicked() {
+                        self.escalonar_selecao();
+                    }
+                    let mut q = self.escalonar_quadros as f64;
+                    if ui.add(egui::DragValue::new(&mut q).range(0.0..=60.0).speed(0.2).fixed_decimals(0).suffix(" quadros")).changed() {
+                        self.escalonar_quadros = q.round() as u32;
+                    }
+                });
+            });
             ui.add_space(6.0);
             ui.label(egui::RichText::new(format!("{} elementos escolhidos · escala, rotação e opacidade valem para todos", sel.len())).size(11.0).color(ROTULO));
         }
         ui.add_space(12.0);
     }
+}
+
+/// A caixa das alças um pouco para fora do conteúdo (8 px na tela), para os quadradinhos não
+/// cobrirem as letras.
+fn afastar(c: &[Pos2; 4]) -> [Pos2; 4] {
+    let centro = Pos2::new(c.iter().map(|p| p.x).sum::<f32>() / 4.0, c.iter().map(|p| p.y).sum::<f32>() / 4.0);
+    c.map(|p| {
+        let d = p - centro;
+        let n = d.length();
+        if n < 0.5 { p } else { p + d / n * 8.0 * std::f32::consts::SQRT_2 }
+    })
 }
 
 /// Botão de alinhar com o desenho do alinhamento (sem ícone de fora). Devolve se foi clicado.
@@ -685,6 +721,32 @@ mod testes {
         let cx = oz_ponte::timeline_motion::caixas_camadas(m.fonte.projeto(), m.fonte.comp(), t);
         let esq = |i: usize| selecao::ret_de(&cx.iter().find(|(j, _)| *j == i).unwrap().1)[0];
         assert!((esq(0) - esq(1)).abs() < 1.5, "{} × {}", esq(0), esq(1));
+    }
+
+    #[test]
+    fn escalonar_e_alt_colchete_aparam_na_timeline_do_motion() {
+        let mut h = com_motion_aberto();
+        for t in ["B", "C"] {
+            h.state_mut().novo_elemento(|p, c| oz_ponte::criar::adicionar_texto(p, c, t));
+        }
+        h.run_steps(2);
+        // todos terminam no cursor (Alt+]) e depois escalonam de 3 em 3 quadros
+        h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        h.run_steps(1);
+        let cursor = h.state().cursor;
+        h.key_press_modifiers(Modifiers::ALT, Key::CloseBracket);
+        h.run_steps(2);
+        let fins: Vec<Tick> = h.state().motion.as_ref().unwrap().faixas.iter().map(|f| f.fim).collect();
+        let q = regua::tick(1.0 / 30.0).0;
+        assert!(fins.iter().all(|f| (f.0 - cursor.0).abs() <= q), "{fins:?} × {cursor:?}");
+        h.state_mut().escalonar_selecao();
+        h.run_steps(2);
+        let ini: Vec<Tick> = h.state().motion.as_ref().unwrap().faixas.iter().map(|f| f.inicio).collect();
+        assert!(ini[1].0 > ini[0].0 && ini[2].0 > ini[1].0, "cada um começa depois do de cima: {ini:?}");
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        h.run_steps(2);
+        let volta: Vec<Tick> = h.state().motion.as_ref().unwrap().faixas.iter().map(|f| f.inicio).collect();
+        assert_eq!(volta[0], volta[1], "Ctrl+Z desfaz o escalonar de uma vez");
     }
 
     #[test]

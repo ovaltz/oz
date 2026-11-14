@@ -643,7 +643,9 @@ fn linha_parametro(ui: &mut Ui, p: &Param, camadas_do_motion: &[(u64, String)], 
         } else {
             ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
         }
-        ui.label(egui::RichText::new(cortar(&p.nome, 16)).size(11.5).color(TEXTO_FRACO)).on_hover_text(&p.nome);
+        // o nome usa o espaço que sobra ao lado do controle (sem cortar à toa)
+        let cabe = ((ui.available_width() - 132.0) / 6.3).max(8.0) as usize;
+        ui.label(egui::RichText::new(cortar(&p.nome, cabe)).size(11.5).color(TEXTO_FRACO)).on_hover_text(&p.nome);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match (&p.tipo, &p.valor) {
             (TipoParam::Numero { min, max, casas, sufixo }, Value::Scalar(v)) => {
                 let mut x = *v;

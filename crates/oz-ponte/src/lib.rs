@@ -17,6 +17,7 @@
 
 pub mod adaptar;
 pub mod after;
+pub mod barras;
 pub mod camadas;
 pub mod criar;
 pub mod efeitos;

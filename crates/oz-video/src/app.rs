@@ -249,6 +249,8 @@ pub struct OzVideo {
     sel_motion: Vec<usize>,
     /// ALINHAR: ao vídeo (verdadeiro) ou à seleção.
     alinhar_ao_video: bool,
+    /// ESCALONAR: quadros entre um elemento e o próximo.
+    escalonar_quadros: u32,
     /// Onde a imagem do visor foi desenhada no último quadro (testes).
     visor_tela: Option<Rect>,
     escolha_legendas: EscolhaLegendas,
@@ -371,6 +373,7 @@ impl OzVideo {
             arraste_sel: None,
             sel_motion: Vec::new(),
             alinhar_ao_video: false,
+            escalonar_quadros: 3,
             visor_tela: None,
             escolha_legendas: EscolhaLegendas::default(),
             transcritor_teste: None,
@@ -1717,6 +1720,8 @@ impl OzVideo {
                 let fim = self.regua.x(m.mapa.fim_clipe()).min(pista.right());
                 let mut linhas_camadas: Vec<Rect> = Vec::new();
                 let (proj_m, comp_m, mapa_m) = (m.fonte.projeto(), m.fonte.comp(), m.mapa);
+                let sel_m = self.selecao();
+                let ponteiro = ui.ctx().pointer_hover_pos();
                 for (i, f) in m.faixas.iter().enumerate() {
                     let linha = Rect::from_min_size(Pos2::new(pista.left(), y), vec2(pista.width(), 34.0));
                     linhas_camadas.push(linha);
@@ -1726,8 +1731,35 @@ impl OzVideo {
                     }
                     cab.text(Pos2::new(cabecas.left() + 16.0, linha.center().y), Align2::LEFT_CENTER, cortar(&f.nome, 18), if escolhida { tema::forte(12.5) } else { egui::FontId::proportional(12.5) }, if escolhida { TEXTO } else { TEXTO_2 });
                     linhas_h.hline(corpo.x_range(), linha.top(), Stroke::new(1.0, DIVISOR_FRACO));
-                    let r = Rect::from_x_y_ranges(self.regua.x(f.inicio)..=self.regua.x(f.fim), (linha.top() + 7.0)..=(linha.bottom() - 7.0));
-                    p.rect(r, 5.0, MOTION_BARRA, Stroke::new(1.0, MOTION_BORDA), StrokeKind::Inside);
+                    let (mut ini_b, mut fim_b) = (f.inicio, f.fim);
+                    if let Some(Arraste::Barra { camada, modo, delta, .. }) = &self.arraste
+                        && (*camada == i || (sel_m.contains(camada) && sel_m.contains(&i)))
+                    {
+                        match modo {
+                            ModoBarra::Inicio => ini_b = Tick((ini_b.0 + delta.0).min(fim_b.0)),
+                            ModoBarra::Fim => fim_b = Tick((fim_b.0 + delta.0).max(ini_b.0)),
+                            ModoBarra::Mover => {
+                                ini_b = Tick(ini_b.0 + delta.0);
+                                fim_b = Tick(fim_b.0 + delta.0);
+                            }
+                        }
+                    }
+                    let r = Rect::from_x_y_ranges(self.regua.x(ini_b)..=self.regua.x(fim_b), (linha.top() + 7.0)..=(linha.bottom() - 7.0));
+                    let na_selecao = sel_m.contains(&i);
+                    p.rect(r, 5.0, if na_selecao { SELECIONADO } else { MOTION_BARRA }, Stroke::new(1.0, if na_selecao { TEXTO_FRACO } else { MOTION_BORDA }), StrokeKind::Inside);
+                    if na_selecao {
+                        // pegadores de aparar nas pontas
+                        for x in [r.left() + 3.0, r.right() - 3.0] {
+                            p.rect_filled(Rect::from_center_size(Pos2::new(x, r.center().y), vec2(3.0, r.height() - 8.0)), 1.0, TEXTO_FRACO);
+                        }
+                    }
+                    if let Some(h) = ponteiro
+                        && linha.contains(h)
+                        && self.arraste.is_none()
+                        && ((h.x - r.left()).abs() <= 6.0 || (h.x - r.right()).abs() <= 6.0)
+                    {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+                    }
                     for k in &f.keyframes {
                         let mut t = *k;
                         let selecionado = self.keys_sel.contains(&(i, *k));
@@ -1813,6 +1845,13 @@ impl OzVideo {
                                 self.keys_sel.push((camada, de));
                             }
                             Arraste::Keyframe { camada, de, para, guia }
+                        }
+                        Some(Arraste::Barra { camada, modo, de, delta }) => {
+                            if !self.selecao().contains(&camada) {
+                                self.selecionar_camada(camada, selecao_motion::ModoSel::Unico);
+                            }
+                            self.keys_sel.clear();
+                            Arraste::Barra { camada, modo, de, delta }
                         }
                         _ => match origem {
                             Some(o) if o.y > regua_r.bottom() && linhas_camadas.iter().any(|r| o.y <= r.bottom()) => {
@@ -2115,13 +2154,22 @@ enum Arraste {
     Keyframe { camada: usize, de: Tick, para: Tick, guia: Option<Tick> },
     /// Caixa de seleção de keyframes (arrastar num espaço vazio da timeline do motion).
     Caixa { de: Pos2, ate: Pos2 },
+    /// Barra de uma camada do motion: aparar o começo ou o fim, ou deslizar inteira.
+    Barra { camada: usize, modo: ModoBarra, de: Tick, delta: Tick },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ModoBarra {
+    Inicio,
+    Fim,
+    Mover,
 }
 
 impl Arraste {
     fn guia(&self) -> Option<Tick> {
         match self {
             Arraste::Clipe { guia, .. } | Arraste::Borda { guia, .. } | Arraste::Keyframe { guia, .. } => *guia,
-            Arraste::Cursor | Arraste::Caixa { .. } => None,
+            Arraste::Cursor | Arraste::Caixa { .. } | Arraste::Barra { .. } => None,
         }
     }
 }
@@ -2180,8 +2228,25 @@ impl OzVideo {
     fn comecar_arraste_keyframe(&self, o: Pos2, linhas: &[Rect]) -> Option<Arraste> {
         let m = self.motion.as_ref()?;
         let camada = linhas.iter().position(|r| r.y_range().contains(o.y))?;
-        let k = m.faixas.get(camada)?.keyframes.iter().copied().find(|k| (self.regua.x(*k) - o.x).abs() <= 6.0)?;
-        Some(Arraste::Keyframe { camada, de: k, para: k, guia: None })
+        let f = m.faixas.get(camada)?;
+        if let Some(k) = f.keyframes.iter().copied().find(|k| (self.regua.x(*k) - o.x).abs() <= 6.0) {
+            return Some(Arraste::Keyframe { camada, de: k, para: k, guia: None });
+        }
+        // a barra da camada: pelas pontas apara, pelo meio desliza (como no After)
+        let (x0, x1) = (self.regua.x(f.inicio), self.regua.x(f.fim));
+        // só na altura da barra: a faixa fina em cima e embaixo dela começa a caixa de seleção
+        let linha = linhas[camada];
+        if o.x < x0 - 5.0 || o.x > x1 + 5.0 || o.y < linha.top() + 7.0 || o.y > linha.bottom() - 7.0 {
+            return None;
+        }
+        let modo = if (o.x - x0).abs() <= 6.0 {
+            ModoBarra::Inicio
+        } else if (o.x - x1).abs() <= 6.0 {
+            ModoBarra::Fim
+        } else {
+            ModoBarra::Mover
+        };
+        Some(Arraste::Barra { camada, modo, de: self.regua.tempo(o.x), delta: Tick(0) })
     }
 
     fn continuar_arraste(&mut self, pt: Pos2, linhas: &[(String, Rect)], tolerancia: Tick) {
@@ -2230,6 +2295,12 @@ impl OzVideo {
             Some(Arraste::Caixa { de, .. }) => {
                 self.arraste = Some(Arraste::Caixa { de, ate: pt });
             }
+            Some(Arraste::Barra { camada, modo, de, .. }) => {
+                // encaixa no quadro do vídeo
+                let q = regua::tick(1.0 / self.fps).0.max(1);
+                let d = ((t.0 - de.0) as f64 / q as f64).round() as i64 * q;
+                self.arraste = Some(Arraste::Barra { camada, modo, de, delta: Tick(d) });
+            }
         }
     }
 
@@ -2272,6 +2343,26 @@ impl OzVideo {
                     n > 0
                 });
                 self.keys_sel = grupo.into_iter().map(|(c, t)| (c, Tick(t.0 + delta))).collect();
+                return;
+            }
+            Some(Arraste::Barra { camada, modo, delta, .. }) => {
+                if delta.0 == 0 {
+                    return;
+                }
+                let sel = self.selecao();
+                let alvos = if sel.contains(&camada) { sel } else { vec![camada] };
+                let faixas: Vec<(usize, Tick, Tick)> = alvos.iter().filter_map(|i| self.motion.as_ref().and_then(|m| m.faixas.get(*i)).map(|f| (*i, f.inicio, f.fim))).collect();
+                self.editar_motion(true, move |p, c, mp| {
+                    let mut ok = false;
+                    for (i, ini, fim) in &faixas {
+                        ok |= match modo {
+                            ModoBarra::Inicio => oz_ponte::barras::aparar(p, c, *i, mp, Some(Tick(ini.0 + delta.0)), None),
+                            ModoBarra::Fim => oz_ponte::barras::aparar(p, c, *i, mp, None, Some(Tick(fim.0 + delta.0))),
+                            ModoBarra::Mover => oz_ponte::barras::deslizar(p, c, *i, delta).0 != 0,
+                        };
+                    }
+                    ok
+                });
                 return;
             }
             Some(Arraste::Caixa { de, ate }) => {
@@ -2494,6 +2585,16 @@ impl OzVideo {
                 self.selecionar_todas();
             } else if ctrl && tecla(egui::Key::D) {
                 self.duplicar_selecao();
+            } else if ctx.input(|i| i.modifiers.alt) && (tecla(egui::Key::OpenBracket) || tecla(egui::Key::CloseBracket)) {
+                let comeco = tecla(egui::Key::OpenBracket);
+                let (sel, t) = (self.selecao(), self.cursor);
+                self.editar_motion(true, move |p, c, mp| {
+                    let mut ok = false;
+                    for i in &sel {
+                        ok |= if comeco { oz_ponte::barras::aparar(p, c, *i, mp, Some(t), None) } else { oz_ponte::barras::aparar(p, c, *i, mp, None, Some(t)) };
+                    }
+                    ok
+                });
             } else if ctrl && tecla(egui::Key::CloseBracket) && let Some(i) = self.camada_sel {
                 self.acao_camada(AcaoCamada::Subir(i));
             } else if ctrl && tecla(egui::Key::OpenBracket) && let Some(i) = self.camada_sel {
@@ -3395,7 +3496,7 @@ impl OzVideo {
         rotulo(ui, "TEXTO");
         ui.add_space(4.0);
         let mut novo = atual.clone();
-        let caixa = ui.add(egui::TextEdit::multiline(&mut novo.texto).desired_rows(2).desired_width(f32::INFINITY));
+        let caixa = ui.add(egui::TextEdit::multiline(&mut novo.texto).desired_rows(2).desired_width(ui.available_width() - 2.0 * ui.spacing().button_padding.x));
         if self.focar_texto {
             caixa.request_focus();
             // já seleciona tudo, para a pessoa sair digitando por cima de "Seu texto"
@@ -3444,7 +3545,8 @@ impl OzVideo {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Fonte").color(TEXTO_FRACO));
             let lista = self.fontes.get();
-            egui::ComboBox::from_id_salt("fonte-texto").width(130.0).selected_text(cortar(&novo.fonte, 18)).show_ui(ui, |ui| {
+            let largura_fonte = (ui.available_width() - 72.0 - 3.0 * ui.spacing().item_spacing.x - 20.0).max(70.0);
+            egui::ComboBox::from_id_salt("fonte-texto").width(largura_fonte).selected_text(cortar(&novo.fonte, (largura_fonte / 7.5) as usize)).show_ui(ui, |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.busca_fonte).hint_text("Buscar fonte…").desired_width(180.0));
                 let Some(lista) = lista else {
                     ui.label(egui::RichText::new("Lendo as fontes do Windows…").small().color(TEXTO_FRACO));
@@ -6703,7 +6805,7 @@ impl OzVideo {
         let mut gravar = false;
         rotulo(ui, "TEXTO");
         ui.add_space(6.0);
-        let caixa = ui.add(egui::TextEdit::multiline(&mut t.texto).desired_rows(1).desired_width(f32::INFINITY));
+        let caixa = ui.add(egui::TextEdit::multiline(&mut t.texto).desired_rows(1).desired_width(ui.available_width() - 2.0 * ui.spacing().button_padding.x));
         if caixa.gained_focus() {
             self.gesto_texto = false;
         }
