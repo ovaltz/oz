@@ -253,9 +253,9 @@ Fora por enquanto: 8 Legenda Pulso e 9 Legenda Caixa (precisam de animador por p
 Limite atual: os keyframes ficam em tempo absoluto; o miolo **não** estica com o clipe (precisa de "tempo relativo à entrada/saída" no motor).
 
 ## 9. O que falta no motor (por prioridade)
-1. **Overshoot/mola nas curvas** (stiffness/damping/mass amostrado por quadro + Bézier com y fora de 0–1) — melhora Estalo, Selo, Chamada, Legenda Pulso.
-2. **Animador de texto por palavra e por letra** (intervalo início/fim/deslocamento, escalonar, ordem e aleatório) — libera cascata, máquina de escrever, onda, embaralhar e a legenda pop.
-3. **Legenda: caixa que segue a palavra + páginas por tempo/pausa + antecipação de 1–2 q.**
+1. ✅ **Overshoot/mola nas curvas** — FEITO 14/11 (`oz_ponte::mola`: oscilador amortecido amostrado por quadro; Mola suave/elástica/Quique no editor de curva; Estalo, Selo, Chamada usam). Bézier com y fora de 0–1 continua sem suporte (a mola cobre o caso).
+2. ✅ **Animador de texto por palavra e por letra** — FEITO 14/11 (`oz_ponte::animador_texto` + cartão ANIMAR POR PARTE; presets Cascata e Palavra a Palavra). Falta: onda e embaralhar (dá com Wiggly Selector / Character Offset do motor, não exposto ainda).
+3. ✅ (parcial) **Legenda: caixa que segue a palavra + antecipação de 1 q** — FEITO 14/11 (Legenda Pulso e Caixa). Falta: páginas por tempo (~1,2 s).
 4. **Âncora/ponto de ancoragem editável por preset** (barras crescendo de um lado).
 5. **Trim paths** (desenhar contorno, sublinhado, ícones de linha).
 6. **Tracking/entrelinha animável.**

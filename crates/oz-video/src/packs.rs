@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 /// Pack que vem com o app (não aceita presets novos).
 pub const PACK_EMBUTIDO: &str = "OZ Básico";
 /// Os packs que vêm com o app, na ordem da lista (nenhum aceita presets novos).
-pub const PACKS_EMBUTIDOS: [&str; 2] = [PACK_EMBUTIDO, crate::presets_motion::NOME_PACK];
+pub const PACKS_EMBUTIDOS: [&str; 3] = [PACK_EMBUTIDO, crate::presets_motion::NOME_PACK, crate::presets_motion::NOME_PACK_LOOKS];
 
 fn e_embutido(nome: &str) -> bool {
     PACKS_EMBUTIDOS.contains(&nome)
@@ -185,6 +185,7 @@ pub fn importar(raiz: &Path, arquivo: &Path) -> Result<Pack, String> {
 pub fn garantir_embutido(raiz: &Path) {
     garantir_pack(raiz, PACK_EMBUTIDO, presets_embutidos);
     garantir_pack(raiz, crate::presets_motion::NOME_PACK, crate::presets_motion::presets);
+    garantir_pack(raiz, crate::presets_motion::NOME_PACK_LOOKS, crate::presets_motion::looks);
 }
 
 fn garantir_pack(raiz: &Path, nome_pack: &str, presets: fn() -> Vec<(&'static str, String)>) {

@@ -20,6 +20,8 @@ effectcraft-time = { workspace = true }
 effectcraft-keyframe = { workspace = true }
 effectcraft-color = { workspace = true }
 effectcraft-geom = { workspace = true }
+# caixa de cada palavra (Legenda Caixa)
+effectcraft-path = { git = "https://github.com/storytold/effectcraft", rev = "ef74d82902ba486891b02afa87e42963cc9b84cc" }
 serde_json = { workspace = true }
 serde = { workspace = true }
 

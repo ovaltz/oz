@@ -4871,6 +4871,7 @@ dependencies = [
  "effectcraft-geom",
  "effectcraft-host",
  "effectcraft-keyframe",
+ "effectcraft-path",
  "effectcraft-project",
  "effectcraft-render",
  "effectcraft-time",

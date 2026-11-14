@@ -15,6 +15,7 @@ enum Desenho {
     Presets,
     Ia,
     Analisar,
+    Batida,
     Ajustes,
 }
 
@@ -68,6 +69,10 @@ fn botao(ui: &mut Ui, d: Desenho, nome: &str, ativo: bool, habilitado: bool, dic
             p.add(egui::Shape::closed_line(estrela(c + vec2(5.0, -5.0), 2.8), traco));
         }
         Desenho::Analisar => icones::analisar(p, Rect::from_center_size(c, vec2(15.0, 15.0)), cor),
+        Desenho::Batida => {
+            // pulso: linha reta com dois picos
+            p.add(egui::Shape::line(vec![c + vec2(-8.0, 1.0), c + vec2(-4.0, 1.0), c + vec2(-2.0, -6.0), c + vec2(1.0, 6.0), c + vec2(3.0, -2.0), c + vec2(4.5, 1.0), c + vec2(8.0, 1.0)], traco));
+        }
         Desenho::Ajustes => {
             p.circle_stroke(c, 5.5, traco);
             p.circle_stroke(c, 2.0, traco);
@@ -97,6 +102,7 @@ impl OzVideo {
     pub(super) fn trilho_ferramentas(&mut self, ui: &mut Ui) {
         use icones::Ferramenta as F;
         let timeline = self.motion.is_none();
+        self.atualizar_batidas();
         ui.spacing_mut().item_spacing.y = 2.0;
         ui.add_space(8.0);
         ui.vertical_centered(|ui| {
@@ -155,6 +161,9 @@ impl OzVideo {
             }
             if botao(ui, Desenho::Analisar, "Análise", false, true, "Análise de qualidade: áudio, ritmo, falas e legendas").clicked() {
                 self.abrir_analise();
+            }
+            if botao(ui, Desenho::Batida, "Batida", false, timeline, "Batida: acha o BPM e as batidas da música (marcar, cortar e ímã no painel da música)").clicked() {
+                self.acao_batida();
             }
         });
         let resto = ui.available_height() - 62.0;

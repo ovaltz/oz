@@ -116,7 +116,61 @@ impl OzVideo {
             ui.add_space(6.0);
         }
         if let Some(c) = escolhida {
-            self.editar_motion(true, move |pj, co, mp| curva::escrever(pj, co, i, mp, t, c) > 0);
+            self.editar_motion(true, move |pj, co, mp| {
+                // tira a mola (se houver) antes de voltar à curva de Bézier
+                oz_ponte::mola::remover(pj, co, i, mp, t);
+                curva::escrever(pj, co, i, mp, t, c) > 0
+            });
+        }
+        self.linha_de_mola(ui, i);
+    }
+
+    /// Modelos de mola: o trecho ganha um keyframe por quadro com o movimento da mola (passa do
+    /// destino e assenta); termina exatamente no keyframe seguinte.
+    fn linha_de_mola(&mut self, ui: &mut Ui, i: usize) {
+        let t = self.cursor;
+        let Some(m) = &self.motion else { return };
+        let com_mola = oz_ponte::mola::tem_mola(m.fonte.projeto(), m.fonte.comp(), i, &m.mapa, t);
+        ui.horizontal(|ui| {
+            rotulo(ui, "MOLA");
+            if com_mola {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(egui::RichText::new("com mola").font(tema::mono(10.0)).color(ROTULO));
+                });
+            }
+        });
+        ui.add_space(4.0);
+        let largura = (ui.available_width() - 2.0 * 6.0) / 3.0;
+        let mut escolhida = None;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            for (nome, mola) in oz_ponte::mola::Mola::MODELOS {
+                let (r, resp) = ui.allocate_exact_size(vec2(largura, 46.0), Sense::click());
+                let p = ui.painter();
+                p.rect(r, f32::from(RAIO), if resp.hovered() { SUPERFICIE } else { SUPERFICIE_2 }, Stroke::new(1.0, DIVISOR), StrokeKind::Inside);
+                let mini = Rect::from_min_size(r.min + vec2(8.0, 9.0), vec2(r.width() - 16.0, 14.0));
+                // a forma da mola, com o destino um pouco abaixo do topo (para caber o passe)
+                let pts: Vec<Pos2> = (0..=40)
+                    .map(|k| {
+                        let f = k as f64 / 40.0;
+                        let v = mola.progresso(f) as f32 / 1.35;
+                        Pos2::new(mini.left() + mini.width() * f as f32, mini.bottom() - mini.height() * v)
+                    })
+                    .collect();
+                p.add(egui::Shape::line(pts, Stroke::new(1.3, TEXTO_FRACO)));
+                p.text(Pos2::new(r.center().x, r.bottom() - 6.0), Align2::CENTER_BOTTOM, nome, egui::FontId::proportional(10.5), ROTULO);
+                if resp.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, nome));
+                let resp = resp.on_hover_text("Passa do destino e volta, como uma mola. Termina exatamente no próximo keyframe.");
+                if resp.clicked() {
+                    escolhida = Some(mola);
+                }
+            }
+        });
+        if let Some(mola) = escolhida {
+            self.editar_motion(true, move |pj, co, mp| oz_ponte::mola::aplicar(pj, co, i, mp, t, mola) > 0);
         }
     }
 }
@@ -158,5 +212,36 @@ mod testes {
         h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
         h.run_steps(2);
         assert_eq!(ler(&h), antes);
+    }
+
+    #[test]
+    fn mola_elastica_poe_keyframes_e_ctrl_z_volta() {
+        let mut h = Harness::builder().with_size(egui::vec2(1920.0, 2600.0)).build_eframe(|cc| OzVideo::new(cc));
+        h.run_steps(4);
+        let motion = h.state().trilhas.iter().flat_map(|t| &t.clipes).find(|c| c.tipo == Tipo::Motion).expect("o exemplo tem um motion").clone();
+        h.state_mut().abrir_motion(motion.id);
+        h.run_steps(3);
+        let (i, k) = {
+            let m = h.state().motion.as_ref().unwrap();
+            let (i, f) = m.faixas.iter().enumerate().find(|(_, f)| f.keyframes.len() >= 2).expect("camada animada");
+            (i, f.keyframes[0])
+        };
+        h.state_mut().selecionar_camada(i, selecao_motion::ModoSel::Unico);
+        h.state_mut().cursor = k;
+        h.run_steps(3);
+        let tem = |h: &Harness<'_, OzVideo>| {
+            let app = h.state();
+            let m = app.motion.as_ref().unwrap();
+            oz_ponte::mola::tem_mola(m.fonte.projeto(), m.fonte.comp(), i, &m.mapa, app.cursor)
+        };
+        assert!(!tem(&h));
+        h.get_by_label("Mola elástica").scroll_to_me();
+        h.run_steps(2);
+        h.get_by_label("Mola elástica").click();
+        h.run_steps(3);
+        assert!(tem(&h), "a mola entrou");
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        h.run_steps(2);
+        assert!(!tem(&h), "Ctrl+Z tirou a mola");
     }
 }

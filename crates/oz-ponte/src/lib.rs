@@ -16,6 +16,7 @@
 #![recursion_limit = "256"]
 
 pub mod adaptar;
+pub mod animador_texto;
 pub mod after;
 pub mod barras;
 pub mod camadas;
@@ -24,6 +25,7 @@ pub mod curva;
 pub mod efeitos;
 pub mod formas;
 pub mod legendas;
+pub mod mola;
 pub mod propriedades;
 pub mod roteiro_motion;
 pub mod selecao;

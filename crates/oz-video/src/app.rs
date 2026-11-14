@@ -51,6 +51,9 @@ mod selecao_motion;
 mod trilho;
 mod curva_ui;
 mod barra_timeline;
+mod batidas_ui;
+mod movimentos_ui;
+mod animador_ui;
 
 const ALTURA_TRILHA: f32 = 38.0;
 /// Zoom do visor: limites (fração do tamanho real do vídeo).
@@ -110,6 +113,8 @@ pub struct OzVideo {
     onda: Option<Vec<f32>>,
     /// Onda de cada arquivo de áudio (para os clipes de áudio da timeline).
     ondas: ondas::Ondas,
+    /// Batidas da música e movimentos de câmera (cartões BATIDA e MOVIMENTO).
+    ritmo: batidas_ui::EstadoRitmo,
     onda_chegando: Option<std::sync::mpsc::Receiver<Vec<f32>>>,
     aviso: Option<String>,
     hardware: String,
@@ -296,6 +301,7 @@ impl OzVideo {
             miniaturas: HashMap::new(),
             onda: None,
             ondas: ondas::Ondas::default(),
+            ritmo: Default::default(),
             onda_chegando: None,
             aviso,
             hardware,
@@ -1384,6 +1390,10 @@ impl OzVideo {
         if c.tipo != Tipo::Audio {
             ui.add_space(14.0);
             cartao(ui, |ui| self.painel_transformacao_clipe(ui, &c));
+            if c.tipo == Tipo::Video {
+                ui.add_space(10.0);
+                cartao(ui, |ui| self.painel_movimento(ui, &c));
+            }
         }
         if c.tipo == Tipo::Video {
             ui.add_space(10.0);
@@ -1406,6 +1416,8 @@ impl OzVideo {
         if self.cor_do_clipe(&c) == COR_MUSICA {
             ui.add_space(14.0);
             cartao(ui, |ui| self.painel_musica(ui, &c));
+            ui.add_space(10.0);
+            cartao(ui, |ui| self.painel_batidas(ui, &c));
         }
         if c.tipo != Tipo::Motion {
             ui.add_space(10.0);
@@ -2217,6 +2229,7 @@ impl OzVideo {
     fn alvos_ima(&self, exceto: Option<ClipId>) -> Vec<Tick> {
         let mut v = vec![Tick::ZERO, self.cursor];
         v.extend(edicao::marcadores(&self.sessao).into_iter().map(|(t, _)| t));
+        v.extend(self.alvos_batida());
         for c in self.trilhas.iter().flat_map(|t| &t.clipes).filter(|c| Some(c.id) != exceto) {
             v.push(c.inicio);
             v.push(c.fim);
@@ -2771,6 +2784,7 @@ impl OzVideo {
         ui.add_space(10.0);
         cartao(ui, |ui| self.painel_estilo_legenda(ui));
         cartao(ui, |ui| self.painel_texto(ui, i));
+        cartao(ui, |ui| self.painel_animar_por_parte(ui, i));
         cartao(ui, |ui| self.painel_forma(ui, i));
         cartao(ui, |ui| self.painel_transformar_motion(ui, i));
         cartao(ui, |ui| self.painel_curva_motion(ui, i));

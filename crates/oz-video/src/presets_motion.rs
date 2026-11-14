@@ -10,9 +10,13 @@ use effectcraft_time::{TICKS_PER_SECOND, Tick};
 use oz_ponte::criar::{self, Alinhamento, Sombra};
 use oz_ponte::curva::Curva;
 use oz_ponte::formas::{self, TipoForma};
+use oz_ponte::animador_texto::{self, Efeito as EfeitoParte, Partes, Unidade};
+use oz_ponte::mola::Mola;
 use oz_ponte::{camadas, efeitos};
 
 pub const NOME_PACK: &str = "OZ Motion";
+/// Pack embutido de looks (camadas de ajuste para pôr por cima do vídeo).
+pub const NOME_PACK_LOOKS: &str = "OZ Looks";
 const FPS: f64 = 30.0;
 const W: f64 = 1920.0;
 const H: f64 = 1080.0;
@@ -215,6 +219,21 @@ impl Mo {
         por_chaves(self.prop(nome, cam), chaves, curvas);
     }
 
+    /// Mola de verdade no trecho que começa no keyframe em `de` (quadros): passa do destino e
+    /// assenta exatamente no keyframe seguinte.
+    fn mola(&mut self, nome: &str, prop: &str, de: f64, mola: Mola) {
+        let cam = caminho(prop);
+        let q = TICKS_PER_SECOND / 30;
+        let ok = oz_ponte::mola::no_trecho(self.prop(nome, cam), tick(de), q, mola);
+        assert!(ok, "mola em {nome}/{prop}");
+    }
+
+    /// Animador por parte (letra/palavra/linha) começando no quadro `de`.
+    fn por_parte(&mut self, nome: &str, de: f64, cfg: &animador_texto::Config) -> f64 {
+        let i = self.i(nome);
+        animador_texto::aplicar(&mut self.p, self.comp, i, tick(de), cfg).expect("animador por parte")
+    }
+
     /// Efeito novo na camada; devolve o uid.
     fn efeito(&mut self, nome: &str, id: &str) -> u64 {
         let i = self.i(nome);
@@ -222,9 +241,23 @@ impl Mo {
     }
 
     fn param(&mut self, nome: &str, uid: u64, param: &str) -> &mut Property {
+        fn achar<'a>(g: &'a mut effectcraft_project::PropGroup, m: &str) -> Option<&'a mut Property> {
+            for c in g.children.iter_mut() {
+                match c {
+                    effectcraft_project::Node::Prop(p) if p.match_id == m => return Some(p),
+                    effectcraft_project::Node::Group(sub) => {
+                        if let Some(p) = achar(sub, m) {
+                            return Some(p);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            None
+        }
         let i = self.i(nome);
         let l = &mut self.p.comp_mut(self.comp).unwrap().layers[i];
-        l.props.sub_mut("effects").and_then(|fx| fx.find_group_mut(uid)).and_then(|g| g.get_mut(param)).unwrap_or_else(|| panic!("{nome}: {param}"))
+        l.props.sub_mut("effects").and_then(|fx| fx.find_group_mut(uid)).and_then(|g| achar(g, param)).unwrap_or_else(|| panic!("{nome}: {param}"))
     }
 
     fn param_fixo(&mut self, nome: &str, uid: u64, param: &str, v: V) {
@@ -383,7 +416,9 @@ fn estalo() -> String {
     let pr = m.prop("Título", "transform/anchor");
     pr.value = valor(&pr.value, V::P(0.0, -tam * 0.35));
     m.fixo("Título", "pos", V::P(cx, H / 2.0));
-    m.anim("Título", "esc", &[(0.0, V::P(0.0, 0.0)), (8.0, V::P(112.0, 112.0)), (12.0, V::P(100.0, 100.0)), (f - 8.0, V::P(100.0, 100.0)), (f, V::P(80.0, 80.0))], &[EXPO_SAIDA, SUAVE, LINEAR, SAIDA]);
+    m.anim("Título", "esc", &[(0.0, V::P(0.0, 0.0)), (14.0, V::P(100.0, 100.0)), (f - 8.0, V::P(100.0, 100.0)), (f, V::P(80.0, 80.0))], &[LINEAR, LINEAR, SAIDA]);
+    // pop com mola de verdade (passa ~11% e assenta)
+    m.mola("Título", "esc", 0.0, Mola::POP);
     m.anim("Título", "rot", &[(0.0, V::S(-6.0)), (10.0, V::S(0.0))], &[CHEGADA]);
     m.anim("Título", "opac", &[(0.0, V::S(0.0)), (3.0, V::S(100.0)), (f - 8.0, V::S(100.0)), (f, V::S(0.0))], &[LINEAR, LINEAR, SAIDA]);
     m.desfoque_movimento("Título");
@@ -460,7 +495,8 @@ fn selo_redondo() -> String {
     let tx = cx + d / 2.0 + 30.0;
     m.texto("Nome", "Nome Sobrenome", 48.0, BRANCO, "Bold", Alinhamento::Esquerda, tx, cy - 4.0);
     m.texto("Cargo", "Cargo ou função", 32.0, CINZA, "Medium", Alinhamento::Esquerda, tx, cy + 36.0);
-    m.anim("Círculo", "esc", &[(0.0, V::P(0.0, 0.0)), (6.0, V::P(110.0, 110.0)), (9.0, V::P(100.0, 100.0)), (f - 8.0, V::P(100.0, 100.0)), (f, V::P(0.0, 0.0))], &[EXPO_SAIDA, SUAVE, LINEAR, SAIDA]);
+    m.anim("Círculo", "esc", &[(0.0, V::P(0.0, 0.0)), (14.0, V::P(100.0, 100.0)), (f - 8.0, V::P(100.0, 100.0)), (f, V::P(0.0, 0.0))], &[LINEAR, LINEAR, SAIDA]);
+    m.mola("Círculo", "esc", 0.0, Mola::POP);
     m.anim("Barra", "esc", &[(6.0, V::P(0.0, 100.0)), (16.0, V::P(100.0, 100.0)), (f - 12.0, V::P(100.0, 100.0)), (f - 4.0, V::P(0.0, 100.0))], &[GAVETA, LINEAR, SAIDA]);
     for (nome, ent, sai) in [("Nome", 10.0, f - 14.0), ("Cargo", 13.0, f - 16.0)] {
         let (x, y) = m.pos(nome);
@@ -578,7 +614,8 @@ fn chamada() -> String {
     m.desenho("Ícone", &[[-11.0, -16.0], [17.0, 0.0], [-11.0, 16.0]], BRANCO, ix + 2.0, cy);
     m.texto("Texto", "Saiba mais", 52.0, PRETO, "Bold", Alinhamento::Centro, cx + 36.0, base(cy, 52.0));
     m.nulo("Grupo", cx, cy);
-    m.anim("Botão", "esc", &[(0.0, V::P(0.0, 0.0)), (7.0, V::P(110.0, 110.0)), (10.0, V::P(100.0, 100.0))], &[EXPO_SAIDA, SUAVE]);
+    m.anim("Botão", "esc", &[(0.0, V::P(0.0, 0.0)), (14.0, V::P(100.0, 100.0))], &[LINEAR]);
+    m.mola("Botão", "esc", 0.0, Mola::POP);
     m.anim("Ícone", "rot", &[(4.0, V::S(-20.0)), (14.0, V::S(0.0))], &[CHEGADA]);
     m.anim("Fundo do ícone", "esc", &[(4.0, V::P(0.0, 0.0)), (12.0, V::P(100.0, 100.0))], &[CHEGADA_FORTE]);
     m.anim("Ícone", "opac", &[(4.0, V::S(0.0)), (10.0, V::S(100.0)), (f - 9.0, V::S(100.0)), (f, V::S(0.0))], &[SUAVE, LINEAR, SAIDA]);
@@ -596,7 +633,51 @@ fn chamada() -> String {
     m.fim()
 }
 
-/// Os 13 presets do pack, na ordem do repertório.
+/// 17. Título por letra: cada letra sobe de baixo com um desfoque leve, 1,5 q depois da anterior.
+fn cascata() -> String {
+    let mut m = Mo::novo(120.0);
+    let f = m.q;
+    let tam = 130.0;
+    let (cx, y) = (W / 2.0, base(H / 2.0, tam));
+    m.texto("Título", "SEU TÍTULO", tam, BRANCO, "Bold", Alinhamento::Centro, cx, y);
+    m.mudar_texto("Título", |t| t.espacamento = 10.0);
+    m.sombra("Título", SOMBRA_TITULO);
+    let mut cfg = animador_texto::Config::novo(Unidade::Letra, EfeitoParte::Subir);
+    cfg.partes = Partes { opacidade: 0.0, y: 0.55, desfoque: 0.08, ..Partes::NADA };
+    cfg.atraso = 1.5;
+    cfg.duracao = 14.0;
+    m.por_parte("Título", 0.0, &cfg);
+    m.anim("Título", "opac", &[(f - 10.0, V::S(100.0)), (f, V::S(0.0))], &[SAIDA]);
+    m.fim()
+}
+
+/// 18. Frase palavra a palavra: cada palavra cresce de 70% e aparece, 4 q depois da anterior.
+fn palavra_a_palavra() -> String {
+    let mut m = Mo::novo(120.0);
+    let f = m.q;
+    let tam = 96.0;
+    let (cx, y) = (W / 2.0, base(H / 2.0, tam));
+    m.texto("Frase", "Uma palavra de cada vez", tam, BRANCO, "SemiBold", Alinhamento::Centro, cx, y);
+    m.sombra("Frase", SOMBRA_TITULO);
+    let mut cfg = animador_texto::Config::novo(Unidade::Palavra, EfeitoParte::Escalar);
+    cfg.partes = Partes { opacidade: 0.0, escala: 70.0, y: 0.15, ..Partes::NADA };
+    cfg.atraso = 4.0;
+    cfg.duracao = 10.0;
+    m.por_parte("Frase", 0.0, &cfg);
+    // a escala de cada palavra em volta do meio dela
+    let i = m.i("Frase");
+    let l = &mut m.p.comp_mut(m.comp).unwrap().layers[i];
+    if let Some(pr) = l.props.prop_mut("text/moreOptions/anchorGrouping") {
+        pr.value = Value::Enum(1);
+    }
+    if let Some(pr) = l.props.prop_mut("text/moreOptions/groupingAlignment") {
+        pr.value = Value::Vec2([0.0, -35.0]);
+    }
+    m.anim("Frase", "opac", &[(f - 9.0, V::S(100.0)), (f, V::S(0.0))], &[SAIDA]);
+    m.fim()
+}
+
+/// Os presets do pack, na ordem do repertório.
 pub fn presets() -> Vec<(&'static str, String)> {
     vec![
         ("Linha Firme", linha_firme()),
@@ -612,6 +693,89 @@ pub fn presets() -> Vec<(&'static str, String)> {
         ("Cortina Viva", cortina_viva()),
         ("Assinatura", assinatura()),
         ("Chamada", chamada()),
+        ("Cascata", cascata()),
+        ("Palavra a Palavra", palavra_a_palavra()),
+    ]
+}
+
+/// Um look: só uma camada de ajuste ("Look") com os efeitos, do tamanho do vídeo, para pôr por
+/// cima do clipe. 5 s (estica com o clipe).
+fn look(montar: impl FnOnce(&mut Mo)) -> String {
+    let mut m = Mo::novo(150.0);
+    camadas::adicionar_ajuste(&mut m.p, m.comp).unwrap();
+    criar::renomear_camada(&mut m.p, m.comp, 0, "Look");
+    montar(&mut m);
+    m.fim()
+}
+
+fn fixos(m: &mut Mo, uid: u64, params: &[(&str, V)]) {
+    for (p, v) in params {
+        m.param_fixo("Look", uid, p, *v);
+    }
+}
+
+/// O pack OZ Looks: looks de pós-produção feitos com efeitos do motor.
+pub fn looks() -> Vec<(&'static str, String)> {
+    vec![
+        ("Brilho Estourado", look(|m| {
+            let g = m.efeito("Look", "ec.stylize.glow");
+            fixos(m, g, &[("threshold", V::S(55.0)), ("radius", V::S(70.0)), ("intensity", V::S(1.4))]);
+            let e = m.efeito("Look", "ec.color.exposure");
+            fixos(m, e, &[("exposure", V::S(0.25))]);
+        })),
+        ("Filme Antigo", look(|m| {
+            let l = m.efeito("Look", "ec.color.lumetri");
+            fixos(m, l, &[("fadedFilm", V::S(45.0)), ("saturation", V::S(65.0)), ("temperature", V::S(25.0)), ("contrast", V::S(-10.0))]);
+            let g = m.efeito("Look", "ec.noise.addgrain");
+            fixos(m, g, &[("intensity", V::S(0.7)), ("size", V::S(1.4))]);
+            let pr = m.param("Look", g, "monochromatic");
+            pr.value = Value::Bool(true);
+            let v = m.efeito("Look", "ec.stylize.ccvignette");
+            fixos(m, v, &[("amount", V::S(60.0))]);
+            let pr = m.param("Look", v, "center");
+            pr.value = Value::Vec2([W / 2.0, H / 2.0]);
+        })),
+        ("Glitch Digital", look(|m| {
+            let f = m.q;
+            let g = m.efeito("Look", "ec.vr.digitalglitch");
+            fixos(m, g, &[("masterAmplitude", V::S(60.0)), ("scanlines", V::S(15.0))]);
+            m.param_anim("Look", g, "distortionEvolution", &[(0.0, V::S(0.0)), (f, V::S(1440.0))], &[LINEAR]);
+            let c = m.efeito("Look", "ec.vr.chromaticaberrations");
+            fixos(m, c, &[("aberrationRed", V::S(14.0)), ("aberrationBlue", V::S(-14.0))]);
+        })),
+        ("Sonho", look(|m| {
+            let g = m.efeito("Look", "ec.stylize.glow");
+            fixos(m, g, &[("threshold", V::S(35.0)), ("radius", V::S(140.0)), ("intensity", V::S(0.7))]);
+            let l = m.efeito("Look", "ec.color.lumetri");
+            fixos(m, l, &[("saturation", V::S(85.0)), ("exposure", V::S(0.15)), ("contrast", V::S(-15.0))]);
+        })),
+        ("Cor Quente", look(|m| {
+            let l = m.efeito("Look", "ec.color.lumetri");
+            fixos(m, l, &[("temperature", V::S(35.0)), ("saturation", V::S(110.0))]);
+            let p = m.efeito("Look", "ec.color.photofilter");
+            fixos(m, p, &[("density", V::S(25.0))]);
+        })),
+        ("Cor Fria", look(|m| {
+            let l = m.efeito("Look", "ec.color.lumetri");
+            fixos(m, l, &[("temperature", V::S(-20.0)), ("saturation", V::S(95.0))]);
+            let p = m.efeito("Look", "ec.color.photofilter");
+            // "Cooling Filter (80)" (o 0 é o de esquentar)
+            m.param("Look", p, "filter").value = Value::Enum(3);
+            fixos(m, p, &[("density", V::S(22.0))]);
+        })),
+        ("Preto e Branco Contrastado", look(|m| {
+            m.efeito("Look", "ec.color.blackwhite");
+            let b = m.efeito("Look", "ec.color.brightnesscontrast");
+            fixos(m, b, &[("contrast", V::S(70.0))]);
+        })),
+        ("Vinheta Cinema", look(|m| {
+            let v = m.efeito("Look", "ec.stylize.ccvignette");
+            fixos(m, v, &[("amount", V::S(85.0))]);
+            let pr = m.param("Look", v, "center");
+            pr.value = Value::Vec2([W / 2.0, H / 2.0]);
+            let l = m.efeito("Look", "ec.color.lumetri");
+            fixos(m, l, &[("contrast", V::S(15.0)), ("saturation", V::S(90.0))]);
+        })),
     ]
 }
 
@@ -620,7 +784,7 @@ mod tests {
     use super::*;
 
     /// Camadas que cada preset precisa ter (de qualquer ordem).
-    const CAMADAS: [(&str, &[&str]); 13] = [
+    const CAMADAS: [(&str, &[&str]); 15] = [
         ("Linha Firme", &["Título"]),
         ("Foco Lento", &["Título"]),
         ("Degraus", &["Linha 1", "Linha 2", "Linha 3", "Recorte 1", "Recorte 2", "Recorte 3"]),
@@ -634,6 +798,8 @@ mod tests {
         ("Cortina Viva", &["Faixa 1", "Faixa 2", "Faixa 3"]),
         ("Assinatura", &["Fundo", "Linha", "Logo", "Palavra 1", "Palavra 2", "Brilho", "Recorte do brilho", "Grupo"]),
         ("Chamada", &["Botão", "Fundo do ícone", "Ícone", "Texto", "Grupo"]),
+        ("Cascata", &["Título"]),
+        ("Palavra a Palavra", &["Frase"]),
     ];
 
     fn fonte(arq: &str) -> oz_ponte::FonteMotion {
@@ -656,12 +822,12 @@ mod tests {
     }
 
     #[test]
-    fn pack_oz_motion_vem_depois_do_basico_com_os_13() {
+    fn pack_oz_motion_vem_depois_do_basico_com_os_15() {
         let r = std::env::temp_dir().join(format!("oz-video-packs-ozmotion-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&r);
         crate::packs::garantir_embutido(&r);
         let packs = crate::packs::listar(&r);
-        assert_eq!(packs.iter().map(|p| p.nome.as_str()).collect::<Vec<_>>(), vec![crate::packs::PACK_EMBUTIDO, NOME_PACK]);
+        assert_eq!(packs.iter().map(|p| p.nome.as_str()).collect::<Vec<_>>(), vec![crate::packs::PACK_EMBUTIDO, NOME_PACK, NOME_PACK_LOOKS]);
         assert!(packs[1].embutido());
         let mut nomes: Vec<String> = packs[1].presets.iter().map(|p| p.nome.clone()).collect();
         let mut esperados: Vec<String> = CAMADAS.iter().map(|(n, _)| n.to_string()).collect();
@@ -673,14 +839,16 @@ mod tests {
         // apagar um preset: volta
         std::fs::remove_file(&packs[1].presets[0].arquivo).unwrap();
         crate::packs::garantir_embutido(&r);
-        assert_eq!(crate::packs::listar(&r)[1].presets.len(), 13);
+        assert_eq!(crate::packs::listar(&r)[1].presets.len(), 15);
+        assert_eq!(crate::packs::listar(&r)[2].presets.len(), looks().len());
+        assert!(crate::packs::listar(&r)[2].embutido());
         let _ = std::fs::remove_dir_all(r);
     }
 
     #[test]
     fn cada_preset_abre_tem_as_camadas_e_anima() {
         let todos = presets();
-        assert_eq!(todos.len(), 13);
+        assert_eq!(todos.len(), 15);
         for (nome, arq) in &todos {
             let (p, comp) = oz_ponte::ler_arquivo(arq.as_bytes()).unwrap_or_else(|e| panic!("{nome}: {e}"));
             let c = p.comp(comp).unwrap();
@@ -724,6 +892,126 @@ mod tests {
             for (rotulo, q) in quais {
                 let fr = quadro(&f, q, 0.5);
                 png(&pasta.join(format!("{nome} - {rotulo}.png")), fr.width as usize, fr.height as usize, pixels(&fr));
+            }
+        }
+    }
+
+    /// Base de teste para os looks: faixas de cor, um círculo claro e um tom de pele, embaixo do look.
+    fn com_base(arq: &str) -> oz_ponte::FonteMotion {
+        let (mut p, comp) = oz_ponte::ler_arquivo(arq.as_bytes()).unwrap();
+        let cores: [[f32; 4]; 6] = [[0.85, 0.2, 0.2, 1.0], [0.95, 0.7, 0.2, 1.0], [0.25, 0.7, 0.35, 1.0], [0.2, 0.45, 0.9, 1.0], [0.55, 0.3, 0.8, 1.0], [0.1, 0.1, 0.12, 1.0]];
+        // cada peça nova vai para o fundo: as elipses entram primeiro para ficar por cima das faixas
+        let mut pecas: Vec<(TipoForma, [f64; 2], [f32; 4], f64, f64)> = vec![(TipoForma::Elipse, [420.0, 420.0], [0.97, 0.97, 0.95, 1.0], W * 0.3, H * 0.45), (TipoForma::Elipse, [360.0, 360.0], [0.86, 0.66, 0.52, 1.0], W * 0.7, H * 0.55)];
+        pecas.extend(cores.iter().enumerate().map(|(k, c)| (TipoForma::Retangulo, [W / 6.0 + 2.0, H], *c, W / 12.0 + k as f64 * W / 6.0, H / 2.0)));
+        for (tipo, tam, cor, x, y) in pecas {
+            formas::adicionar_forma(&mut p, comp, tipo).unwrap();
+            let mut f = formas::ler_forma(&p, comp, 0).unwrap();
+            (f.largura, f.altura, f.arredondamento, f.cor) = (tam[0], tam[1], 0.0, cor);
+            formas::escrever_forma(&mut p, comp, 0, &f);
+            let l = &mut p.comp_mut(comp).unwrap().layers[0];
+            for (cam, v) in [("transform/position", Value::Vec3([x, y, 0.0])), ("transform/scale", Value::Vec3([100.0, 100.0, 100.0])), ("transform/opacity", Value::Scalar(100.0)), ("transform/rotation", Value::Scalar(0.0))] {
+                let pr = l.props.prop_mut(cam).unwrap();
+                pr.keys.clear();
+                pr.value = pr.value.with_components(&v.components()[..pr.value.dims()]);
+            }
+            let n = p.comp(comp).unwrap().layers.len();
+            criar::mover_camada(&mut p, comp, 0, n - 1);
+        }
+        oz_ponte::FonteMotion::new("t", std::sync::Arc::new(p), comp).unwrap()
+    }
+
+    /// Um look sem efeitos (a base pura).
+    fn sem_look() -> String {
+        let (mut p, comp) = oz_ponte::ler_arquivo(looks()[0].1.as_bytes()).unwrap();
+        if let Some(fx) = p.comp_mut(comp).unwrap().layers[0].props.sub_mut("effects") {
+            fx.children.clear();
+        }
+        oz_ponte::escrever_arquivo(&p, comp)
+    }
+
+    #[test]
+    fn cada_look_e_uma_camada_de_ajuste_que_muda_a_imagem() {
+        let todos = looks();
+        assert_eq!(todos.len(), 8);
+        let base = com_base(&sem_look());
+        let px_base = pixels(&quadro(&base, 30.0, 0.25)).to_vec();
+        for (nome, arq) in &todos {
+            let (p, comp) = oz_ponte::ler_arquivo(arq.as_bytes()).unwrap_or_else(|e| panic!("{nome}: {e}"));
+            let c = p.comp(comp).unwrap();
+            assert_eq!(c.layers.len(), 1, "{nome}");
+            assert_eq!(c.layers[0].name, "Look");
+            assert!(c.layers[0].switches.adjustment, "{nome}: é camada de ajuste");
+            assert!(c.layers[0].props.sub("effects").is_some_and(|fx| fx.groups().count() >= 1), "{nome}: tem efeitos");
+            let f = com_base(arq);
+            let px = pixels(&quadro(&f, 30.0, 0.25)).to_vec();
+            let dif: f32 = px.iter().zip(&px_base).map(|(a, b)| (a - b).abs()).sum::<f32>() / px.len() as f32;
+            assert!(dif > 0.01, "{nome}: o look não mudou a imagem ({dif})");
+        }
+    }
+
+    #[test]
+    fn estalo_selo_e_chamada_passam_do_destino_com_mola() {
+        for (nome, camada) in [("Estalo", "Título"), ("Selo Redondo", "Círculo"), ("Chamada", "Botão")] {
+            let arq = presets().into_iter().find(|(n, _)| *n == nome).unwrap().1;
+            let (p, comp) = oz_ponte::ler_arquivo(arq.as_bytes()).unwrap();
+            let l = p.comp(comp).unwrap().layers.iter().find(|l| l.name == camada).unwrap();
+            let e = l.props.prop("transform/scale").unwrap();
+            let maior = (0..20).map(|q| e.value_at(tick(q as f64)).components()[0]).fold(0.0, f64::max);
+            // o destino é o valor em q 14 (com pai, a escala guardada é compensada pelo pai)
+            let destino = e.value_at(tick(14.0)).components()[0];
+            assert!(maior > destino * 1.08, "{nome}: {maior} × {destino}");
+            assert!((e.value_at(tick(20.0)).components()[0] - destino).abs() < 1e-6, "{nome}: assenta no destino");
+        }
+    }
+
+    #[test]
+    fn cascata_mostra_as_letras_em_momentos_diferentes() {
+        let arq = presets().into_iter().find(|(n, _)| *n == "Cascata").unwrap().1;
+        let f = fonte(&arq);
+        let alfa_por_lado = |q: f64| {
+            let fr = quadro(&f, q, 0.25);
+            let px = pixels(&fr);
+            let w = fr.width as usize;
+            let (mut e, mut d) = (0.0f32, 0.0f32);
+            for (k, p) in px.chunks(4).enumerate() {
+                if (k % w) < w / 2 { e += p[3] } else { d += p[3] }
+            }
+            (e, d)
+        };
+        let (e, d) = alfa_por_lado(8.0);
+        assert!(e > d * 2.0 + 1.0, "a esquerda chega antes: {e} × {d}");
+        let (e2, d2) = alfa_por_lado(60.0);
+        assert!((e2 - d2).abs() < (e2 + d2) * 0.3, "no meio está tudo lá: {e2} × {d2}");
+    }
+
+    /// Conferência visual da 2ª rodada: `cargo test -p oz-video presets2_png -- --ignored` grava em
+    /// C:\jtmp\presets2 (looks sobre uma base colorida, presets com mola e por parte, legendas novas).
+    #[test]
+    #[ignore]
+    fn presets2_png() {
+        let pasta = std::path::Path::new(r"C:\jtmp\presets2");
+        std::fs::create_dir_all(pasta).unwrap();
+        let grava = |nome: &str, fr: &filmcraft_frame::VideoFrame| png(&pasta.join(format!("{nome}.png")), fr.width as usize, fr.height as usize, pixels(fr));
+        let base = com_base(&sem_look());
+        grava("Look - (base sem look)", &quadro(&base, 30.0, 0.5));
+        for (nome, arq) in looks() {
+            grava(&format!("Look - {nome}"), &quadro(&com_base(&arq), 30.0, 0.5));
+        }
+        for (nome, qs) in [("Estalo", vec![3.0, 5.0, 8.0, 14.0]), ("Selo Redondo", vec![4.0, 7.0, 20.0]), ("Chamada", vec![4.0, 7.0, 20.0]), ("Cascata", vec![4.0, 8.0, 14.0, 30.0]), ("Palavra a Palavra", vec![3.0, 8.0, 14.0, 30.0])] {
+            let arq = presets().into_iter().find(|(n, _)| *n == nome).unwrap().1;
+            let f = fonte(&arq);
+            for q in qs {
+                grava(&format!("{nome} - q{q}"), &quadro(&f, q, 0.5));
+            }
+        }
+        let s = |x: f64| filmcraft_time::Tick((x * filmcraft_time::TICKS_PER_SECOND as f64) as i64);
+        let falas: Vec<oz_ponte::legendas::Palavra> = [("isso", 0.0, 0.4), ("muda", 0.4, 0.8), ("tudo", 0.8, 1.3)].iter().map(|(t, a, b)| oz_ponte::legendas::Palavra { texto: (*t).into(), inicio: s(*a), fim: s(*b) }).collect();
+        for id in ["pulso", "caixa"] {
+            let est = oz_ponte::legendas::presets().into_iter().find(|p| p.id == id).unwrap().estilo;
+            let (p, comp, _) = oz_ponte::legendas::motion_legendas(1080, 1920, (30, 1), &falas, &est).unwrap();
+            let f = oz_ponte::FonteMotion::new("t", std::sync::Arc::new(p), comp).unwrap();
+            for q in [1.0, 3.0, 11.0, 13.0, 26.0] {
+                grava(&format!("Legenda {id} - q{q}"), &quadro(&f, q, 0.5));
             }
         }
     }

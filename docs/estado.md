@@ -143,6 +143,35 @@ Instalado como **0.1.4** neste PC (não publicado). Tudo no Git, 165 + 81 testes
 
 **Falta (pelo relatório do agente):** máscaras; animadores de texto por letra/palavra; cores mestras do preset; pick whip do Pai; nomes dos efeitos (inglês × português: dono decide); tela inicial no visual v2; sistema de presets com entrada/saída/efeito (estudo Mister Horse).
 
+## Batidas e movimentos de câmera (14/11, noite)
+
+- **Batidas** (`crates/oz-video/src/batidas.rs`, ideia do librosa/ISC reescrita em Rust, FFT própria, sem dependência nova): envelope de ataques (fluxo espectral), BPM por autocorrelação (preferência perto de 120) e batidas por programação dinâmica. Roda numa thread com progresso e cancelar. Testes com cliques sintéticos a 90/120/140 BPM, com e sem ruído.
+- **Cartão BATIDA** no clipe de música (`app/batidas_ui.rs`) e botão **Batida** no trilho: "Achar as batidas", BPM, "A cada 1/2/4", "Marcar batidas" (marcadores, um Ctrl+Z), "Cortar na batida" no vídeo escolhido (um Ctrl+Z) e "Ímã nas batidas".
+- **Movimentos de câmera** (`movimentos.rs`, ideias das receitas do video-shotcraft/Apache-2.0, nomes e números nossos): 22 movimentos (zoom lento/saindo, soco, panorâmicas, subir/descer, deriva, tremor de mão/impacto, batida, giro, zoom dramático, respiro, aproximação, paralaxe, chicote entrada/saída com desfoque direcional, mergulho entrada/saída, balanço, zoom em degraus). Cartão **MOVIMENTO** (`app/movimentos_ui.rs`) em vídeo/imagem: intensidade 0–200%, "Sincronizar com batidas" (Soco, Batida, Tremor de impacto, Zoom em degraus), Aplicar/Tirar, um passo no Ctrl+Z.
+- Falta: teste do dono com música real (roteiro em `docs/testes/roteiro-batidas-movimentos.md`); prévia do caminho do movimento; batidas guardadas só enquanto o app está aberto (não vão para o `.ozvideo`).
+
+## Mola, animador de texto, legendas e looks (14/11, noite)
+
+- **Mola** (`oz_ponte::mola`): oscilador amortecido (rigidez/amortecimento) amostrado em um keyframe
+  por quadro entre o keyframe no cursor e o próximo; termina exatamente no destino. Modelos Mola
+  suave, Mola elástica, Quique (+ POP para presets). Linha "MOLA" no editor de curva; escolher
+  uma curva de Bézier tira a mola. Ctrl+Z desfaz.
+- **Animar por parte** (`oz_ponte::animador_texto`): animador de texto do After com seletor em
+  rampa (Offset animado); letra/palavra/linha, Subir/Aparecer/Desfocar/Escalar/Máquina de escrever,
+  atraso, duração, ordem (esquerda, direita, centro, aleatória). Cartão "ANIMAR POR PARTE" no painel
+  do texto (`app/animador_ui.rs`, fechado por padrão). Limite: duração de cada parte ≤ N × atraso.
+- **Legendas Pulso e Caixa** (galeria de legendas): Pulso = página com pop 80→105→100 e palavra
+  falada com cor + 100→112→108 por animador de texto, 1 q antes da fala; Caixa = retângulo
+  arredondado que desliza até a palavra em 3 q.
+- **Presets**: Estalo, Selo Redondo e Chamada com mola de verdade; novos Cascata (por letra) e
+  Palavra a Palavra (por palavra) no OZ Motion (15). Pack embutido novo **OZ Looks** (8 camadas de
+  ajuste). Fichas em `docs/testes/presets-oz-motion.md`; imagens em `C:\jtmp\presets2`
+  (`cargo test -p oz-video presets2_png -- --ignored`).
+- **Criar com IA**: regras do repertório nas instruções; curvas mola_suave/mola_elastica/quique e
+  `por_parte` no roteiro.
+- Testes: `cargo test -p oz-ponte` 94 ok; `cargo test -p oz-video` 188 ok. Sem commit (outro agente
+  trabalhando em paralelo).
+
 ## Próximo passo
 
 1. Com o dono na frente do PC: abrir o OZ Vídeo (`target/release/oz-video.exe`), testar dois cliques no motion, zoom e play, e dar opinião sobre a timeline de motion.

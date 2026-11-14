@@ -26,6 +26,8 @@ mod regua;
 mod roda;
 mod rosto;
 mod som;
+mod batidas;
+mod movimentos;
 mod tema;
 mod transcricao;
 mod visor;
