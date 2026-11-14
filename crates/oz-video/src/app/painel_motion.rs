@@ -677,7 +677,7 @@ fn linha_parametro(ui: &mut Ui, p: &Param, camadas_do_motion: &[(u64, String)], 
             (TipoParam::Lista(opcoes), Value::Enum(e)) => {
                 let mut k = *e as usize;
                 let atual = opcoes.get(k).cloned().unwrap_or_default();
-                egui::ComboBox::from_id_salt(("fx-lista", p.uid)).width(130.0).selected_text(cortar(&atual, 20)).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt(("fx-lista", p.uid)).width(130.0).selected_text(cortar(&atual, 14)).show_ui(ui, |ui| {
                     for (j, o) in opcoes.iter().enumerate() {
                         if ui.selectable_label(j == k, o).clicked() {
                             k = j;
