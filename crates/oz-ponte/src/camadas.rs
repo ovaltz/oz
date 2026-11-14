@@ -54,6 +54,8 @@ pub struct Config {
     pub solo: bool,
     pub efeitos_ligados: bool,
     pub tres_d: bool,
+    /// O olho: escondido não aparece no vídeo nem pega clique.
+    pub visivel: bool,
     pub tipo: Tipo,
 }
 
@@ -98,6 +100,7 @@ pub fn ler(p: &EcProject, comp: EcItemId, i: usize) -> Option<Config> {
         solo: l.switches.solo,
         efeitos_ligados: l.switches.effects,
         tres_d: l.switches.three_d,
+        visivel: l.switches.video,
         tipo: tipo_de(l),
     })
 }
@@ -198,6 +201,7 @@ pub fn escrever(p: &mut EcProject, comp: EcItemId, i: usize, nova: &Config) -> b
     l.switches.solo = nova.solo;
     l.switches.effects = nova.efeitos_ligados;
     l.switches.three_d = nova.tres_d;
+    l.switches.video = nova.visivel;
     true
 }
 

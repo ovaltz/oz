@@ -90,7 +90,10 @@ impl OzVideo {
         self.pm.direita = a;
         ui.add_space(12.0);
         match a {
-            AbaDireita::Propriedades => self.painel_propriedades_motion(ui),
+            AbaDireita::Propriedades => {
+                self.painel_alinhar(ui);
+                self.painel_propriedades_motion(ui);
+            }
             AbaDireita::Efeitos => self.painel_controles_de_efeito(ui),
             AbaDireita::Camada => self.painel_camada(ui),
         }

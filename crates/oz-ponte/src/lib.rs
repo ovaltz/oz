@@ -24,6 +24,7 @@ pub mod formas;
 pub mod legendas;
 pub mod propriedades;
 pub mod roteiro_motion;
+pub mod selecao;
 pub mod timeline_motion;
 
 use std::sync::Arc;
