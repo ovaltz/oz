@@ -48,6 +48,7 @@ use crate::visor;
 mod cortes_tela;
 mod painel_motion;
 mod selecao_motion;
+mod trilho;
 
 const ALTURA_TRILHA: f32 = 38.0;
 /// Zoom do visor: limites (fração do tamanho real do vídeo).
@@ -162,7 +163,6 @@ pub struct OzVideo {
     pastas_abertas: std::collections::HashSet<u64>,
     renomear_pasta: Option<(filmcraft_project::BinId, String)>,
     /// Menu da ferramenta Forma aberto (botão direito), na posição do clique.
-    menu_forma: Option<Pos2>,
     /// Palavra escolhida no painel de texto (estilo só dela); `None` = texto inteiro.
     palavra_sel: Option<usize>,
     /// O que aparece fora da janela do formato no visor (protótipo: Escurecer/Ocultar/Mostrar).
@@ -326,7 +326,6 @@ impl OzVideo {
             shift_no_clique: false,
             pastas_abertas: std::collections::HashSet::new(),
             renomear_pasta: None,
-            menu_forma: None,
             palavra_sel: None,
             fora_do_quadro: ForaDoQuadro::Escurecer,
             suavizacao_vista: Suavizacao::Saida,
@@ -1080,10 +1079,17 @@ impl eframe::App for OzVideo {
         }
 
         let moldura = |cor: Color32| egui::Frame::new().fill(cor).inner_margin(egui::Margin::symmetric(16, 0));
-        egui::Panel::top("topo").exact_size(52.0).frame(moldura(FUNDO)).show(ui, |ui| self.topo(ui));
+        egui::Panel::top("topo").exact_size(56.0).frame(moldura(FUNDO)).show(ui, |ui| self.topo(ui));
+        // trilho de ferramentas: um painel próprio à esquerda
+        egui::Panel::left("trilho").exact_size(trilho::LARGURA_TRILHO + 10.0).resizable(false).frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin { left: 10, right: 0, top: 0, bottom: 10 })).show(ui, |ui| {
+            egui::Frame::new().fill(PAINEL).stroke(Stroke::new(1.0, DIVISOR_FRACO)).corner_radius(RAIO_PAINEL).show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                self.trilho_ferramentas(ui);
+            });
+        });
         // painéis em abas: o dock sai do app enquanto desenha (as abas usam o app inteiro)
         let mut dock = std::mem::replace(&mut self.dock, egui_dock::DockState::new(Vec::new()));
-        egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO)).show(ui, |ui| {
+        egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 10 })).show(ui, |ui| {
             let estilo = layout::estilo(ui.style());
             // o egui_dock soma no raio do tema (pílula = 255) e estoura: raio normal só na área do
             // dock; cada aba volta ao estilo do tema
@@ -1408,12 +1414,8 @@ impl OzVideo {
     }
 
     fn area_visor(&mut self, ui: &mut Ui) {
-        let total_com_faixa = ui.available_rect_before_wrap();
-        // ferramentas coladas à esquerda do visor
-        let faixa = Rect::from_min_max(total_com_faixa.min, Pos2::new(total_com_faixa.left() + 52.0, total_com_faixa.bottom()));
-        self.faixa_ferramentas(ui, faixa);
-        let total = Rect::from_min_max(Pos2::new(faixa.right(), total_com_faixa.top()), total_com_faixa.max);
-        ui.painter().rect_filled(total, 0.0, FUNDO_VISOR);
+        let total = ui.available_rect_before_wrap();
+        ui.painter().rect_filled(total, f32::from(RAIO_PAINEL), FUNDO_VISOR);
         // barra de cima: vídeo completo / só motion (ou os formatos)
         let barra = Rect::from_min_size(total.min, vec2(total.width(), 48.0));
         let transporte = Rect::from_min_max(Pos2::new(total.left(), total.bottom() - 52.0), total.max);
@@ -1876,9 +1878,9 @@ impl OzVideo {
         }
         // trilhas roladas para cima passam por baixo da régua: ela é desenhada de novo por cima
         if self.motion.is_none() && self.rolagem_trilhas > 0.0 {
-            p.rect_filled(regua_r, 0.0, FUNDO);
+            p.rect_filled(regua_r, 0.0, PAINEL);
             self.desenhar_regua(&p, regua_r);
-            ui.painter().rect_filled(Rect::from_min_max(Pos2::new(corpo.left(), regua_r.top()), Pos2::new(pista.left(), regua_r.bottom())), 0.0, FUNDO);
+            ui.painter().rect_filled(Rect::from_min_max(Pos2::new(corpo.left(), regua_r.top()), Pos2::new(pista.left(), regua_r.bottom())), 0.0, PAINEL);
         }
         // guia do ímã
         if let Some(g) = self.arraste.as_ref().and_then(Arraste::guia) {
@@ -5256,10 +5258,12 @@ impl OzVideo {
                 if pack.presets.is_empty() {
                     ui.label(egui::RichText::new("Vazio. Abra um motion e use \"Salvar como preset\".").small().color(TEXTO_FRACO));
                 }
+                // dois por linha, no tamanho do painel (o cartão nunca sai cortado)
+                let largura = ((ui.available_width() - ui.spacing().item_spacing.x) / 2.0).floor().max(60.0);
                 for linha in pack.presets.chunks(2) {
                     ui.horizontal(|ui| {
                         for pr in linha {
-                            if cartao_pack(ui, &pr.nome, self.miniaturas_presets.get(&pr.arquivo)).clicked() {
+                            if cartao_pack(ui, &pr.nome, self.miniaturas_presets.get(&pr.arquivo), largura).clicked() {
                                 aplicar = Some(pr.clone());
                             }
                         }
@@ -5441,9 +5445,10 @@ fn enquadrar_conteudo(q: &filmcraft_frame::VideoFrame) -> Rect {
     Rect::from_min_size(min, vec2(lado, lado))
 }
 
-fn cartao_pack(ui: &mut Ui, nome: &str, mini: Option<&(TextureHandle, Rect)>) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(112.0, 86.0), Sense::click());
-    let img = Rect::from_min_size(r.min, vec2(112.0, 63.0));
+fn cartao_pack(ui: &mut Ui, nome: &str, mini: Option<&(TextureHandle, Rect)>, largura: f32) -> egui::Response {
+    let alt_img = (largura * 63.0 / 112.0).round();
+    let (r, resp) = ui.allocate_exact_size(vec2(largura, alt_img + 23.0), Sense::click());
+    let img = Rect::from_min_size(r.min, vec2(largura, alt_img));
     let borda = if resp.hovered() { DESTAQUE } else { BORDA };
     match mini {
         Some((t, uv)) => {
@@ -5675,7 +5680,7 @@ impl egui_dock::TabViewer for Abas<'_> {
                 });
             }
             layout::Painel::Visor => {
-                ui.painter().rect_filled(ui.max_rect(), 0.0, FUNDO_VISOR);
+                ui.painter().rect_filled(ui.max_rect(), f32::from(RAIO_PAINEL), FUNDO_VISOR);
                 app.area_visor(ui);
             }
             layout::Painel::Propriedades => {
@@ -6024,113 +6029,8 @@ impl OzVideo {
         });
     }
 
-    /// Faixa vertical de ferramentas, colada no visor (como no protótipo).
-    fn faixa_ferramentas(&mut self, ui: &mut Ui, r: Rect) {
-        ui.painter().rect_filled(r, 0.0, FUNDO);
-        ui.painter().vline(r.right(), r.y_range(), Stroke::new(1.0, DIVISOR));
-        ui.painter().vline(r.left(), r.y_range(), Stroke::new(1.0, DIVISOR));
-        let mut f = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(r.min + vec2(8.0, 14.0), r.max - vec2(8.0, 0.0))).layout(egui::Layout::top_down(egui::Align::Center)));
-        let ui = &mut f;
-        ui.spacing_mut().item_spacing.y = 6.0;
-        let timeline = self.motion.is_none();
-        if botao_ferramenta(ui, Icone::Selecao, self.ferramenta == Ferramenta::Selecao, true, "Seleção (V)") {
-            self.ferramenta = Ferramenta::Selecao;
-        }
-        if botao_ferramenta(ui, Icone::SelecaoDireta, self.ferramenta == Ferramenta::SelecaoDireta, true, "Seleção direta (A): clique num elemento de um motion no visor para editá-lo") {
-            self.ferramenta = Ferramenta::SelecaoDireta;
-        }
-        if botao_ferramenta(ui, Icone::Texto, false, true, "Texto (T): novo texto no cursor") {
-            self.criar_texto();
-        }
-        let forma = ui.scope(|ui| botao_ferramenta(ui, Icone::Forma, false, true, "Forma: retângulo no cursor (botão direito: elipse)")).inner;
-        if forma {
-            self.criar_forma(oz_ponte::formas::TipoForma::Retangulo);
-        }
-        if ui.ctx().input(|i| i.pointer.secondary_clicked())
-            && let Some(pt) = ui.ctx().pointer_interact_pos()
-            && ui.min_rect().contains(pt)
-        {
-            self.menu_forma = Some(pt);
-        }
-        if let Some(pt) = self.menu_forma {
-            let mut fechar = false;
-            egui::Area::new(egui::Id::new("menu-forma")).fixed_pos(pt).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    for t in [oz_ponte::formas::TipoForma::Retangulo, oz_ponte::formas::TipoForma::Elipse] {
-                        if ui.button(t.nome()).clicked() {
-                            self.criar_forma(t);
-                            fechar = true;
-                        }
-                    }
-                });
-            });
-            if fechar || ui.ctx().input(|i| i.key_pressed(egui::Key::Escape)) || (ui.ctx().input(|i| i.pointer.primary_clicked()) && !fechar) {
-                self.menu_forma = None;
-            }
-        }
-        let dica_caneta = if timeline { "Caneta (P): abra um motion e clique ponto a ponto" } else { "Caneta (P): clique ponto a ponto; clique no primeiro para fechar, Enter termina aberto, Esc cancela" };
-        if botao_ferramenta(ui, Icone::Caneta, self.ferramenta == Ferramenta::Caneta, !timeline, dica_caneta) {
-            self.ferramenta = Ferramenta::Caneta;
-            self.caneta.clear();
-        }
-        if botao_ferramenta(ui, Icone::Navalha, self.ferramenta == Ferramenta::Navalha, timeline, "Navalha (C): clique no clipe para cortar") {
-            self.ferramenta = Ferramenta::Navalha;
-        }
-        if botao_ferramenta(ui, Icone::Recorte, self.ferramenta == Ferramenta::Recorte, timeline, "Recorte: arraste as bordas do clipe escolhido no visor") {
-            self.ferramenta = Ferramenta::Recorte;
-        }
-        if botao_ferramenta(ui, Icone::Mao, self.ferramenta == Ferramenta::Mao, true, "Mão (H): arrasta a imagem do visor") {
-            self.ferramenta = Ferramenta::Mao;
-        }
-    }
 }
 
-#[derive(Clone, Copy)]
-enum Icone {
-    Selecao,
-    SelecaoDireta,
-    Texto,
-    Forma,
-    Caneta,
-    Navalha,
-    Recorte,
-    Mao,
-}
-
-/// Botão quadrado com ícone desenhado (sem fonte de ícones).
-fn botao_ferramenta(ui: &mut Ui, icone: Icone, ativo: bool, habilitado: bool, dica: &str) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(30.0, 30.0), if habilitado { Sense::click() } else { Sense::hover() });
-    let p = ui.painter();
-    if ativo {
-        p.rect_filled(r, 7.0, ESCOLHIDO);
-    } else if resp.hovered() && habilitado {
-        p.rect_filled(r, 7.0, SUPERFICIE);
-    }
-    let cor = if ativo {
-        Color32::WHITE
-    } else if habilitado {
-        Color32::from_gray(0x9A)
-    } else {
-        Color32::from_gray(0x4A)
-    };
-    let c = r.center();
-    let f = match icone {
-        Icone::Selecao => icones::Ferramenta::Selecao,
-        Icone::SelecaoDireta => icones::Ferramenta::SelecaoDireta,
-        Icone::Texto => icones::Ferramenta::Texto,
-        Icone::Forma => icones::Ferramenta::Forma,
-        Icone::Caneta => icones::Ferramenta::Caneta,
-        Icone::Navalha => icones::Ferramenta::Navalha,
-        Icone::Recorte => icones::Ferramenta::Recorte,
-        Icone::Mao => icones::Ferramenta::Mao,
-    };
-    icones::ferramenta(p, Rect::from_center_size(c, vec2(14.0, 14.0)), f, cor);
-    if resp.hovered() && habilitado {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, habilitado, dica));
-    resp.on_hover_text(dica).clicked()
-}
 
 // ---------------------------------------------------------------------------------------------
 // Peças do protótipo: transporte, segmentado, Analisar, painel da esquerda
@@ -6511,18 +6411,19 @@ impl OzVideo {
 // ---------------------------------------------------------------------------------------------
 
 /// Cor da legenda (dourada, como no protótipo).
-const COR_LEGENDA: Color32 = Color32::from_rgb(0xC9, 0x9A, 0x3A);
+const COR_LEGENDA: Color32 = Color32::from_rgb(0x9A, 0x9A, 0xA2);
 /// Música (áudio sem imagem), verde como no protótipo.
-const COR_MUSICA: Color32 = Color32::from_rgb(0x3E, 0x9A, 0x7A);
+const COR_MUSICA: Color32 = Color32::from_rgb(0x7E, 0x7E, 0x86);
 
 /// Fundo e texto de um clipe pela cor da borda (valores do protótipo).
 fn paleta_clipe(borda: Color32) -> (Color32, Color32) {
+    // tons de cinza (protótipo v2): cada tipo num cinza um pouco diferente; o ícone da trilha diz o tipo
     match borda {
-        c if c == COR_MOTION => (Color32::from_rgb(0x3A, 0x2A, 0x4A), Color32::from_rgb(0xE6, 0xD6, 0xF5)),
-        c if c == COR_VIDEO => (Color32::from_rgb(0x23, 0x34, 0x4A), Color32::from_rgb(0xCF, 0xE0, 0xF5)),
-        c if c == COR_AUDIO => (Color32::from_rgb(0x1A, 0x2A, 0x38), Color32::from_rgb(0xCF, 0xE0, 0xF5)),
-        c if c == COR_MUSICA => (Color32::from_rgb(0x18, 0x3A, 0x31), Color32::from_rgb(0xCD, 0xEF, 0xE3)),
-        c if c == COR_LEGENDA => (Color32::from_rgb(0x4A, 0x3B, 0x1C), Color32::from_rgb(0xF3, 0xE2, 0xBC)),
+        c if c == COR_MOTION => (Color32::from_rgb(0x2C, 0x2C, 0x32), Color32::from_rgb(0xEC, 0xEC, 0xEE)),
+        c if c == COR_VIDEO => (Color32::from_rgb(0x22, 0x22, 0x27), Color32::from_rgb(0xDA, 0xDA, 0xDE)),
+        c if c == COR_AUDIO => (Color32::from_rgb(0x1C, 0x1C, 0x20), Color32::from_rgb(0xC8, 0xC8, 0xCE)),
+        c if c == COR_MUSICA => (Color32::from_rgb(0x1E, 0x1E, 0x23), Color32::from_rgb(0xC8, 0xC8, 0xCE)),
+        c if c == COR_LEGENDA => (Color32::from_rgb(0x2A, 0x2A, 0x30), Color32::from_rgb(0xE2, 0xE2, 0xE6)),
         c => (Color32::from_rgb(c.r() / 3, c.g() / 3, c.b() / 3), TEXTO),
     }
 }

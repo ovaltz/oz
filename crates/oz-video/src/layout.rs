@@ -106,7 +106,7 @@ pub fn salvar(texto: &str) {
 /// Raio normal nos widgets (o egui_dock soma no raio e o de pílula, 255, estoura).
 pub fn raio_seguro(b: &mut egui::Style) {
     for w in [&mut b.visuals.widgets.noninteractive, &mut b.visuals.widgets.inactive, &mut b.visuals.widgets.hovered, &mut b.visuals.widgets.active, &mut b.visuals.widgets.open] {
-        w.corner_radius = egui::CornerRadius::same(6);
+        w.corner_radius = egui::CornerRadius::same(RAIO);
     }
 }
 
@@ -118,9 +118,10 @@ pub fn estilo(base: &egui::Style) -> Style {
     let mut s = Style::from_egui(&b);
     s.dock_area_padding = None;
     s.main_surface_border_stroke = egui::Stroke::NONE;
-    s.separator.width = 1.0;
-    s.separator.extra_interact_width = 6.0;
-    s.separator.color_idle = DIVISOR;
+    // o espaço entre os painéis é a própria divisória (some no fundo; aparece ao passar o mouse)
+    s.separator.width = 10.0;
+    s.separator.extra_interact_width = 2.0;
+    s.separator.color_idle = FUNDO;
     s.separator.color_hovered = BORDA_FORTE;
     s.separator.color_dragged = DESTAQUE;
     s.tab_bar.bg_fill = FUNDO;
@@ -128,9 +129,9 @@ pub fn estilo(base: &egui::Style) -> Style {
     s.tab_bar.hline_color = DIVISOR;
     s.tab_bar.corner_radius = egui::CornerRadius::ZERO;
     s.tab.tab_body.inner_margin = egui::Margin::ZERO;
-    s.tab.tab_body.bg_fill = FUNDO;
-    s.tab.tab_body.stroke = egui::Stroke::NONE;
-    s.tab.tab_body.corner_radius = egui::CornerRadius::ZERO;
+    s.tab.tab_body.bg_fill = PAINEL;
+    s.tab.tab_body.stroke = egui::Stroke::new(1.0, DIVISOR_FRACO);
+    s.tab.tab_body.corner_radius = egui::CornerRadius::same(RAIO_PAINEL);
     // sem barra de abas: a faixa de cima do painel serve para arrastá-lo
     s.tab.tab_body.hidden_tab_bar_drag_height = Some(6.0);
     s.buttons.show_tab_bar_color = Color32::TRANSPARENT;

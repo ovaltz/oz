@@ -825,7 +825,10 @@ fn painel_de_texto_liga_contorno_sombra_e_alinha() {
 #[test]
 fn preset_entra_pela_aba_e_motion_vira_preset_de_pack_novo() {
     use egui_kittest::kittest::Queryable;
-    let mut h = abrir();
+    // janela alta: com o trilho e o espaço entre os painéis, o cartão fica abaixo da área visível em 900 px
+    let mut h = Harness::builder().with_size(egui::vec2(1440.0, 1300.0)).build_eframe(|cc| OzVideo::new(cc));
+    h.run_steps(4);
+    esperar_visor(&mut h);
     let _ = std::fs::remove_dir_all(&h.state().raiz_packs);
     h.state_mut().recarregar_packs();
     let motions_antes = h.state().trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.tipo == Tipo::Motion).count();
@@ -835,7 +838,7 @@ fn preset_entra_pela_aba_e_motion_vira_preset_de_pack_novo() {
     h.run_steps(3);
     let app = h.state();
     let motions: Vec<&Clipe> = app.trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.tipo == Tipo::Motion).collect();
-    assert_eq!(motions.len(), motions_antes + 1, "o preset entrou na timeline");
+    assert_eq!(motions.len(), motions_antes + 1, "o preset entrou na timeline; aviso: {:?}", app.aviso);
     let novo = motions.iter().find(|c| app.selecionado == Some(c.id)).expect("o preset entra selecionado");
     assert!((regua::seg(novo.inicio) - regua::seg(app.cursor)).abs() <= 1.0 / app.fps, "no cursor (encaixado no quadro)");
     let arq = novo.arquivo_motion.clone().unwrap();
