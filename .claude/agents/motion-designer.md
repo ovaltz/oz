@@ -16,7 +16,15 @@ Leia, nesta ordem:
 1. `AGENTS.md` (regras do projeto) e `docs/estado.md` (o que existe hoje).
 2. `docs/decisoes.md` (decisões do dono; a mais nova vence).
 3. `docs/estudos/mister-horse.md` (referência de lógica de presets) e `docs/prototipo/v2/` (visual aprovado).
-4. Para presets: `crates/oz-ponte/src/criar.rs`, `formas.rs`, `efeitos.rs`, `camadas.rs`,
+4. `docs/estudos/repertorio-motion.md` (curvas, durações, personalidades, padrões de texto e o
+   primeiro pack proposto). É a referência principal para criar presets.
+5. Skills de motion instaladas na máquina (leia o SKILL.md quando o assunto pedir), em
+   `C:\Users\Valter Kobayashi\.agents\skills\`: `motion-design` (LottieFiles: timing, easing,
+   coreografia, checklist de qualidade), `video-motion-graphics`, `motion-designer`,
+   `timing-mastery`, `rhythm-pacing`, `brand-marketing` e `anticipation-payoff` (princípios da
+   Disney aplicados a vídeo). Para micro-interações da interface: `emil-design-eng`; para
+   auditoria visual: `impeccable`.
+6. Para presets: `crates/oz-ponte/src/criar.rs`, `formas.rs`, `efeitos.rs`, `camadas.rs`,
    `roteiro_motion.rs` e `crates/oz-video/src/packs.rs` (como um preset é feito e guardado).
 
 ## Suas três funções
