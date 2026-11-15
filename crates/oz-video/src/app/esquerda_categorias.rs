@@ -79,14 +79,18 @@ pub(super) fn barra(ui: &mut Ui, atual: AbaEsquerda) -> AbaEsquerda {
             ui.painter().rect_filled(br, f32::from(RAIO), SUPERFICIE_2);
         }
         let cor = if ativa || resp.hovered() { TEXTO } else { TEXTO_FRACO };
-        icone(ui.painter(), Pos2::new(br.center().x, br.top() + 13.0), *a, cor);
+        // coluna estreita: só o ícone (o nome fica na dica), nada de letra minúscula encavalada
+        let so_icone = cada < 54.0;
+        icone(ui.painter(), Pos2::new(br.center().x, if so_icone { br.center().y } else { br.top() + 13.0 }), *a, cor);
         // o nome encolhe até caber na coluna (painel estreito)
         let mut tam = 10.5;
         while tam > 8.0 && ui.painter().layout_no_wrap(nome.to_string(), egui::FontId::proportional(tam), cor).size().x > br.width() - 6.0 {
             tam -= 0.5;
         }
         let fonte = egui::FontId::proportional(tam);
-        ui.painter().text(Pos2::new(br.center().x, br.bottom() - 7.0), Align2::CENTER_CENTER, *nome, fonte, cor);
+        if !so_icone {
+            ui.painter().text(Pos2::new(br.center().x, br.bottom() - 7.0), Align2::CENTER_CENTER, *nome, fonte, cor);
+        }
         if resp.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }

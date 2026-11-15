@@ -65,3 +65,10 @@
 - [ ] Script ainda não cria textos, motions, presets nem cor do OZ (só comandos do motor): criar comandos "oz.*" para isso.
 - [x] **Pasta do projeto**: projeto novo nasce em Documentos\OZ Vídeo\<nome>; mídia importada é copiada em segundo plano para "<nome> mídia\Vídeos|Áudios|Imagens" e a timeline usa a cópia (separada do cache). Projetos antigos organizam ao abrir/salvar.
 - XML para Premiere/After: o dono pediu para deixar de fora por enquanto (o motor já exporta FCP7 XML/AAF/EDL/OTIO).
+
+## Testes antes da 0.1.16 (15/11)
+Relatórios: docs/testes/motion-designer-2026-11-15.md, acabamento-impeccable-emil-2026-11-15.md, revisao-codigo-2026-11-15.md.
+- [x] Revisão de código: script só com comandos de edição (lista de permitidos; export/render/proxy bloqueados; lista vazia recusada); troca pela cópia da pasta do projeto não mexe no Ctrl+Z/Ctrl+Y; cópia reaproveitada só com mesmo tamanho e data; cancelar ffmpeg sem corrida; aspas no PowerShell; motion novo apagado se esticar falhar.
+- [x] Acabamento: transporte do visor estreito sem cortar; categorias só com ícone quando estreitas; Mesclagem/Pai longe da borda; timeline estreita em 2 linhas; Propriedades sem clipe mostra o projeto e "Configurações do projeto…".
+- [x] Modelos: Roteiro → vídeo (Padrão, Games, Corte de live, Tutorial, Vlog, Podcast, Review, Anúncio) e Cortes (Podcast, Games, Live, Aula, Humor, Motivacional).
+- [ ] Ainda dos relatórios: visor maior no layout padrão; alças de áudio só ao passar o mouse e nome numa faixa própria; estados da barra de ferramentas (ligado/normal/desligado) e retorno ao clicar; azul dos valores do motion → cinza; curva de keyframe/F9 easy ease visível na timeline; cronômetro aceso e tecla U; editor de curvas, trim paths, wiggle, pré-composição.

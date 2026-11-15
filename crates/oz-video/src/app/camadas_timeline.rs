@@ -70,7 +70,8 @@ impl OzVideo {
             return;
         }
         let Some(cfg) = camadas::ler(proj, comp, i) else { return };
-        let pai_r = Rect::from_min_size(Pos2::new(linha.right() - 72.0, linha.center().y - 10.0), vec2(66.0, 20.0));
+        // longe da borda da coluna (a lista abre para dentro e não fica cortada)
+        let pai_r = Rect::from_min_size(Pos2::new(linha.right() - 82.0, linha.center().y - 10.0), vec2(70.0, 20.0));
         let modo_r = Rect::from_min_size(Pos2::new(pai_r.left() - 80.0, pai_r.top()), vec2(76.0, 20.0));
         lista(ui, modo_r, egui::Id::new(("mescla-tl", i)), camadas::nome_do_modo(cfg.modo), "Modo de mesclagem", |ui| {
             for (modo, nome) in camadas::MODOS {

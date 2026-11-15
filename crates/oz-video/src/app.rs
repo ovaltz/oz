@@ -1437,8 +1437,25 @@ impl OzVideo {
         }
         rotulo(ui, "PROPRIEDADES");
         let Some(c) = self.selecionado.and_then(|id| self.clipe(id)).cloned() else {
+            // nada escolhido: mostra o projeto (como o After mostra a composição)
             ui.add_space(6.0);
-            ui.label(egui::RichText::new("Selecione um clipe.").color(TEXTO_FRACO));
+            ui.label(egui::RichText::new(&self.nome_projeto).font(tema::forte(15.0)));
+            ui.add_space(8.0);
+            if let Some(q) = self.sessao.active_sequence() {
+                let fr = q.settings.frame_rate;
+                egui::Grid::new("props-projeto").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
+                    campo(ui, "Tamanho", &format!("{}×{}", q.settings.width, q.settings.height));
+                    campo(ui, "Quadros", &format!("{:.2} fps", fr.num as f64 / fr.den.max(1) as f64).replace(".00", "").replace('.', ","));
+                    campo(ui, "Duração", &regua::timecode(self.duracao, self.fps));
+                    campo(ui, "Clipes", &self.trilhas.iter().map(|t| t.clipes.len()).sum::<usize>().to_string());
+                });
+            }
+            ui.add_space(12.0);
+            if ui.button("Configurações do projeto…").on_hover_text("Proporção, resolução e quadros por segundo").clicked() {
+                self.abrir_config_projeto();
+            }
+            ui.add_space(14.0);
+            ui.label(egui::RichText::new("Escolha um clipe na timeline para editar volume, cor, velocidade e animação.").small().color(TEXTO_FRACO));
             return;
         };
         let comecar = std::mem::take(&mut self.renomear_agora);
@@ -1581,14 +1598,19 @@ impl OzVideo {
     fn timeline(&mut self, ui: &mut Ui) {
         let area = ui.available_rect_before_wrap();
         ui.painter().hline(area.x_range(), area.top(), Stroke::new(1.0, DIVISOR));
+        // timeline estreita: as ferramentas descem para uma 2ª linha (nada se sobrepõe)
+        let estreita = area.width() < 900.0;
+        let cabecalho_todo = Rect::from_min_size(area.min, vec2(area.width(), if estreita { 74.0 } else { 40.0 }));
         let cabecalho = Rect::from_min_size(area.min, vec2(area.width(), 40.0));
-        let corpo = Rect::from_min_max(Pos2::new(area.left(), cabecalho.bottom()), area.max);
+        let corpo = Rect::from_min_max(Pos2::new(area.left(), cabecalho_todo.bottom()), area.max);
         // à esquerda: TIMELINE e o tempo do cursor; à direita: Ímã e Zoom (como no protótipo)
         let titulo = match &self.motion {
             None => "TIMELINE".to_string(),
             Some(m) => format!("TIMELINE DO MOTION · {}", m.nome.to_uppercase()),
         };
         let p0 = ui.painter();
+        // estreita: sem o título (o tempo e o Ímã/Zoom precisam do espaço)
+        let titulo = if estreita { String::new() } else { titulo };
         let g = p0.layout_no_wrap(titulo, tema::mono(10.5), ROTULO);
         let x = cabecalho.left() + 16.0;
         p0.galley(Pos2::new(x, cabecalho.center().y - g.size().y / 2.0), g.clone(), ROTULO);
@@ -1596,24 +1618,30 @@ impl OzVideo {
             Some(m) => Tick((self.cursor.0 - m.mapa.inicio_clipe.0).max(0)),
             None => self.cursor,
         };
-        let tc = p0.text(Pos2::new(x + g.size().x + 14.0, cabecalho.center().y), Align2::LEFT_CENTER, regua::timecode(agora, self.fps), tema::mono(12.0), TEXTO);
+        let tc = p0.text(Pos2::new(x + g.size().x + if estreita { 0.0 } else { 14.0 }, cabecalho.center().y), Align2::LEFT_CENTER, regua::timecode(agora, self.fps), tema::mono(12.0), TEXTO);
         // ferramentas da timeline, logo depois do tempo
-        let ferr = Rect::from_min_max(Pos2::new(tc.right() + 18.0, cabecalho.top()), Pos2::new(cabecalho.right() - 540.0, cabecalho.bottom()));
+        let ferr = if estreita {
+            Rect::from_min_max(Pos2::new(cabecalho.left() + 12.0, cabecalho.bottom() - 4.0), Pos2::new(cabecalho.right() - 12.0, cabecalho_todo.bottom()))
+        } else {
+            Rect::from_min_max(Pos2::new(tc.right() + 18.0, cabecalho.top()), Pos2::new(cabecalho.right() - 540.0, cabecalho.bottom()))
+        };
         if ferr.width() > 200.0 {
             let mut f = ui.new_child(egui::UiBuilder::new().max_rect(ferr).layout(egui::Layout::left_to_right(egui::Align::Center)));
             self.barra_de_ferramentas_timeline(&mut f);
         }
-        let barra = Rect::from_min_max(Pos2::new(cabecalho.right() - 520.0, cabecalho.top()), Pos2::new(cabecalho.right() - 16.0, cabecalho.bottom()));
+        let barra = Rect::from_min_max(Pos2::new(if estreita { tc.right() + 12.0 } else { cabecalho.right() - 520.0 }, cabecalho.top()), Pos2::new(cabecalho.right() - 16.0, cabecalho.bottom()));
         let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra).layout(egui::Layout::right_to_left(egui::Align::Center)));
         self.barra_zoom_timeline(&mut b);
-        b.label(egui::RichText::new("Zoom").size(12.0).color(TEXTO_FRACO));
-        b.add_space(14.0);
+        if !estreita {
+            b.label(egui::RichText::new("Zoom").size(12.0).color(TEXTO_FRACO));
+        }
+        b.add_space(if estreita { 8.0 } else { 14.0 });
         let mut ima = self.ima;
         if chave(&mut b, &mut ima).on_hover_text("Ímã: clipes e keyframes grudam no cursor e nas bordas").changed() {
             self.ima = ima;
         }
         b.label(egui::RichText::new("Ímã").size(12.0).color(TEXTO_FRACO));
-        ui.painter().hline(area.x_range(), cabecalho.bottom(), Stroke::new(1.0, DIVISOR_FRACO));
+        ui.painter().hline(area.x_range(), cabecalho_todo.bottom(), Stroke::new(1.0, DIVISOR_FRACO));
 
         // a coluna dos nomes tem a largura escolhida na divisória; embaixo e à direita, as barras de rolagem
         self.largura_cabeca = rolagem_timeline::limitar_cabeca(self.largura_cabeca, corpo.width());
@@ -6495,7 +6523,11 @@ impl OzVideo {
             None => (self.cursor, self.duracao),
         };
         ui.painter().text(c - vec2(64.0, 0.0), Align2::RIGHT_CENTER, regua::timecode(agora, self.fps), tema::mono(11.5), TEXTO);
-        ui.painter().text(c + vec2(64.0, 0.0), Align2::LEFT_CENTER, regua::timecode(dur, self.fps), tema::mono(11.5), ROTULO);
+        // visor estreito (coluna em pé): só o tempo atual e os botões, nada sai da borda
+        let estreito = r.width() < 430.0;
+        if !estreito {
+            ui.painter().text(c + vec2(64.0, 0.0), Align2::LEFT_CENTER, regua::timecode(dur, self.fps), tema::mono(11.5), ROTULO);
+        }
         let botoes = Rect::from_center_size(c, vec2(96.0, 26.0));
         let mut t = ui.new_child(egui::UiBuilder::new().max_rect(botoes).layout(egui::Layout::left_to_right(egui::Align::Center)));
         t.spacing_mut().item_spacing.x = 6.0;
@@ -6517,7 +6549,9 @@ impl OzVideo {
         if botao_redondo(&mut t, vec2(26.0, 26.0), false, |p, c, cor| icones::avancar(p, Rect::from_center_size(c, vec2(10.0, 10.0)), cor), "Próximo quadro (→)") {
             self.cursor = Tick((self.cursor.0 + quadro.0).min(self.duracao.0));
         }
-        self.botao_qualidade_transporte(ui, r);
+        if !estreito {
+            self.botao_qualidade_transporte(ui, r);
+        }
     }
 }
 
