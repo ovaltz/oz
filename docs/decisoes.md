@@ -18,6 +18,7 @@ Decisão de produto é do dono; a IA registra.
 - **Ao baixar um modelo pesado demais, o app avisa e sugere uma alternativa** que roda bem na máquina, com qualidade próxima (mostrando as estrelas das duas). A pessoa ainda pode baixar o pesado.
 - **Dois modos: Conversa e Studio.** Conversa = chat simples que vai gerando. Studio = tela infinita (estilo Figma) com chat flutuante: a pessoa sobe briefing, textos, referências, anotações, e ali ficam as imagens, vídeos e áudios gerados, com o histórico do que aprovou e alterou. É a tela onde ela organiza e enxerga o projeto inteiro; a IA enxerga tudo o que está nela.
 - **Blocos ligados no Studio, para dar contexto (não para montar motor).** Diferente do ComfyUI: o bloco é uma etapa do trabalho (texto da cena → imagem → vídeo → áudio); puxar uma ligação de um bloco gera o próximo usando o anterior como contexto. O motor é escolhido pelo app.
+- **Memória do projeto em Markdown, escrita durante a conversa**, para trocar de IA (Claude ↔ open source) no meio sem perder contexto. Mesma ideia do nosso `docs/estado.md`.
 - **Chat é chat de verdade, sem escrever prompt.** A pessoa fala do jeito dela; a IA pergunta com opções clicáveis, escreve o prompt sozinha e mostra o prompt só se a pessoa quiser ver.
 - **Integração futura com o OZ Vídeo:** pedir dentro do OZ Vídeo, gerar no app novo e o resultado entrar direto na timeline.
 

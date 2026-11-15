@@ -55,3 +55,16 @@ Proposta: dois jeitos de usar o mesmo chat.
 Chat vira uma caixa flutuante; tudo o que é gerado cai numa tela infinita onde a pessoa
 organiza à vontade (quadros/grupos, notas, ligações, zoom, minimapa). Selecionar algo na tela
 dá contexto ao chat ("deixa essa mais escura"). Substitui o quadro de etapas fixo.
+
+## Memória do projeto (.md) e troca de cérebro (2026-11-15)
+Cada conversa/projeto mantém, atualizados a cada passo:
+- `projeto.md` — resumo vivo e curto: briefing, estilo (paleta, tom), personagens e ambientes
+  aprovados (com versão), decisões, o que está pronto, o que falta, próximo passo.
+- `conversa.md` — histórico completo, com marcação de qual IA respondeu cada mensagem.
+- Prompts usados ficam guardados junto de cada item gerado (reproduzir/ajustar).
+Ao trocar de cérebro (ex.: acabou o limite do Claude), o novo lê `projeto.md` + últimas
+mensagens, não o histórico inteiro (IA local tem pouca memória de curto prazo).
+Para a IA local chegar perto do Claude: tarefa quebrada em passos pequenos, modelos de
+prompt prontos por motor, e o app conferindo o resultado. Na escrita criativa longa ela
+ainda fica abaixo; para "conversar e gerar prompt com contexto" fica próxima.
+Troca pode ser automática (avisa: "limite do Claude acabou, seguindo com Qwen local").
