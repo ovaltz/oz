@@ -76,7 +76,9 @@ Exemplo usado: um empório de produtos naturais.
 
 ## Perguntas para o dono
 
-- Quais dessas partes o OZ Analytics já tem ou já planeja?
+- ~~Quais dessas partes o OZ Analytics já tem?~~ Respondido (15/11): nenhuma.
+  Hoje ele tem só uma parte de estratégia baseada nos números de orgânico e
+  pago, sem aprofundar em público, jornada ou sazonalidade. Tudo acima é novo.
 - Os estudos de público e sazonalidade vêm da agência (preenchidos à mão)
   ou o app deveria ajudar a buscar/montar com IA?
 - A projeção deve usar só dados que a agência importa (planilhas, CRM) ou
