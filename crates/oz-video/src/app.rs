@@ -82,6 +82,7 @@ mod cor_auto_ui;
 mod trilhas_botoes;
 mod tira_clipe;
 mod duracao_motion;
+mod encoder_tela;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
@@ -249,6 +250,8 @@ pub struct OzVideo {
     renomear_agora: bool,
     /// A roda foi aberta com Shift + botão direito: fica aberta até o clique.
     roda_pelo_mouse: bool,
+    encoder: encoder_tela::EncoderUi,
+    ctx_encoder: Option<egui::Context>,
     /// Pedido do menu da aba: levar o painel para uma borda da janela.
     mover_painel: Option<(layout::Painel, layout::Lado)>,
     fechar_painel: Option<layout::Painel>,
@@ -420,6 +423,8 @@ impl OzVideo {
             zoom_mostrado: 1.0,
             renomear_agora: false,
             roda_pelo_mouse: false,
+            encoder: Default::default(),
+            ctx_encoder: None,
             mover_painel: None,
             fechar_painel: None,
             dock: if cfg!(test) { layout::padrao() } else { layout::carregar() },
@@ -477,6 +482,12 @@ impl OzVideo {
             if args.iter().any(|a| a == "--cortes-analisar") {
                 app.cortes_analisar();
             }
+        }
+        // `--encoder [arquivos…]`: abre o OZ Encoder (com arquivos na lista, se vierem)
+        if let Some(i) = args.iter().position(|a| a == "--encoder") {
+            app.tela = Tela::Encoder;
+            let v: Vec<std::path::PathBuf> = args[i + 1..].iter().filter(|a| !a.starts_with("--")).map(std::path::PathBuf::from).collect();
+            app.encoder.pendentes = v;
         }
         // `--espaco=Nome`: abre num espaço de trabalho (para conferir a tela)
         if let Some(e) = args.iter().find_map(|a| a.strip_prefix("--espaco=")) {
@@ -1112,6 +1123,10 @@ impl eframe::App for OzVideo {
             if self.tela == Tela::Cortes {
                 return;
             }
+        }
+        if self.tela == Tela::Encoder {
+            egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO)).show(ui, |ui| self.tela_encoder(ui));
+            return;
         }
         if self.tela == Tela::Entrada {
             egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO)).show(ui, |ui| self.tela_entrada_v2(ui));
@@ -3216,6 +3231,8 @@ enum Tela {
     Editor,
     /// Cortes de um vídeo longo (ver `cortes_tela.rs`).
     Cortes,
+    /// OZ Encoder: converter mídia (ver `encoder_tela.rs`).
+    Encoder,
 }
 
 /// O que a pessoa está escolhendo na tela de entrada para o projeto novo.
@@ -3361,6 +3378,10 @@ impl OzVideo {
                 self.ctx_fechar = true;
             }
             Pendente::IrParaEntrada => {
+                // volta para o início: a miniatura do projeto fica com o quadro de agora
+                if let Some(c) = &self.caminho {
+                    miniatura_projeto::pedir(c);
+                }
                 self.tela = Tela::Entrada;
                 self.motion = None;
             }
@@ -3459,6 +3480,7 @@ impl OzVideo {
         match self.tela {
             Tela::Entrada => "oz vídeo".into(),
             Tela::Cortes => "Cortes — oz vídeo".into(),
+            Tela::Encoder => "oz encoder".into(),
             Tela::Editor => format!("{}{} — oz vídeo", self.nome_projeto, if projeto::tem_mudancas(&self.sessao) { " •" } else { "" }),
         }
     }

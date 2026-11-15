@@ -23,6 +23,19 @@ pub(super) fn pedir(projeto: &Path) {
     }
 }
 
+/// Com o projeto aberto e sem miniatura ainda: pede uma (uma vez por projeto nesta sessão).
+pub(super) fn garantir(projeto: &Path) {
+    static FEITOS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+    let Ok(mut f) = FEITOS.lock() else { return };
+    if f.iter().any(|p| p == projeto) {
+        return;
+    }
+    if arquivo(projeto).is_some_and(|a| !a.is_file()) {
+        pedir(projeto);
+    }
+    f.push(projeto.to_path_buf());
+}
+
 /// Grava a miniatura pedida a partir da última imagem do visor.
 pub(super) fn cuidar(ctx: &egui::Context) {
     let Some(projeto) = PEDIDO.lock().ok().and_then(|mut p| p.take()) else { return };

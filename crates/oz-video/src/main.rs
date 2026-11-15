@@ -10,6 +10,7 @@ mod lut;
 mod cortes;
 mod cortes_fluxo;
 mod edicao;
+mod encoder;
 mod exportar;
 mod formatos;
 mod ia;

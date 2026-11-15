@@ -1814,3 +1814,32 @@ fn dentro_do_motion_puxar_o_fim_aumenta_a_duracao() {
     assert!(depois.fim.0 - depois.inicio.0 > antes + regua::tick(0.5).0, "o motion ficou mais longo");
     assert!(h.state().motion.is_some(), "continua dentro do motion");
 }
+
+#[test]
+fn encoder_pela_tela_inicial_converte_imagem() {
+    let Some(ff) = crate::encoder::achar_ffmpeg() else { return };
+    let dir = std::env::temp_dir().join(format!("oz-enc-tela-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let png = dir.join("quadrado.png");
+    assert!(std::process::Command::new(&ff).args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=blue:s=32x32:d=1", "-frames:v", "1"]).arg(&png).status().unwrap().success());
+    let mut h = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_eframe(|cc| OzVideo::new(cc));
+    h.run_steps(2);
+    h.state_mut().tela = Tela::Entrada;
+    h.run_steps(2);
+    h.get_by_label("Converter mídia").click();
+    h.run_steps(2);
+    assert!(h.state().tela == Tela::Encoder);
+    h.state_mut().encoder_adicionar_teste(vec![png.clone()]);
+    h.run_steps(2);
+    h.get_all_by_label("WEBP").next().unwrap().click();
+    h.run_steps(1);
+    h.get_by_label("Converter 1 arquivo").click();
+    for _ in 0..100 {
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        if !h.state().encoder.fila.ocupada() && h.state().encoder.fila.copia().iter().all(|t| matches!(t.estado, crate::encoder::Estado::Pronto(_))) {
+            break;
+        }
+    }
+    assert!(dir.join("quadrado.webp").is_file(), "{:?}", h.state().encoder.fila.copia());
+}

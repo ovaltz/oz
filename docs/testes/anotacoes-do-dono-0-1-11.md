@@ -51,3 +51,11 @@
 - [x] Arrastar painel mostra direto onde ele encaixa (sem os botões de sugestão).
 - [x] Visor estreito: os controles da direita descem para uma 2ª linha (não se sobrepõem).
 - [ ] Timeline estreita: a barra de cima (tempo, Ímã, Zoom) se sobrepõe; quebrar em 2 linhas como o visor.
+
+## OZ Encoder (Converter mídia) — 15/11
+- [x] Na tela inicial, "Converter mídia" no lugar de "Abrir exemplo" (o exemplo segue no menu). Abre a tela do OZ Encoder.
+- [x] Arrastar/escolher arquivos; formato por tipo (vídeos → MP4/MOV/WEBM/GIF/MP3/WAV/M4A, imagens → JPG/PNG/WEBP, áudios → MP3/WAV/M4A); qualidade, tamanho, pasta; fila em segundo plano com progresso, cancelar, abrir pasta.
+- [x] Motor: ffmpeg à parte (procura ao lado do app, em %APPDATA%\oz-video\ffmpeg ou no PATH; botão "Baixar o conversor" se faltar). No PC do dono foi copiado o de C:\yt-dlp.
+- [ ] HEIC do iPhone: conferir com uma foto real (depende do ffmpeg).
+- [ ] Exportar o projeto do OZ Vídeo pela fila (segundo plano, vários formatos); After (aerender) e XML do Premiere ficam para depois.
+- [x] Miniatura do projeto também ao abrir o projeto e ao voltar para o início (antes só ao salvar).

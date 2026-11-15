@@ -188,7 +188,7 @@ impl OzVideo {
         ui.spacing_mut().item_spacing.y = 8.0;
         let acoes: [(&str, &str, u8); 4] = [
             ("Abrir projeto…  Ctrl+O", "Um arquivo .ozvideo do computador", 0),
-            ("Abrir exemplo", "Um projeto pronto para explorar", 1),
+            ("Converter mídia", "Vídeo, áudio e imagem: MP4, MP3, JPG, PNG, WEBP, HEIC do iPhone…", 1),
             ("Achar cortes num vídeo longo", "Podcast ou live: os melhores momentos em 9:16 com legenda", 2),
             ("Configurações", "Placa de vídeo, pastas e preferências", 3),
         ];
@@ -196,7 +196,7 @@ impl OzVideo {
             if cartao_acao(ui, nome, dica, k).clicked() {
                 match k {
                     0 => self.dialogo_abrir(),
-                    1 => self.abrir_exemplo_na_tela(),
+                    1 => self.abrir_encoder(),
                     2 => self.abrir_cortes(),
                     _ => self.abrir_configuracoes(),
                 }
@@ -274,11 +274,10 @@ fn icone_acao(p: &egui::Painter, r: Rect, k: u8, cor: Color32) {
             p.add(egui::Shape::line(vec![c + vec2(-8.0, 6.0), c + vec2(-8.0, -6.0), c + vec2(-3.0, -6.0), c + vec2(-1.0, -4.0), c + vec2(7.0, -4.0), c + vec2(7.0, -1.0)], s));
             p.add(egui::Shape::closed_line(vec![c + vec2(-8.0, 6.0), c + vec2(-5.0, -1.0), c + vec2(10.0, -1.0), c + vec2(7.0, 6.0)], s));
         }
-        // claquete com play
+        // duas setas: converter
         1 => {
-            p.rect_stroke(Rect::from_center_size(c + vec2(0.0, 1.5), vec2(18.0, 13.0)), 2.5, s, StrokeKind::Middle);
-            p.add(egui::Shape::convex_polygon(vec![c + vec2(-2.5, -2.0), c + vec2(3.5, 1.5), c + vec2(-2.5, 5.0)], cor, Stroke::NONE));
-            p.line_segment([c + vec2(-9.0, -7.5), c + vec2(9.0, -7.5)], s);
+            p.add(egui::Shape::line(vec![c + vec2(-8.0, -3.0), c + vec2(7.0, -3.0), c + vec2(3.5, -6.5)], s));
+            p.add(egui::Shape::line(vec![c + vec2(8.0, 3.0), c + vec2(-7.0, 3.0), c + vec2(-3.5, 6.5)], s));
         }
         // tesoura (cortes)
         2 => {
@@ -397,7 +396,7 @@ mod testes {
     #[test]
     fn entrada_v2_tem_as_acoes_e_cria_no_4_5() {
         let mut h = entrada(egui::vec2(1440.0, 900.0));
-        for rotulo in ["Novo projeto", "16:9", "9:16", "1:1", "4:5", "Personalizado", "Abrir exemplo", "Achar cortes num vídeo longo", "Configurações", "RECENTES", "Criar projeto"] {
+        for rotulo in ["Novo projeto", "16:9", "9:16", "1:1", "4:5", "Personalizado", "Converter mídia", "Achar cortes num vídeo longo", "Configurações", "RECENTES", "Criar projeto"] {
             let _ = h.get_by_label(rotulo);
         }
         h.get_by_label("4:5").click();
