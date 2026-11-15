@@ -70,6 +70,8 @@ mod marcadores_ui;
 mod cor_ui;
 mod transicoes_ui;
 mod seletor_cor;
+mod audio_timeline;
+mod inspetor_abas;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
@@ -1408,72 +1410,8 @@ impl OzVideo {
             campo(ui, "Fim", &regua::timecode(c.fim, self.fps));
             campo(ui, "Duração", &regua::timecode(Tick(c.fim.0 - c.inicio.0), self.fps));
         });
-        if c.tipo == Tipo::Motion {
-            let usos = edicao::usos_do_item(&self.sessao, c.item);
-            if usos > 1 {
-                ui.add_space(8.0);
-                ui.label(egui::RichText::new(format!("USADO {usos}× · ATUALIZA JUNTO")).font(tema::mono(10.5)).color(ROTULO)).on_hover_text("O mesmo motion em vários lugares: mudar um muda todos");
-            }
-            ui.add_space(14.0);
-            let mut nivel = 0;
-            if segmentado(ui, &mut nivel, &[(0, "Nível rápido"), (1, "Nível motion")]) && nivel == 1 {
-                self.abrir_motion(c.id);
-                return;
-            }
-            ui.add_space(14.0);
-            cartao(ui, |ui| self.nivel_rapido(ui, &c));
-        }
-        if c.tipo != Tipo::Audio {
-            ui.add_space(14.0);
-            cartao(ui, |ui| self.painel_transformacao_clipe(ui, &c));
-            if c.tipo == Tipo::Video {
-                ui.add_space(10.0);
-                cartao(ui, |ui| self.painel_movimento(ui, &c));
-            }
-        }
-        if c.tipo == Tipo::Video {
-            ui.add_space(10.0);
-            cartao(ui, |ui| self.painel_recorte(ui, &c));
-            ui.add_space(10.0);
-            self.painel_cor(ui, &c);
-        }
-        if c.tipo != Tipo::Audio {
-            ui.add_space(10.0);
-            cartao(ui, |ui| self.painel_transicao(ui, &c));
-        }
-        if c.tipo == Tipo::Audio {
-            ui.add_space(14.0);
-            cartao(ui, |ui| self.painel_volume(ui, &c));
-            if self.cor_do_clipe(&c) != COR_MUSICA {
-                ui.add_space(14.0);
-                cartao(ui, |ui| self.painel_voz(ui, &c));
-            }
-        }
-        if self.cor_do_clipe(&c) == COR_MUSICA {
-            ui.add_space(14.0);
-            cartao(ui, |ui| self.painel_musica(ui, &c));
-            ui.add_space(10.0);
-            cartao(ui, |ui| self.painel_batidas(ui, &c));
-        }
-        if c.tipo != Tipo::Motion {
-            ui.add_space(10.0);
-            cartao(ui, |ui| self.painel_velocidade(ui, &c));
-        }
-        if c.tipo == Tipo::Motion {
-            ui.add_space(18.0);
-            if botao_abrir_motion(ui).on_hover_text("Editor completo: camadas, keyframes e curvas (ou dois cliques no clipe)").clicked() {
-                self.abrir_motion(c.id);
-            }
-            ui.add_space(10.0);
-            if ui.button("Pacote para o After").on_hover_text("Script .jsx que recria este motion no After Effects, mais um relatório").clicked() {
-                self.pacote_after(&c);
-            }
-            if let Some(arq) = c.arquivo_motion.clone()
-                && ui.button("Salvar como preset").on_hover_text("Guarda este motion num pack, para usar em outros projetos").clicked()
-            {
-                self.abrir_salvar_preset(arq, c.nome.trim_end_matches(".ozmotion").to_string());
-            }
-        }
+        ui.add_space(6.0);
+        self.inspetor_em_abas(ui, &c);
     }
 
     fn area_visor(&mut self, ui: &mut Ui) {
@@ -1799,6 +1737,7 @@ impl OzVideo {
                         }
                     }
                 }
+                self.alcas_de_audio(ui, &p, &linhas);
                 if let Some(Arraste::Caixa { de, ate }) = &self.arraste {
                     let r = Rect::from_two_pos(*de, *ate);
                     p.rect(r, 2.0, Color32::from_white_alpha(18), Stroke::new(1.0, Color32::from_white_alpha(140)), StrokeKind::Inside);
@@ -7697,24 +7636,21 @@ impl OzVideo {
         }
         ui.add_space(8.0);
         let mut fade: Option<(bool, Option<f64>)> = None;
-        for (entrada, nome) in [(true, "Fade de entrada"), (false, "Fade de saída")] {
-            let atual = edicao::fade_do_clipe(&self.sessao, c.id, entrada);
+        let max_fade = (regua::seg(Tick(c.fim.0 - c.inicio.0)) / 2.0).clamp(0.5, 10.0);
+        for (entrada, nome) in [(true, "Entrada suave (fade-in)"), (false, "Saída suave (fade-out)")] {
+            let atual = edicao::fade_do_clipe(&self.sessao, c.id, entrada).unwrap_or(0.0);
+            let mut v = atual;
+            ui.label(egui::RichText::new(nome).size(12.0).color(TEXTO_FRACO));
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(nome).size(12.0).color(TEXTO_FRACO));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    for (seg, rotulo_fade) in [(Some(1.0), "1 s"), (Some(0.5), "0,5 s"), (None, "Sem")] {
-                        let ativo = match (atual, seg) {
-                            (None, None) => true,
-                            (Some(a), Some(b)) => (a - b).abs() < 0.05,
-                            _ => false,
-                        };
-                        if aba(ui, rotulo_fade, ativo).clicked() && !ativo {
-                            fade = Some((entrada, seg));
-                        }
-                    }
-                });
+                ui.spacing_mut().slider_width = (ui.available_width() - 90.0).max(80.0);
+                let r = ui.add(egui::Slider::new(&mut v, 0.0..=max_fade).step_by(0.1).suffix(" s").show_value(true));
+                if (r.drag_stopped() || (r.changed() && !r.dragged())) && (v - atual).abs() > 0.01 {
+                    fade = Some((entrada, (v >= 0.05).then_some(v)));
+                }
             });
+            ui.add_space(4.0);
         }
+        ui.label(egui::RichText::new("Na timeline: arraste a linha branca do clipe para o volume e as bolinhas dos cantos para o fade. Dois cliques na linha voltam a 0 dB.").small().color(TEXTO_FRACO));
         if let Some((entrada, seg)) = fade {
             let r = edicao::fade_audio(&mut self.sessao, c.id, entrada, seg);
             self.depois_de_editar(r);

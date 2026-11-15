@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>oz vídeo · protótipo v3</title>
+<style>
+:root{--fundo:#141414;--painel:#1c1c1c;--sup:#242424;--sup2:#2c2c2c;--div:#333;--txt:#e6e6e6;--fraco:#8a8a8a;--sel:#3a3a3a;--acento:#d9d9d9;--key:#f0c040}
+*{box-sizing:border-box}body{margin:0;background:var(--fundo);color:var(--txt);font:12px/1.4 "Segoe UI",sans-serif;height:100vh;display:grid;grid-template-rows:40px 1fr 330px;gap:10px;padding:10px}
+.card{background:var(--painel);border-radius:10px;border:1px solid #222;overflow:hidden}
+header{display:flex;align-items:center;gap:14px;padding:0 14px}header b{font-size:14px}.tag{color:var(--fraco)}
+.meio{display:grid;grid-template-columns:52px 1fr 300px;gap:10px;min-height:0}
+.trilho{display:flex;flex-direction:column;gap:6px;padding:8px 6px}.trilho div{height:38px;border-radius:6px;background:var(--sup)}.trilho div.on{background:var(--sel)}
+.visor{display:flex;align-items:center;justify-content:center}.canvas{width:420px;aspect-ratio:16/9;background:#0b0b0b;position:relative;border-radius:4px}
+.canvas .t{position:absolute;left:90px;top:80px;font-size:38px;font-weight:800;outline:1px solid #9cf;padding:2px 6px}
+.lado{display:flex;flex-direction:column;min-height:0}
+.abas{display:flex;gap:4px;padding:8px}.abas span{padding:6px 10px;border-radius:6px;color:var(--fraco)}.abas span.on{background:var(--sel);color:var(--txt)}
+.sec{padding:10px 12px;border-top:1px solid var(--div)}.sec h4{margin:0 0 8px;font-size:10px;letter-spacing:.08em;color:var(--fraco)}
+.lin{display:flex;gap:6px;margin-bottom:6px}.campo{flex:1;background:var(--sup2);border-radius:6px;padding:6px 8px}
+.ic{width:30px;height:28px;background:var(--sup2);border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:700}.ic.on{background:var(--sel);outline:1px solid #555}
+.nota{margin-top:auto;padding:10px 12px;background:#202020;color:var(--fraco);font-size:11px;border-top:1px solid var(--div)}
+.tl{display:grid;grid-template-columns:390px 1fr;min-height:0}
+.cab{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--div);color:var(--fraco);font-size:10px;letter-spacing:.06em;grid-column:1/3}
+.cols{display:grid;grid-template-columns:18px 18px 18px 1fr 86px 80px;gap:6px;align-items:center}
+.esq>div,.dir>div{height:24px;border-bottom:1px solid #222;display:flex;align-items:center;padding:0 10px}
+.esq .camada{background:var(--sup)}.esq .camada.sel{background:var(--sel)}
+.esq .g{padding-left:28px;color:var(--fraco);font-weight:600}.esq .p{padding-left:44px}
+.esq .p .v{margin-left:auto;color:#9cf}.relogio{color:var(--key);margin-right:6px}
+.drop{background:var(--sup2);border-radius:4px;padding:1px 6px;font-size:11px}
+.dir{position:relative;border-left:1px solid var(--div)}.dir .barra{position:absolute;height:16px;border-radius:4px;background:#4a4a4a}
+.k{position:absolute;width:8px;height:8px;background:var(--key);transform:rotate(45deg)}
+.anim{position:absolute;height:12px;border-radius:3px;background:#5d5d5d;font-size:9px;padding:0 4px;line-height:12px}
+.cursor{position:absolute;top:0;bottom:0;width:1px;background:#e55;left:38%}
+.legenda{position:fixed;right:20px;bottom:350px;background:#000c;border:1px solid #444;padding:8px 12px;border-radius:8px;max-width:300px;color:#ccc}
+</style></head><body>
+<header class="card"><b>oz vídeo</b><span class="tag">Protótipo v3: divisão de informação — painel = aparência, timeline = tempo e camada</span></header>
+<div class="meio">
+ <div class="card trilho"><div class="on"></div><div></div><div></div><div></div><div></div></div>
+ <div class="card visor"><div class="canvas"><div class="t">OZ LIVE</div></div></div>
+ <div class="card lado">
+  <div class="abas"><span class="on">Aparência</span><span>Efeitos</span><span>Presets · LUT</span></div>
+  <div class="sec"><h4>TEXTO</h4>
+   <div class="lin"><div class="campo">After Bold ▾</div></div>
+   <div class="lin"><div class="campo">Tamanho 72</div><div class="campo">Peso 800</div></div>
+   <div class="lin"><div class="ic on">TT</div><div class="ic">Tt</div><div class="ic"><u>T</u></div><div class="ic"><s>T</s></div><div class="ic"><i>T</i></div><div class="ic">T¹</div></div>
+   <div class="lin"><div class="campo">Entreletra 20</div><div class="campo">Entrelinha 1.1</div></div>
+  </div>
+  <div class="sec"><h4>PREENCHIMENTO E CONTORNO</h4>
+   <div class="lin"><div class="campo">■ #FFFFFF</div><div class="campo">□ Contorno 0</div></div></div>
+  <div class="sec"><h4>SOMBRA</h4><div class="lin"><div class="campo">Desligada</div></div></div>
+  <div class="nota">Só aparência fixa. Tudo que muda no tempo ou liga uma camada a outra fica na timeline.<br><br><b>Efeitos</b>: biblioteca da camada (arrastar para a camada). <b>Presets · LUT</b>: globais (composição/clipe).</div>
+ </div>
+</div>
+<div class="card tl">
+ <div class="cab"><span style="width:380px" class="cols"><span>👁</span><span>S</span><span>🔒</span><span>CAMADA</span><span>MESCLAGEM</span><span>PAI</span></span><span>0s ··· 1s ··· 2s ··· 3s ··· 4s</span></div>
+ <div class="esq">
+  <div class="camada sel cols"><span>👁</span><span>○</span><span>○</span><span>▾ T  OZ LIVE</span><span class="drop">Normal ▾</span><span class="drop">◎ Nenhum ▾</span></div>
+  <div class="g">▾ Transformar</div>
+  <div class="p"><span class="relogio">◆</span>Posição<span class="v">960, 540</span></div>
+  <div class="p"><span class="relogio">◆</span>Escala<span class="v">100%</span></div>
+  <div class="p"><span style="opacity:.3;margin-right:6px">◇</span>Rotação<span class="v">0°</span></div>
+  <div class="p"><span class="relogio">◆</span>Opacidade<span class="v">100%</span></div>
+  <div class="g">▾ Animações</div>
+  <div class="p">Entrada · Subir<span class="v">0,4s</span></div>
+  <div class="p">Animador · Por letra<span class="v">Escala</span></div>
+  <div class="g">▸ Efeitos (Brilho)</div>
+  <div class="g">▸ Camada (recorte, 3D, desfoque de movimento)</div>
+  <div class="camada cols"><span>👁</span><span>○</span><span>○</span><span>▸ ■ Retângulo</span><span class="drop">Multiplicar ▾</span><span class="drop">◎ OZ LIVE ▾</span></div>
+ </div>
+ <div class="dir">
+  <div><span class="barra" style="left:2%;width:80%"></span></div><div></div>
+  <div><span class="k" style="left:2%"></span><span class="k" style="left:20%"></span></div>
+  <div><span class="k" style="left:2%"></span><span class="k" style="left:14%"></span></div>
+  <div></div>
+  <div><span class="k" style="left:60%"></span><span class="k" style="left:78%"></span></div>
+  <div></div>
+  <div><span class="anim" style="left:2%;width:12%">Subir</span></div>
+  <div><span class="anim" style="left:6%;width:28%">Por letra</span></div>
+  <div></div><div></div>
+  <div><span class="barra" style="left:10%;width:70%"></span></div>
+  <span class="cursor"></span>
+ </div>
+</div>
+<div class="legenda">Seta ▾ na camada abre as propriedades com tempo. Mesclagem e Pai ficam fixos na linha (o ◎ arrasta até outra camada, como o laço do After).</div>
+</body></html>

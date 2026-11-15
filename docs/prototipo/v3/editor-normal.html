@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>oz vídeo · normal v3</title>
+<style>
+:root{--fundo:#141414;--painel:#1c1c1c;--sup:#242424;--sup2:#2c2c2c;--div:#2f2f2f;--txt:#e6e6e6;--fraco:#8a8a8a;--sel:#3a3a3a;--key:#f0c040;--audio:#3d5a4a}
+*{box-sizing:border-box}body{margin:0;background:var(--fundo);color:var(--txt);font:12px/1.4 "Segoe UI",sans-serif;height:100vh;display:grid;grid-template-rows:1fr 300px;gap:10px;padding:10px}
+.card{background:var(--painel);border-radius:10px;border:1px solid #222;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.cima{display:grid;grid-template-columns:420px 1fr 380px;gap:10px;min-height:0}
+.cats{display:flex;gap:2px;padding:6px;border-bottom:1px solid var(--div)}
+.cats div{flex:1;text-align:center;padding:6px 0 4px;border-radius:6px;color:var(--fraco);font-size:11px}
+.cats div i{display:block;width:18px;height:18px;margin:0 auto 3px;border:1.5px solid currentColor;border-radius:4px}
+.cats div.on{color:var(--txt);background:var(--sel)}
+.esq{display:grid;grid-template-columns:110px 1fr;flex:1;min-height:0}
+.sub{padding:8px;border-right:1px solid var(--div);display:flex;flex-direction:column;gap:2px}
+.sub span{padding:6px 8px;border-radius:6px;color:var(--fraco)}.sub span.on{background:var(--sel);color:var(--txt)}
+.grade{padding:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-content:start}
+.grade div{aspect-ratio:16/10;background:var(--sup2);border-radius:6px;position:relative}
+.grade div b{position:absolute;bottom:-16px;left:0;font-weight:400;color:var(--fraco);font-size:10px}
+.grade{row-gap:24px}
+.busca{margin:8px 10px 0;background:var(--sup2);border-radius:6px;padding:6px 10px;color:var(--fraco)}
+.visor{align-items:center;justify-content:center}.cv{width:90%;aspect-ratio:16/9;background:#0b0b0b;border-radius:4px}
+.abas{display:flex;gap:16px;padding:10px 14px;border-bottom:1px solid var(--div);font-weight:600;color:var(--fraco)}.abas .on{color:var(--txt);border-bottom:2px solid var(--txt);padding-bottom:6px;margin-bottom:-11px}
+.seg{display:flex;margin:10px 12px;background:#161616;border-radius:6px;padding:2px}.seg span{flex:1;text-align:center;padding:5px;border-radius:5px;color:var(--fraco)}.seg span.on{background:var(--sel);color:var(--txt)}
+.bloco{padding:10px 14px;border-top:1px solid var(--div)}.tit{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:8px}.tit .r{margin-left:auto;color:var(--fraco)}
+.chk{width:13px;height:13px;border-radius:3px;background:#bbb}.chk.off{background:none;border:1px solid #666}
+.sl{display:grid;grid-template-columns:1fr 70px 16px;gap:8px;align-items:center;margin:4px 0 10px}.sl label{grid-column:1/4;color:var(--fraco)}
+.tr{height:3px;background:#444;border-radius:2px;position:relative}.tr b{position:absolute;left:0;top:0;bottom:0;background:#ccc}.tr i{position:absolute;top:-5px;width:6px;height:13px;background:#eee;border-radius:2px}
+.n{background:var(--sup2);border-radius:5px;padding:4px 6px;text-align:right}.kd{width:8px;height:8px;border:1.5px solid var(--fraco);transform:rotate(45deg)}
+.desc{color:var(--fraco);font-size:11px}
+.tl{display:grid;grid-template-columns:120px 1fr}
+.bar{grid-column:1/3;display:flex;gap:8px;padding:6px 10px;border-bottom:1px solid var(--div);color:var(--fraco)}
+.trilhas>div{height:56px;border-bottom:1px solid #222;padding:6px 10px;color:var(--fraco)}
+.pista{position:relative;border-left:1px solid var(--div)}.pista>div{height:56px;border-bottom:1px solid #222;position:relative}
+.clip{position:absolute;top:6px;bottom:6px;border-radius:5px;background:#4a4a4a}
+.aud{position:absolute;top:6px;bottom:6px;left:5%;width:70%;border-radius:5px;background:var(--audio);overflow:hidden}
+.aud svg{position:absolute;inset:0;width:100%;height:100%}
+.leg{position:fixed;left:540px;bottom:322px;background:#000c;border:1px solid #444;padding:8px 12px;border-radius:8px;max-width:420px;color:#ccc}
+</style></head><body>
+<div class="cima">
+ <div class="card">
+  <div class="cats"><div class="on"><i></i>Mídia</div><div><i></i>Áudio</div><div><i></i>Texto</div><div><i></i>Elementos</div><div><i></i>Efeitos</div><div><i></i>Transições</div><div><i></i>Legendas</div><div><i></i>Looks</div></div>
+  <div class="esq">
+   <div class="sub"><span class="on">Projeto</span><span>Importar</span><span>Biblioteca</span><span>Gravações</span><span>Favoritos</span></div>
+   <div><div class="busca">Buscar mídia…</div><div class="grade"><div><b>live_01.mp4</b></div><div><b>cam.mp4</b></div><div><b>logo.png</b></div><div><b>trilha.mp3</b></div><div><b>intro.mov</b></div><div><b>print.png</b></div></div></div>
+  </div>
+ </div>
+ <div class="card visor"><div class="cv"></div></div>
+ <div class="card">
+  <div class="abas"><span>Vídeo</span><span class="on">Áudio</span><span>Velocidade</span><span>Animação</span><span>Cor</span></div>
+  <div class="seg"><span class="on">Básico</span><span>Voz</span><span>Limpeza</span></div>
+  <div class="bloco"><div class="tit"><span class="chk"></span>Básico<span class="r">↺</span></div>
+   <div class="sl"><label>Volume</label><div class="tr"><b style="width:62%"></b><i style="left:62%"></i></div><span class="n">+2,0 dB</span><span class="kd"></span></div>
+   <div class="sl"><label>Entrada suave (fade-in)</label><div class="tr"><b style="width:20%"></b><i style="left:20%"></i></div><span class="n">1,0 s</span><span></span></div>
+   <div class="sl"><label>Saída suave (fade-out)</label><div class="tr"><b style="width:30%"></b><i style="left:30%"></i></div><span class="n">1,5 s</span><span></span></div>
+  </div>
+  <div class="bloco"><div class="tit"><span class="chk off"></span>Igualar volume</div><div class="desc">Deixa os clipes escolhidos no mesmo nível.</div></div>
+  <div class="bloco"><div class="tit"><span class="chk off"></span>Reduzir ruído ▾</div></div>
+  <div class="bloco"><div class="tit"><span class="chk off"></span>Melhorar voz ▾</div></div>
+  <div class="bloco"><div class="tit"><span class="chk off"></span>Abaixar música quando falar ▾</div></div>
+ </div>
+</div>
+<div class="card tl">
+ <div class="bar">↶ ↷ │ ✂ ⌫ ⧉ │ 🔖 │ 🧲 ─────○──── zoom</div>
+ <div class="trilhas"><div>Texto</div><div>Vídeo</div><div>Áudio</div></div>
+ <div class="pista">
+  <div><div class="clip" style="left:20%;width:25%;background:#555"></div></div>
+  <div><div class="clip" style="left:0;width:85%"></div></div>
+  <div><div class="aud"><svg viewBox="0 0 100 40" preserveAspectRatio="none">
+    <path d="M0 40 L0 30" stroke="#8fb" />
+    <polyline points="0,38 6,14 88,14 100,38" fill="none" stroke="#fff" stroke-width=".6"/>
+    <circle cx="6" cy="14" r="1.6" fill="#fff"/><circle cx="88" cy="14" r="1.6" fill="#fff"/>
+    <g fill="#6c9">
+     <rect x="2" y="22" width=".8" height="12"/><rect x="10" y="20" width=".8" height="16"/><rect x="18" y="24" width=".8" height="10"/><rect x="26" y="18" width=".8" height="18"/><rect x="34" y="22" width=".8" height="12"/><rect x="42" y="20" width=".8" height="16"/><rect x="50" y="24" width=".8" height="10"/><rect x="58" y="19" width=".8" height="17"/><rect x="66" y="23" width=".8" height="11"/><rect x="74" y="20" width=".8" height="16"/><rect x="82" y="22" width=".8" height="12"/><rect x="92" y="26" width=".8" height="8"/>
+    </g></svg></div></div>
+ </div>
+</div>
+<div class="leg"><b>Normal:</b> esquerda = o que entra no projeto (mídia, áudio, texto, efeitos, transições…). Direita = como editar o que está escolhido, com abas em cima e sub-abas. No clipe de áudio: a linha branca é o volume (arrasta pra cima/baixo) e as bolinhas nos cantos puxam o fade.</div>
+</body></html>
