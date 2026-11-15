@@ -76,6 +76,9 @@ mod camadas_timeline;
 mod global_motion;
 mod esquerda_categorias;
 mod miniatura_projeto;
+mod menu_contexto;
+mod cor_copiar;
+mod cor_auto_ui;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
@@ -1990,6 +1993,7 @@ impl OzVideo {
         }
         self.divisoria_cabeca(ui, corpo, cabecas.right());
         self.tela_rolagem = [barra_h, barra_v, Rect::from_x_y_ranges(cabecas.right()..=cabecas.right(), corpo.y_range())];
+        self.menu_de_contexto(ui, Rect::from_min_max(Pos2::new(corpo.left(), regua_r.bottom()), corpo.max));
     }
 
     fn desenhar_regua(&self, p: &egui::Painter, r: Rect) {
@@ -2731,7 +2735,8 @@ impl OzVideo {
             }
             return;
         }
-        if ctrl && tecla(egui::Key::K) {
+        // Ctrl+B (como no CapCut) ou Ctrl+K (como no Premiere): divide no cursor
+        if ctrl && (tecla(egui::Key::K) || tecla(egui::Key::B)) {
             let r = edicao::cortar(&mut self.sessao, self.cursor, self.selecionado);
             self.depois_de_editar(r);
             return;
@@ -7914,6 +7919,7 @@ impl OzVideo {
 impl OzVideo {
     /// COR do clipe de vídeo: exposição, contraste, saturação, temperatura e um visual pronto.
     fn painel_cor(&mut self, ui: &mut Ui, c: &Clipe) {
+        self.acoes_de_cor(ui, c);
         self.painel_cor_completo(ui, c);
     }
 }

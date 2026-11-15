@@ -1732,3 +1732,34 @@ fn hex_no_seletor_da_cor_do_texto_muda_e_ctrl_z_volta() {
     h.run_steps(3);
     assert_eq!(texto_aberto(&h).0.cor, antes, "um Ctrl+Z volta a cor de antes");
 }
+
+#[test]
+fn botao_direito_no_clipe_abre_menu_e_duplica_e_cola_a_cor() {
+    use egui::{Event, Modifiers, PointerButton};
+    let mut h = abrir();
+    let c = h.state().trilhas.iter().flat_map(|t| &t.clipes).find(|c| c.tipo == Tipo::Video).unwrap().clone();
+    let linha = h.state().linhas_tela.iter().find(|(s, _)| *s == h.state().trilhas.iter().find(|t| t.clipes.iter().any(|x| x.id == c.id)).unwrap().sigla).unwrap().1;
+    let x = (h.state().regua.x(c.inicio) + h.state().regua.x(c.fim)) / 2.0;
+    let pos = egui::pos2(x, linha.center().y);
+    let antes = n_clipes(&h);
+    h.hover_at(pos);
+    h.run_steps(1);
+    h.event(Event::PointerButton { pos, button: PointerButton::Secondary, pressed: true, modifiers: Modifiers::NONE });
+    h.event(Event::PointerButton { pos, button: PointerButton::Secondary, pressed: false, modifiers: Modifiers::NONE });
+    h.run_steps(2);
+    h.get_by_label("Duplicar").click();
+    h.run_steps(3);
+    assert_eq!(n_clipes(&h), antes + 1, "o menu duplica o clipe");
+    // copiar a cor de um clipe e colar no outro
+    let videos: Vec<ClipId> = h.state().trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.tipo == Tipo::Video).map(|c| c.id).collect();
+    let mut g = crate::cor::ler(&h.state().sessao, videos[0]);
+    g.basico[0] = 1.5;
+    crate::cor::escrever(&mut h.state_mut().sessao, videos[0], &g, true).unwrap();
+    h.state_mut().copiar_cor(videos[0]);
+    h.state_mut().colar_cor(&[videos[1]]);
+    assert_eq!(crate::cor::ler(&h.state().sessao, videos[1]).basico[0], 1.5);
+    h.state_mut().cor_em_todos(videos[0]);
+    for v in &videos {
+        assert_eq!(crate::cor::ler(&h.state().sessao, *v).basico[0], 1.5, "a cor vai para todos os vídeos");
+    }
+}

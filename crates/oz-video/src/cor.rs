@@ -460,3 +460,70 @@ mod tests {
     }
 
 }
+
+/// Cor automática: mede a imagem (pixels sRGB) e devolve quanto somar no Básico
+/// (exposição, contraste, brancos, pretos, temperatura, matiz). Pensado para o quadro do visor.
+pub fn ajuste_automatico(px: &[[u8; 3]]) -> [f64; 10] {
+    let mut d = [0.0; 10];
+    if px.is_empty() {
+        return d;
+    }
+    let lin = |v: u8| v as f64 / 255.0;
+    let mut lumas: Vec<f64> = px.iter().map(|p| 0.2126 * lin(p[0]) + 0.7152 * lin(p[1]) + 0.0722 * lin(p[2])).collect();
+    lumas.sort_by(|a, b| a.total_cmp(b));
+    let n = lumas.len();
+    let pct = |p: f64| lumas[((n - 1) as f64 * p).round() as usize];
+    let media = lumas.iter().sum::<f64>() / n as f64;
+    let (lo, hi) = (pct(0.02), pct(0.98));
+    // exposição: média perto de 0,45
+    d[0] = ((0.45 / media.max(0.02)).log2() * 0.7).clamp(-2.0, 2.0);
+    if d[0].abs() < 0.1 {
+        d[0] = 0.0;
+    }
+    // contraste: imagem "lavada" ganha contraste
+    let faixa = hi - lo;
+    if faixa < 0.75 {
+        d[1] = ((0.8 - faixa) * 70.0).clamp(0.0, 40.0);
+    }
+    // brancos e pretos: estica até perto das pontas
+    if hi < 0.9 {
+        d[4] = ((0.95 - hi) * 120.0).clamp(0.0, 50.0);
+    }
+    if lo > 0.06 {
+        d[5] = (-(lo - 0.03) * 150.0).clamp(-50.0, 0.0);
+    }
+    // balanço de branco pelo "mundo cinza": a média das cores deve ser neutra
+    let (mut r, mut g, mut b) = (0.0, 0.0, 0.0);
+    for p in px {
+        r += lin(p[0]);
+        g += lin(p[1]);
+        b += lin(p[2]);
+    }
+    let m = ((r + g + b) / 3.0).max(1e-6);
+    // azulado (b > r) esquenta; avermelhado esfria
+    d[6] = (((b - r) / m) * 60.0).clamp(-40.0, 40.0);
+    // esverdeado puxa para o magenta
+    d[7] = (((g - (r + b) / 2.0) / m) * 60.0).clamp(-40.0, 40.0);
+    for k in [6, 7] {
+        if d[k].abs() < 2.0 {
+            d[k] = 0.0;
+        }
+    }
+    d
+}
+
+#[cfg(test)]
+mod testes_automatico {
+    use super::*;
+
+    #[test]
+    fn escuro_sobe_exposicao_e_azulado_esquenta() {
+        let escuro: Vec<[u8; 3]> = (0..1000).map(|i| [20 + (i % 30) as u8, 22 + (i % 30) as u8, 50 + (i % 30) as u8]).collect();
+        let d = ajuste_automatico(&escuro);
+        assert!(d[0] > 0.5, "sobe a exposição: {d:?}");
+        assert!(d[6] > 5.0, "esquenta: {d:?}");
+        let neutro: Vec<[u8; 3]> = (0..1000).map(|i| { let v = (i % 256) as u8; [v, v, v] }).collect();
+        let d = ajuste_automatico(&neutro);
+        assert_eq!((d[6], d[7]), (0.0, 0.0), "cinza não mexe no balanço");
+    }
+}

@@ -87,7 +87,7 @@ impl OzVideo {
             ui,
             &[
                 (Botao::Selecao, "Seleção (V)", self.ferramenta == Ferramenta::Selecao, true),
-                (Botao::Navalha, "Navalha (C)", self.ferramenta == Ferramenta::Navalha, !no_motion),
+                (Botao::Navalha, "Navalha (C) · Ctrl+B divide o escolhido no cursor", self.ferramenta == Ferramenta::Navalha, !no_motion),
                 (Botao::Apagar, "Apagar o escolhido (Delete)", false, tem_sel),
                 (Botao::Duplicar, "Duplicar (Ctrl+D)", false, tem_sel && (no_motion || self.selecionado.is_some())),
             ],
