@@ -68,3 +68,19 @@ Para a IA local chegar perto do Claude: tarefa quebrada em passos pequenos, mode
 prompt prontos por motor, e o app conferindo o resultado. Na escrita criativa longa ela
 ainda fica abaixo; para "conversar e gerar prompt com contexto" fica próxima.
 Troca pode ser automática (avisa: "limite do Claude acabou, seguindo com Qwen local").
+
+### O que a memória guarda para manter a qualidade na troca (decidido 2026-11-15)
+`projeto.md` tem seções fixas, sempre nesta ordem (IA local acha tudo rápido):
+1. **Objetivo e briefing** — o que é, para quem, formatos, prazo.
+2. **Guia de estilo** — tom, paleta (hex), referências aprovadas, o que evitar.
+3. **Itens aprovados** — personagens, ambientes, cenas, com versão, arquivo, **prompt exato,
+   motor, semente e ajustes** (para refazer igual).
+4. **Recusados e por quê** — evita a próxima IA repetir o erro.
+5. **Preferências do dono** — jeito de falar, o que ele costuma pedir/corrigir.
+6. **Decisões** — data, o quê, por quê.
+7. **Onde paramos** — feito, em andamento, próximo passo.
+8. **Bilhete de passagem** — ao trocar de IA, a que sai escreve um resumo do momento
+   ("estávamos ajustando a luz da cena 5; dono quer mais névoa") e a que entra confirma
+   o que entendeu antes de seguir.
+`conversa.md` guarda tudo, com a IA de cada resposta. A memória se atualiza a cada item
+aprovado/alterado, não só na troca — se o app fechar, nada se perde.

@@ -1,6 +1,17 @@
 # Estado do projeto
 
-> Atualizado em: 2026-11-14 · por: Claude Code (visual v2, seleção múltipla, barras, curva)
+> Atualizado em: 2026-11-15 · por: Claude Code (novo app: agregador de IA)
+
+## Novo app do Studio: agregador de IA (15/11) — fase de ideia e protótipo
+
+- Decisões em `docs/decisoes.md` (2026-11-15); desenho em `docs/ideias/agregador-de-ia.md`;
+  modelos candidatos em `docs/ideias/modelos-candidatos.md`.
+- Protótipo visual (4 telas: Início, Conversa, Studio com blocos ligados, Loja + aviso):
+  fontes em `docs/prototipo/agregador/`, link privado do dono no arquivo da ideia.
+- Próximo passo: (1) conferir termos da Anthropic sobre assinatura Pro/Max em apps de terceiros;
+  (2) banco de testes de qualidade dos modelos, começando por voz (dono testa na RTX 3060).
+- Dúvidas para o dono: nome do app; bloco do meio alterado → marcar "desatualizado" ou refazer?;
+  blocos opcionais (chat cria sozinho)?
 
 ## Cores: HEXA, copiar/colar e conta-gotas (14/11)
 
