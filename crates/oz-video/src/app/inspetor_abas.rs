@@ -27,13 +27,11 @@ impl Aba {
 }
 
 /// Abas que fazem sentido para o tipo de clipe.
-fn abas_do(tipo: Tipo, musica: bool) -> Vec<Aba> {
+fn abas_do(tipo: Tipo) -> Vec<Aba> {
     match tipo {
         Tipo::Audio => vec![Aba::Audio, Aba::Velocidade],
         Tipo::Video => vec![Aba::Video, Aba::Velocidade, Aba::Animacao, Aba::Cor],
         Tipo::Motion => vec![Aba::Motion, Aba::Video],
-        _ if musica => vec![Aba::Audio],
-        _ => vec![Aba::Video, Aba::Velocidade, Aba::Animacao],
     }
 }
 
@@ -69,7 +67,7 @@ impl OzVideo {
     /// Conteúdo do clipe escolhido em abas. Devolve `true` se o motion foi aberto (o painel muda).
     pub(super) fn inspetor_em_abas(&mut self, ui: &mut Ui, c: &Clipe) -> bool {
         let musica = self.cor_do_clipe(c) == COR_MUSICA;
-        let abas = abas_do(c.tipo, musica);
+        let abas = abas_do(c.tipo);
         let id = egui::Id::new("aba-inspetor");
         let guardada: Aba = ui.data(|d| d.get_temp(id)).unwrap_or(abas[0]);
         let atual = if abas.contains(&guardada) { guardada } else { abas[0] };

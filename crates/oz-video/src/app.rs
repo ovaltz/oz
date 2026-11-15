@@ -72,6 +72,7 @@ mod transicoes_ui;
 mod seletor_cor;
 mod audio_timeline;
 mod inspetor_abas;
+mod camadas_timeline;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
@@ -1757,6 +1758,8 @@ impl OzVideo {
                 let (proj_m, comp_m, mapa_m) = (m.fonte.projeto(), m.fonte.comp(), m.mapa);
                 let sel_m = self.selecao();
                 let ponteiro = ui.ctx().pointer_hover_pos();
+                let nomes_camadas: Vec<String> = m.faixas.iter().map(|f| f.nome.clone()).collect();
+                let mut acoes_camadas: Vec<camadas_timeline::AcaoCamada> = Vec::new();
                 for (i, f) in m.faixas.iter().enumerate() {
                     let linha = Rect::from_min_size(Pos2::new(pista.left(), y), vec2(pista.width(), 34.0));
                     linhas_camadas.push(linha);
@@ -1764,7 +1767,9 @@ impl OzVideo {
                     if escolhida {
                         cab.rect_filled(Rect::from_x_y_ranges(cabecas.x_range(), linha.y_range()), 0.0, SUPERFICIE_2);
                     }
-                    cab.text(Pos2::new(cabecas.left() + 16.0, linha.center().y), Align2::LEFT_CENTER, rolagem_timeline::caber(&cab, &f.nome, if escolhida { tema::forte(12.5) } else { egui::FontId::proportional(12.5) }, cabecas.width() - 24.0), if escolhida { tema::forte(12.5) } else { egui::FontId::proportional(12.5) }, if escolhida { TEXTO } else { TEXTO_2 });
+                    let largura_nome = if cabecas.width() >= 250.0 { cabecas.width() - 190.0 } else { cabecas.width() - 30.0 };
+                    self.cabeca_da_camada(ui, Rect::from_x_y_ranges(cabecas.x_range(), linha.y_range()), i, &nomes_camadas, &mut acoes_camadas);
+                    cab.text(Pos2::new(cabecas.left() + 20.0, linha.center().y), Align2::LEFT_CENTER, rolagem_timeline::caber(&cab, &f.nome, if escolhida { tema::forte(12.5) } else { egui::FontId::proportional(12.5) }, largura_nome), if escolhida { tema::forte(12.5) } else { egui::FontId::proportional(12.5) }, if escolhida { TEXTO } else { TEXTO_2 });
                     linhas_h.hline(corpo.x_range(), linha.top(), Stroke::new(1.0, DIVISOR_FRACO));
                     let (mut ini_b, mut fim_b) = (f.inicio, f.fim);
                     if let Some(Arraste::Barra { camada, modo, delta, .. }) = &self.arraste
@@ -1808,7 +1813,9 @@ impl OzVideo {
                     }
                     y += 34.0;
                     // a camada escolhida abre uma sub-linha por propriedade animada (protótipo)
-                    if escolhida {
+                    if camadas_timeline::aberta(ui, i) {
+                        y += self.linhas_abertas(ui, &p, &cab, &linhas_h, cabecas, pista, corpo.x_range(), y, i, &nomes_camadas, &mut acoes_camadas);
+                    } else if escolhida {
                         for prop in Prop::TODAS {
                             let ks = propriedades::keys(proj_m, comp_m, i, prop, &mapa_m);
                             if ks.is_empty() {
@@ -1864,6 +1871,7 @@ impl OzVideo {
                 p.rect_stroke(referencia, 4.0, Stroke::new(1.5, COR_MOTION), StrokeKind::Outside);
 
                 self.camadas_tela = camadas_tela;
+                self.aplicar_acoes_camadas(ui, acoes_camadas);
                 if let Some(Arraste::Caixa { de, ate }) = &self.arraste {
                     let r = Rect::from_two_pos(*de, *ate);
                     p.rect(r, 2.0, Color32::from_white_alpha(18), Stroke::new(1.0, Color32::from_white_alpha(140)), StrokeKind::Inside);

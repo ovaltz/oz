@@ -29,6 +29,7 @@ filmcraft-audio-dsp = { workspace = true }
 filmcraft-speech = { workspace = true, features = ["whisper", "download"] }
 effectcraft-project = { workspace = true }
 effectcraft-engine = { workspace = true }
+effectcraft-color = { workspace = true }
 effectcraft-time = { workspace = true }
 egui = { workspace = true }
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }

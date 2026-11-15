@@ -4889,6 +4889,7 @@ name = "oz-video"
 version = "0.1.0"
 dependencies = [
  "cpal",
+ "effectcraft-color",
  "effectcraft-engine",
  "effectcraft-keyframe",
  "effectcraft-project",
