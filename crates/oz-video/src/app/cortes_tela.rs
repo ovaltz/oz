@@ -80,6 +80,8 @@ pub(super) struct TelaCortes {
     previa_pos: f32,
     feitos: Vec<String>,
     pub(super) auto_exportar: bool,
+    /// Tipo de vídeo (ver `cortes::MODELOS`).
+    pub(super) modelo: &'static str,
 }
 
 impl Default for TelaCortes {
@@ -107,6 +109,7 @@ impl Default for TelaCortes {
             previa_pos: 0.0,
             feitos: Vec::new(),
             auto_exportar: false,
+            modelo: "podcast",
         }
     }
 }
@@ -128,7 +131,7 @@ fn nome_de_arquivo(t: &str) -> String {
 }
 
 /// Pede ao Claude os cortes de cada bloco da transcrição (thread).
-fn pensar_fala(chave: String, palavras: Vec<Palavra>, duracao: f64, feito: Arc<AtomicU32>, cancelar: Arc<AtomicBool>) -> Result<Vec<Corte>, String> {
+fn pensar_fala(chave: String, palavras: Vec<Palavra>, duracao: f64, modelo: &'static str, feito: Arc<AtomicU32>, cancelar: Arc<AtomicBool>) -> Result<Vec<Corte>, String> {
     let blocos = cortes::janelas(duracao);
     let por_bloco = (cortes::quantos(duracao) / blocos.len().max(1)).max(2) + 1;
     let mut achados = Vec::new();
@@ -139,7 +142,7 @@ fn pensar_fala(chave: String, palavras: Vec<Palavra>, duracao: f64, feito: Arc<A
         }
         let texto = cortes::texto_com_tempo(&palavras, *de, *ate);
         if !texto.trim().is_empty() {
-            match ia::pedir_json(&chave, &cortes::instrucoes(por_bloco), &texto, &cortes::esquema()).and_then(|r| cortes::ler_resposta(&r, *de, *ate, Origem::Fala)) {
+            match ia::pedir_json(&chave, &cortes::instrucoes_modelo(por_bloco, modelo), &texto, &cortes::esquema()).and_then(|r| cortes::ler_resposta(&r, *de, *ate, Origem::Fala)) {
                 Ok(c) => achados.extend(c),
                 Err(e) => ultimo_erro = Some(e),
             }
@@ -311,9 +314,10 @@ impl OzVideo {
             });
         } else {
             let dur = c.duracao;
+            let modelo = c.modelo;
             total = cortes::janelas(dur).len() as u32;
             std::thread::spawn(move || {
-                let _ = tx.send(pensar_fala(chave, palavras, dur, f, k));
+                let _ = tx.send(pensar_fala(chave, palavras, dur, modelo, f, k));
             });
         }
         c.estado = Estado::Pensando { rx, feito, total, cancelar };
@@ -716,7 +720,22 @@ impl OzVideo {
                 ui.label(egui::RichText::new("Com o relatório, os cortes vêm de onde o chat reagiu: clipa, marcações, doações e chat agitado. Sem ele, os cortes vêm da fala.").color(TEXTO_FRACO));
             }
         }
-        ui.add_space(26.0);
+        ui.add_space(20.0);
+        // o tipo de vídeo muda o que conta como bom momento
+        ui.label(egui::RichText::new("TIPO DE VÍDEO").font(tema::mono(10.5)).color(ROTULO));
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+            for (id, nome, dica, _) in cortes::MODELOS {
+                if aba(ui, nome, c.modelo == id).on_hover_text(dica).clicked() {
+                    c.modelo = id;
+                }
+            }
+        });
+        if let Some(m) = cortes::MODELOS.iter().find(|m| m.0 == c.modelo) {
+            ui.label(egui::RichText::new(m.2).small().color(TEXTO_FRACO));
+        }
+        ui.add_space(20.0);
 
         ui.horizontal(|ui| {
             ui.add_enabled_ui(c.video.is_some(), |ui| {
@@ -746,7 +765,7 @@ impl OzVideo {
         let por_bloco = (cortes::quantos(dur) / blocos.len().max(1)).max(2) + 1;
         ui.horizontal(|ui| {
             if botao_pilula(ui, "Copiar pedido", true, None).clicked() {
-                ui.ctx().copy_text(ia::pedido_site(&cortes::instrucoes(por_bloco), &cortes::texto_com_tempo(palavras, de, ate), &cortes::esquema()));
+                ui.ctx().copy_text(ia::pedido_site(&cortes::instrucoes_modelo(por_bloco, c.modelo), &cortes::texto_com_tempo(palavras, de, ate), &cortes::esquema()));
             }
             if botao_pilula(ui, "Cancelar", false, None).clicked() {
                 acao = Some(Acao::Recomecar);

@@ -112,3 +112,14 @@ mod tests {
         assert_eq!(estilo("nao-existe").id, "padrao");
     }
 }
+
+#[cfg(test)]
+mod testes_cortes {
+    #[test]
+    fn modelo_de_cortes_games_muda_o_pedido() {
+        let p = crate::cortes::instrucoes_modelo(3, "podcast");
+        let g = crate::cortes::instrucoes_modelo(3, "games");
+        assert_eq!(p, crate::cortes::instrucoes(3));
+        assert!(g.starts_with(&p) && g.contains("gameplay"));
+    }
+}

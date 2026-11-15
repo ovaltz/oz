@@ -219,8 +219,55 @@ pub fn esquema() -> Value {
     })
 }
 
+/// Tipos de vídeo: cada um muda o que o Claude procura como "bom momento".
+/// (id, nome, dica, orientação).
+pub const MODELOS: [(&str, &str, &str, &str); 6] = [
+    ("podcast", "Podcast", "Conversa, entrevista, vídeo falado", ""),
+    (
+        "games",
+        "Games",
+        "Gameplay com narração: jogadas, viradas, reações",
+        "TIPO DE VÍDEO: gameplay com narração (stream de jogo). Procure lances: jogada difícil, virada, clutch, vitória ou derrota no último segundo, bug engraçado, susto, reação exagerada (grito, risada, 'NÃO ACREDITO'), recorde. A fala muitas vezes é curta e emocional: a reação vale mais que a explicação. Prefira trechos de 15 a 40 segundos que comecem um pouco ANTES do lance (para dar contexto) e terminem logo depois da reação. Título no estilo de games, curto e em tom de hype (ex.: 'Virada no último segundo').",
+    ),
+    (
+        "live",
+        "Live / bate-papo",
+        "Live conversando com o chat",
+        "TIPO DE VÍDEO: live de bate-papo com o chat. Procure: resposta engraçada ou polêmica a uma pergunta do chat, história contada do começo ao fim, opinião forte, momento de emoção, desafio. Evite trechos que dependem de ler o chat na tela para fazer sentido.",
+    ),
+    (
+        "aula",
+        "Aula / tutorial",
+        "Ensina algo: dicas, passo a passo",
+        "TIPO DE VÍDEO: aula ou tutorial. Procure dicas completas que se entendem sozinhas, 'erros que todo mundo comete', antes e depois, explicações curtas de um conceito. O trecho precisa ter começo (o problema) e fim (a solução). Título como promessa de aprendizado (ex.: 'O erro que deixa seu áudio ruim').",
+    ),
+    (
+        "humor",
+        "Humor",
+        "Comédia, esquetes, zoeira",
+        "TIPO DE VÍDEO: humor. Procure piadas completas (preparação + punchline), situações absurdas, improvisos e reações. Termine logo depois da risada, sem deixar a piada esfriar. Pode ser curto (10 a 30 s).",
+    ),
+    (
+        "motivacional",
+        "Motivacional",
+        "Histórias, superação, frases fortes",
+        "TIPO DE VÍDEO: motivacional/inspiração. Procure histórias de superação com virada, frases de impacto com contexto, conselhos diretos. Comece pela frase mais forte ou pelo problema; termine na lição.",
+    ),
+];
+
 /// As regras para o Claude escolher os trechos.
 pub fn instrucoes(quantos: usize) -> String {
+    instrucoes_modelo(quantos, "podcast")
+}
+
+/// As regras com o tipo de vídeo (ver [`MODELOS`]).
+pub fn instrucoes_modelo(quantos: usize, modelo: &str) -> String {
+    let guia = MODELOS.iter().find(|m| m.0 == modelo).map_or("", |m| m.3);
+    let base = instrucoes_base(quantos);
+    if guia.is_empty() { base } else { format!("{base}\n\n{guia}") }
+}
+
+fn instrucoes_base(quantos: usize) -> String {
     format!(
         "Você escolhe os melhores trechos de um vídeo longo para virar cortes curtos (Reels, Shorts, TikTok).\n\
          Recebe a transcrição com o segundo em que cada frase começa, no formato [segundo] frase.\n\
