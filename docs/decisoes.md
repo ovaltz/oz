@@ -30,7 +30,9 @@ Decisão de produto é do dono; a IA registra.
 - **Técnica: Tauri 2 + React/TypeScript na interface, Rust no motor (detecção da máquina, downloads, ComfyUI, chaves, Claude, MCP).** · Tela infinita e chat com mídia ficam muito melhores em web; Rust mantém a família OZ e facilita a ponte com o OZ Vídeo; app leve; só Windows = WebView2 (Chromium) sem surpresas. egui e Electron descartados.
 - **Motor OZ por cima do ComfyUI.** ComfyUI roda escondido como processo separado; nossa camada (fluxos prontos, escolha de modelo, fila, memória, conexões) é trocável no futuro. Conferir licença GPL-3.0 do ComfyUI antes de distribuir.
 - **Downloads de modelos pelo OZ Downloader, não pelo do ComfyUI**, que é lento. O OZ Downloader já existe (criado pelo dono em 2026-11-15, estilo OZ Clips, baseado no aria2c: vários pedaços ao mesmo tempo, retomada). Falta saber em que repositório está para integrar.
-- **Código numa pasta deste repositório** (`crates/` para o Rust + pasta da interface).
+- **Código numa pasta deste repositório:** motor em `crates/oz-ai-motor`, app em `apps/oz-ai-studio` (fora do workspace Rust principal, que segue compilando no Linux).
+- **Tela infinita com React Flow (`@xyflow/react`, licença MIT).** · Pronto para blocos ligados, zoom, minimapa; evita construir do zero.
+- **aria2c embutido** (programa separado, licença GPL-2.0: só chamado, nunca misturado) e **pasta fácil de modelos** com subpastas no padrão do ComfyUI; o ComfyUI lê essa pasta via `extra_model_paths.yaml`. Modelos baixados por fora (OZ Downloader, navegador) é só colocar na subpasta.
 - **Chat é chat de verdade, sem escrever prompt.** A pessoa fala do jeito dela; a IA pergunta com opções clicáveis, escreve o prompt sozinha e mostra o prompt só se a pessoa quiser ver.
 - **Integração futura com o OZ Vídeo:** pedir dentro do OZ Vídeo, gerar no app novo e o resultado entrar direto na timeline.
 

@@ -8,8 +8,15 @@
   modelos candidatos em `docs/ideias/modelos-candidatos.md`.
 - Protótipo visual (5 telas: Início, Conversa, Studio com blocos ligados, Loja + aviso, Conexões):
   fontes em `docs/prototipo/agregador/`, link privado do dono no arquivo da ideia.
-- Próximo passo: (1) conferir termos da Anthropic sobre assinatura Pro/Max em apps de terceiros;
-  (2) banco de testes de qualidade dos modelos, começando por voz (dono testa na RTX 3060).
+- **Fase 1 (esqueleto) pronta, falta testar no Windows:** `crates/oz-ai-motor` (máquina, selo,
+  pasta fácil de modelos, aria2c, ComfyUI; 17 testes; comando `oz-ai`) e `apps/oz-ai-studio`
+  (Tauri 2 + React + React Flow: tela infinita, notas, soltar arquivos, ligar blocos, chat
+  flutuante sem cérebro; 6 testes). A casca Tauri compila para Windows (`cargo check --target
+  x86_64-pc-windows-msvc`), mas não foi aberta de verdade aqui (servidor Linux sem tela).
+  Roteiro: `docs/testes/oz-ai-studio-fase1.md`.
+- Próximos marcos: (2) ligar o ComfyUI escondido + downloads com aria2c embutido e fila na tela;
+  (3) cérebro do chat (Claude por chave de API) com memória `projeto.md`; (4) primeiro motor (voz)
+  + bancada de testes com estrelas. Pendente: termos da Anthropic sobre assinatura Pro/Max.
 - Nome provisório: OZ AI Studio.
 
 ## Cores: HEXA, copiar/colar e conta-gotas (14/11)

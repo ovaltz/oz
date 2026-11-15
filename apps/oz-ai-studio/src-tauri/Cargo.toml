@@ -1,0 +1,19 @@
+[package]
+name = "oz-ai-studio"
+description = "OZ AI Studio: tela infinita de criação com IA (casca Tauri)"
+version = "0.1.0"
+edition = "2024"
+license = "LicenseRef-Proprietario"
+publish = false
+
+# Fora do workspace principal: no Linux/CI ele precisaria do WebKit para compilar.
+# No Windows usa o WebView2 que já vem no sistema.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+oz-ai-motor = { path = "../../../crates/oz-ai-motor" }

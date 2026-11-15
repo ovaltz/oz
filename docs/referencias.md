@@ -22,3 +22,10 @@
 ## Estudos de concorrentes (só ideias; código não entra no OZ)
 - SupoClip (AGPL-3.0, acha cortes em vídeo longo, 9:16 com rosto): https://github.com/FujiwaraChoki/supoclip · estudo em `docs/estudos/supoclip.md`
 - YuNet, detector de rosto do OpenCV (MIT), usado pelo SupoClip: https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet
+
+## OZ AI Studio — programas e bibliotecas de terceiros
+- ComfyUI (GPL-3.0): https://github.com/comfyanonymous/ComfyUI — roda como programa separado, só chamado. Conferir a licença antes de distribuir junto.
+- aria2 (GPL-2.0): https://github.com/aria2/aria2 — programa separado, só chamado, para downloads.
+- React Flow / @xyflow/react (MIT): https://github.com/xyflow/xyflow — tela infinita e blocos.
+- Tauri (MIT ou Apache-2.0): https://github.com/tauri-apps/tauri — casca do app de desktop.
+- Magnific MCP: https://docs.magnific.com/modelcontextprotocol — conexão com a conta do usuário.
