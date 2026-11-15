@@ -7,6 +7,10 @@ Chat como tela principal. A pessoa pede ("faz uma vinheta de 5 s com fumaça azu
 e o assistente escolhe o modelo, monta o pedido, gera e mostra o resultado na conversa,
 com botões rápidos: variar, aumentar resolução, animar, mandar para o OZ Vídeo.
 
+## Tipos de geração
+Imagem, vídeo, áudio, texto e **vetor** (SVG editável: gerar do zero ou vetorizar imagem).
+Vetor conecta com o OZ Design (editar) e o OZ Vídeo (motion).
+
 ## Peças
 1. **Chat** — cérebro: Claude da pessoa (conta/chave dela) ou modelo local.
    O cérebro não gera mídia; ele chama "ferramentas" (gerar imagem, vídeo, voz, música).
