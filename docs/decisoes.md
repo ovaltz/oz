@@ -26,7 +26,11 @@ Decisão de produto é do dono; a IA registra.
 - **Bloco do meio alterado → os seguintes ficam marcados "desatualizado", nada é refeito sozinho nem cobrado.** O bloco antigo continua lá, utilizável, como histórico do que deu errado; refazer só se a pessoa pedir. · Às vezes o desatualizado ainda serve para alguma coisa.
 - **Blocos são opcionais.** O chat pode fazer tudo e criar os blocos sozinho; quem quiser enxerga e mexe no fluxo.
 - **Conexões via MCP, começando pelo Magnific.** A pessoa conecta a conta dela (login OAuth); o serviço vira mais um motor ao lado dos locais, com estrelas e custo em créditos mostrado antes de gerar. O gasto é da conta da pessoa; o app nunca gasta crédito sem avisar. Outros serviços com MCP entram pela mesma porta.
-- **Só tela infinita: o modo Conversa foi descartado.** O app inteiro é o Studio. O chat continua como caixa flutuante dentro da tela (a confirmar com o dono).
+- **Só tela infinita: o modo Conversa foi descartado.** O app inteiro é o Studio. O chat continua como caixa flutuante dentro da tela (confirmado pelo dono).
+- **Técnica: Tauri 2 + React/TypeScript na interface, Rust no motor (detecção da máquina, downloads, ComfyUI, chaves, Claude, MCP).** · Tela infinita e chat com mídia ficam muito melhores em web; Rust mantém a família OZ e facilita a ponte com o OZ Vídeo; app leve; só Windows = WebView2 (Chromium) sem surpresas. egui e Electron descartados.
+- **Motor OZ por cima do ComfyUI.** ComfyUI roda escondido como processo separado; nossa camada (fluxos prontos, escolha de modelo, fila, memória, conexões) é trocável no futuro. Conferir licença GPL-3.0 do ComfyUI antes de distribuir.
+- **Downloads de modelos pelo nosso downloader (OZ Downloader), não pelo do ComfyUI**, que é lento. A definir com o dono o que é o OZ Downloader.
+- **Código numa pasta deste repositório** (`crates/` para o Rust + pasta da interface).
 - **Chat é chat de verdade, sem escrever prompt.** A pessoa fala do jeito dela; a IA pergunta com opções clicáveis, escreve o prompt sozinha e mostra o prompt só se a pessoa quiser ver.
 - **Integração futura com o OZ Vídeo:** pedir dentro do OZ Vídeo, gerar no app novo e o resultado entrar direto na timeline.
 
