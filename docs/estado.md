@@ -2,7 +2,7 @@
 
 > Atualizado em: 2026-11-15 · por: Claude Code (novo app: agregador de IA)
 
-## Novo app do Studio: agregador de IA (15/11) — fase de ideia e protótipo
+## Novo app do Studio: OZ AI Studio, agregador de IA (15/11) — fase de ideia e protótipo
 
 - Decisões em `docs/decisoes.md` (2026-11-15); desenho em `docs/ideias/agregador-de-ia.md`;
   modelos candidatos em `docs/ideias/modelos-candidatos.md`.
@@ -10,7 +10,7 @@
   fontes em `docs/prototipo/agregador/`, link privado do dono no arquivo da ideia.
 - Próximo passo: (1) conferir termos da Anthropic sobre assinatura Pro/Max em apps de terceiros;
   (2) banco de testes de qualidade dos modelos, começando por voz (dono testa na RTX 3060).
-- Dúvida para o dono: nome do app.
+- Nome provisório: OZ AI Studio.
 
 ## Cores: HEXA, copiar/colar e conta-gotas (14/11)
 

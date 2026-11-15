@@ -1,4 +1,4 @@
-# Agregador de IA do Studio (nome em aberto)
+# OZ AI Studio (nome provisório) — agregador de IA do Studio
 
 Decisões em `docs/decisoes.md` (2026-11-15). Aqui fica o desenho em debate.
 

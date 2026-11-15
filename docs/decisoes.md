@@ -3,7 +3,9 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
-## 2026-11-15 — Novo app: agregador de IA do Studio (nome em aberto)
+## 2026-11-15 — Novo app: OZ AI Studio (agregador de IA do Studio)
+
+- **Nome provisório: OZ AI Studio.**
 
 ### Decidido pelo dono
 - **Novo app do OZ Suite Studio**: agregador de IA para gerar imagem, vídeo, áudio e texto, com interface fácil na linha do Magnific/Higgsfield. · O ComfyUI é poderoso, mas confuso de configurar.
