@@ -1676,6 +1676,12 @@ impl OzVideo {
                     }
                 self.linhas_tela = linhas.clone();
                 // o ponteiro mostra o que vai acontecer: aparar na borda, mover no meio, cortar com a navalha
+                if let Some(pt) = resp.hover_pos()
+                    && self.arraste.is_none()
+                    && let Some((c, _)) = self.clipe_em(pt, &linhas)
+                {
+                    resp.clone().on_hover_text_at_pointer(&c.nome);
+                }
                 if let Some(pt) = resp.hover_pos() {
                     let icone = match (&self.arraste, self.clipe_em(pt, &linhas)) {
                         (Some(Arraste::Clipe { .. }), _) => Some(egui::CursorIcon::PointingHand),
@@ -1760,7 +1766,8 @@ impl OzVideo {
                         let selecionado = self.esta_selecionado(c.id) || fantasma;
                         match palavras {
                             Some(pal) => pilulas_da_legenda(&p, r, &self.regua, ini, regua::seg(c.corte_inicio), pal, self.cursor, selecionado),
-                            None => desenhar_clipe(&p, r, self.cor_do_clipe(c), &if c.abaixa_na_fala { format!("{} · abaixa sozinha na fala", c.nome) } else { c.nome.clone() }, selecionado, |p, r| {
+                            // vídeo com miniaturas: sem nome por cima (aparece ao parar o mouse)
+                            None => desenhar_clipe(&p, r, self.cor_do_clipe(c), &if !tira.is_empty() { String::new() } else if c.abaixa_na_fala { format!("{} · abaixa sozinha na fala", c.nome) } else { c.nome.clone() }, selecionado, |p, r| {
                                 tira_clipe::desenhar_tira(p, &tira);
                                 if let Some(picos) = &picos {
                                     onda_do_clipe(p, r, &self.regua, ini, fonte_ini, c.velocidade, picos);
