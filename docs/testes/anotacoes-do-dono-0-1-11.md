@@ -5,7 +5,7 @@
 
 ## Timeline
 - [ ] **Miniatura no clipe** (como no CapCut): imagem do conteúdo dentro do clipe na timeline (vídeo em tiras de quadros, imagem, e quadro do motion), porque o nome do arquivo nem sempre diz o que é. Hoje o clipe mostra só o nome cortado (print do dono).
-- [ ] **Cabeça da trilha com botões** (como no CapCut): ocultar (olho), mudo (alto-falante), bloquear (cadeado) e "…" em cada trilha da timeline principal.
+- [x] **Cabeça da trilha com botões** (olho/alto-falante e cadeado; "…" fica para depois) (como no CapCut): ocultar (olho), mudo (alto-falante), bloquear (cadeado) e "…" em cada trilha da timeline principal.
 - [x] **Menu de contexto (botão direito)** nos clipes, trilhas e camadas, com as ações comuns: renomear, duplicar, apagar, dividir, copiar/colar, separar áudio, ocultar/mudo, abrir motion etc.
 - [x] **Renomear camadas/clipes** pelo menu de contexto (e dois cliques no nome da trilha/camada).
 - [ ] **Esticar o motion pelo COMEÇO.** Confirmado pelo dono: pelo fim funciona; pelo começo não dá para aumentar. Fazer a ponta do começo do clipe de motion esticar o motion para trás (como o fim), num passo só do Ctrl+Z.

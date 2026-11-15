@@ -1781,3 +1781,20 @@ fn copiar_e_colar_efeitos_leva_cor_e_opacidade() {
     let op = crate::propriedades_clipe::ler(&h.state().sessao, b, oz_ponte::propriedades::Prop::Opacidade, tb);
     assert!(format!("{op:?}").contains("40"), "a opacidade vai junto: {op:?}");
 }
+
+#[test]
+fn botoes_da_trilha_silenciam_ocultam_e_travam() {
+    let mut h = abrir();
+    h.get_by_label("Silenciar a trilha A1").click();
+    h.run_steps(2);
+    assert!(h.state().sessao.active_sequence().unwrap().audio_tracks[0].muted);
+    h.get_by_label("Ocultar a trilha V1").click();
+    h.run_steps(2);
+    assert!(!h.state().sessao.active_sequence().unwrap().video_tracks[0].enabled);
+    h.get_by_label("Travar a trilha (nada nela se mexe) V1").click();
+    h.run_steps(2);
+    assert!(h.state().sessao.active_sequence().unwrap().video_tracks[0].locked);
+    h.state_mut().desfazer();
+    h.run_steps(2);
+    assert!(!h.state().sessao.active_sequence().unwrap().video_tracks[0].locked, "Ctrl+Z destrava");
+}

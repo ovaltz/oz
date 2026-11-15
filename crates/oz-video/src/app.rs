@@ -79,6 +79,7 @@ mod miniatura_projeto;
 mod menu_contexto;
 mod cor_copiar;
 mod cor_auto_ui;
+mod trilhas_botoes;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
@@ -86,7 +87,7 @@ const ALTURA_TRILHA: f32 = 38.0;
 const ZOOM_VISOR_MIN: f32 = 0.05;
 const ZOOM_VISOR_MAX: f32 = 8.0;
 const ALTURA_REGUA: f32 = 24.0;
-const LARGURA_CABECA: f32 = 132.0;
+const LARGURA_CABECA: f32 = 190.0;
 /// Pontos da onda de áudio por segundo.
 const PONTOS_ONDA_POR_SEG: u32 = 50;
 /// Uma miniatura da faixa de referência a cada quantos segundos.
@@ -1693,9 +1694,11 @@ impl OzVideo {
                     }
                     _ => (Vec::new(), 0),
                 };
+                let mut acoes_trilhas: Vec<(String, trilhas_botoes::AcaoTrilha)> = Vec::new();
                 for (tr, (sigla, linha)) in self.trilhas.iter().zip(&linhas) {
                     cab.text(Pos2::new(cabecas.left() + 12.0, linha.center().y), Align2::LEFT_CENTER, sigla, tema::mono(10.5), ROTULO);
-                    let nome_tr = rolagem_timeline::caber(&cab, &self.nome_da_trilha(tr), egui::FontId::proportional(12.0), cabecas.width() - 46.0);
+                    let usado = if cabecas.y_range().contains(linha.center().y) { self.botoes_da_trilha(ui, Rect::from_x_y_ranges(cabecas.x_range(), linha.y_range()), sigla, &mut acoes_trilhas) } else { 0.0 };
+                    let nome_tr = rolagem_timeline::caber(&cab, &self.nome_da_trilha(tr), egui::FontId::proportional(12.0), cabecas.width() - 46.0 - usado);
                     cab.text(Pos2::new(cabecas.left() + 38.0, linha.center().y), Align2::LEFT_CENTER, nome_tr, egui::FontId::proportional(12.0), TEXTO_2);
                     linhas_h.hline(corpo.x_range(), linha.top(), Stroke::new(1.0, DIVISOR_FRACO));
                     for c in &tr.clipes {
@@ -1747,6 +1750,7 @@ impl OzVideo {
                         }
                     }
                 }
+                self.aplicar_acoes_trilhas(acoes_trilhas);
                 self.alcas_de_audio(ui, &p, &linhas);
                 if let Some(Arraste::Caixa { de, ate }) = &self.arraste {
                     let r = Rect::from_two_pos(*de, *ate);
