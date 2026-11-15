@@ -116,8 +116,10 @@ impl OzVideo {
         // painel largo e baixo (em cima ou embaixo): os botões vão na horizontal
         let horizontal = ui.available_width() > ui.available_height() * 1.5;
         ui.add_space(if horizontal { 4.0 } else { 8.0 });
-        let layout = if horizontal { egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true) } else { egui::Layout::top_down(egui::Align::Center) };
-        ui.with_layout(layout, |ui| {
+        let layout = if horizontal { egui::Layout::left_to_right(egui::Align::Center) } else { egui::Layout::top_down(egui::Align::Center) };
+        // quando não cabe, rola pela roda do mouse (sem barra à mostra)
+        let rolagem = if horizontal { egui::ScrollArea::horizontal() } else { egui::ScrollArea::vertical() };
+        rolagem.id_salt("trilho-rolagem").auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| ui.with_layout(layout, |ui| {
             if horizontal {
                 ui.add_space(8.0);
             }
@@ -183,15 +185,11 @@ impl OzVideo {
             if botao(ui, Desenho::Batida, "Batida", false, timeline, "Batida: acha o BPM e as batidas da música (marcar, cortar e ímã no painel da música)").clicked() {
                 self.acao_batida();
             }
-        });
-        let resto = ui.available_height() - 56.0;
-        if resto > 0.0 {
-            ui.add_space(resto);
-        }
-        ui.vertical_centered(|ui| {
+            separador(ui);
             if botao(ui, Desenho::Ajustes, "Ajustes", false, true, "Configurações: cache, memória e placa de vídeo").clicked() {
                 self.abrir_configuracoes();
             }
-        });
+            ui.add_space(6.0);
+        }));
     }
 }

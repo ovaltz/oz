@@ -46,3 +46,8 @@
 - [x] Menu da aba (botão direito): levar o painel para a lateral/topo/base da janela inteira (ex.: visor na altura toda).
 - [x] Sem X nas abas: mostrar/ocultar só pelo menu Janela. Espaços de trabalho prontos: Edição, Motion, Visor na lateral, Ferramentas em cima.
 - [ ] Separar o painel da esquerda e o de propriedades em painéis menores (Mídia, Presets, Cor, Áudio…) e salvar espaços de trabalho próprios.
+- [x] (0.1.13) Abas com nome tiradas de novo (arrasta pela faixa de cima do painel); "Levar painel para a janela inteira" também no menu Janela.
+- [x] Barra de ferramentas rola com a roda do mouse quando não cabe (sem barra à mostra).
+- [x] Arrastar painel mostra direto onde ele encaixa (sem os botões de sugestão).
+- [x] Visor estreito: os controles da direita descem para uma 2ª linha (não se sobrepõem).
+- [ ] Timeline estreita: a barra de cima (tempo, Ímã, Zoom) se sobrepõe; quebrar em 2 linhas como o visor.

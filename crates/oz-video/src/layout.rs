@@ -174,7 +174,7 @@ pub fn ajustar_barras(d: &mut DockState<Painel>) {
     for (_, no) in d.iter_all_nodes_mut() {
         if let egui_dock::Node::Leaf(folha) = no {
             // a barra fina com o nome fica sempre à mostra: é por ela que se pega, move e fecha
-            folha.tab_bar_hidden = false;
+            folha.tab_bar_hidden = folha.tabs.len() <= 1;
         }
     }
 }
@@ -284,6 +284,10 @@ pub fn estilo(base: &egui::Style) -> Style {
     }
     s.tab.minimum_width = Some(40.0);
     s.overlay.selection_color = DESTAQUE.gamma_multiply(0.25);
+    // ao arrastar, mostra direto onde o painel vai encaixar (sem os botões de sugestão)
+    s.overlay.overlay_type = egui_dock::OverlayType::HighlightedAreas;
+    s.overlay.feel.max_preference_time = 0.15;
+    s.overlay.feel.fade_hold_time = 0.05;
     s
 }
 

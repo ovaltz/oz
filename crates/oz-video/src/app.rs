@@ -1440,11 +1440,15 @@ impl OzVideo {
         let total = ui.available_rect_before_wrap();
         ui.painter().rect_filled(total, f32::from(RAIO_PAINEL), FUNDO_VISOR);
         // barra de cima: vídeo completo / só motion (ou os formatos)
-        let barra = Rect::from_min_size(total.min, vec2(total.width(), 48.0));
+        // visor estreito (em pé, numa coluna): os controles da direita descem para uma 2ª linha
+        let estreito = total.width() < 640.0;
+        let barra = Rect::from_min_size(total.min, vec2(total.width(), if estreito { 84.0 } else { 48.0 }));
+        let linha1 = Rect::from_min_size(barra.min, vec2(barra.width(), 48.0));
+        let linha2 = if estreito { Rect::from_min_max(Pos2::new(barra.left(), barra.top() + 40.0), barra.max) } else { linha1 };
         let transporte = Rect::from_min_max(Pos2::new(total.left(), total.bottom() - 52.0), total.max);
         let palco = Rect::from_min_max(Pos2::new(total.left(), barra.bottom()), Pos2::new(total.right(), transporte.top()));
 
-        let mut b = ui.new_child(egui::UiBuilder::new().max_rect(barra.shrink2(vec2(16.0, 8.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        let mut b = ui.new_child(egui::UiBuilder::new().max_rect(linha1.shrink2(vec2(16.0, 8.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
         if self.motion.is_some() {
             let mut v = self.vista;
             segmentado(&mut b, &mut v, &[(Vista::VideoCompleto, "Vídeo completo"), (Vista::SoMotion, "Só motion")]);
@@ -1466,9 +1470,9 @@ impl OzVideo {
         }
 
         // onde termina o que está à esquerda (o lado direito não pode encostar nele)
-        let fim_esquerda = b.min_rect().right();
+        let fim_esquerda = if estreito { linha2.left() } else { b.min_rect().right() };
         // zoom e qualidade, à direita da barra do visor
-        let mut d = ui.new_child(egui::UiBuilder::new().max_rect(barra.shrink2(vec2(16.0, 8.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
+        let mut d = ui.new_child(egui::UiBuilder::new().max_rect(linha2.shrink2(vec2(16.0, 8.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
         // com a janela do formato à mostra, o canto direito vira "Fora do quadro" (protótipo)
         let janela_visivel = self.janela_formato
             && self.motion.is_none()
@@ -6257,6 +6261,18 @@ impl OzVideo {
                         layout::alternar(&mut self.dock, p);
                     }
                 }
+                ui.menu_button("Levar painel para a janela inteira", |ui| {
+                    for p in layout::Painel::TODOS {
+                        ui.menu_button(p.nome(), |ui| {
+                            for (lado, nome) in [(layout::Lado::Esquerda, "Lateral esquerda (altura toda)"), (layout::Lado::Direita, "Lateral direita (altura toda)"), (layout::Lado::Cima, "Em cima (largura toda)"), (layout::Lado::Baixo, "Embaixo (largura toda)")] {
+                                if ui.button(nome).clicked() {
+                                    layout::levar_para_borda(&mut self.dock, p, lado);
+                                    ui.close();
+                                }
+                            }
+                        });
+                    }
+                });
                 ui.separator();
                 ui.label(egui::RichText::new("Espaços de trabalho").small().color(TEXTO_FRACO));
                 for e in layout::ESPACOS {
