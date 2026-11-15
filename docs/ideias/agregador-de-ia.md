@@ -24,3 +24,9 @@ Vetor conecta com o OZ Design (editar) e o OZ Vídeo (motion).
 - Nome do app.
 - Opção de geração em nuvem (APIs pagas) para quem tem computador fraco?
 - Público: criador leigo, ou também modo avançado com os fluxos à mostra?
+
+## Máquina de teste do dono (2026-11-15)
+i5-11400F · 16 GB RAM · RTX 3060 12 GB (Ampere, sem suporte nativo a NVFP4).
+MiniMax H3 (baixado pelo dono): avaliado como 🔴 nessa máquina. Modelo ~21 GB + leitor de texto 32B
+não cabem em 12 GB de vídeo e 16 GB de RAM; o leitor em NVFP4 é feito para placas RTX 50.
+Serve de caso de teste do aviso de compatibilidade.
