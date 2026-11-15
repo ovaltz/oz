@@ -1,9 +1,37 @@
 // Casca do OZ AI Studio: abre a janela com a tela infinita e expõe o motor (oz-ai-motor) para ela.
-// Esconde a janela de terminal no Windows (versão final).
+// Todo trabalho demorado (nvidia-smi, ligar o ComfyUI, downloads) roda fora da thread da tela.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use oz_ai_motor::maquina;
+use oz_ai_motor::{comfy, comfy_api, config::Config, download, maquina, pasta_modelos};
 use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::process::Child;
+use std::sync::Mutex;
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+#[derive(Default)]
+struct Estado {
+    /// O ComfyUI que o app ligou (para desligar ao fechar).
+    comfy: Mutex<Option<Child>>,
+}
+
+fn arquivo_config(app: &AppHandle) -> PathBuf {
+    app.path()
+        .app_config_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("config.json")
+}
+
+fn ler_config(app: &AppHandle) -> Config {
+    Config::ler(&arquivo_config(app))
+}
+
+fn comfy_da_config(c: &Config) -> Option<comfy::Config> {
+    let mut cfg = comfy::localizar(c.pasta_comfy.as_deref()?, comfy::PORTA_PADRAO)?;
+    cfg.pasta_modelos = c.pasta_modelos.clone();
+    Some(cfg)
+}
 
 #[derive(Serialize)]
 struct MaquinaParaTela {
@@ -12,7 +40,6 @@ struct MaquinaParaTela {
     ram_mb: u64,
 }
 
-/// Lê a máquina fora da thread da tela (o `nvidia-smi` pode demorar um pouco).
 #[tauri::command]
 async fn maquina() -> MaquinaParaTela {
     let m = tauri::async_runtime::spawn_blocking(maquina::detectar)
@@ -28,9 +55,224 @@ async fn maquina() -> MaquinaParaTela {
     }
 }
 
+#[derive(Serialize)]
+struct ConfigParaTela {
+    pasta_comfy: Option<String>,
+    pasta_modelos: Option<String>,
+    aria2c: Option<String>,
+    /// Pasta de modelos em uso (a escolhida ou a do ComfyUI).
+    pasta_modelos_efetiva: Option<String>,
+    comfy_achado: bool,
+}
+
+fn config_para_tela(c: &Config) -> ConfigParaTela {
+    let cfg = comfy_da_config(c);
+    let texto = |p: &Option<PathBuf>| p.as_ref().map(|p| p.display().to_string());
+    ConfigParaTela {
+        pasta_comfy: texto(&c.pasta_comfy),
+        pasta_modelos: texto(&c.pasta_modelos),
+        aria2c: texto(&c.aria2c),
+        pasta_modelos_efetiva: cfg
+            .as_ref()
+            .map(|k| k.pasta_modelos_efetiva().display().to_string()),
+        comfy_achado: cfg.is_some(),
+    }
+}
+
+#[tauri::command]
+fn config_ler(app: AppHandle) -> ConfigParaTela {
+    config_para_tela(&ler_config(&app))
+}
+
+#[tauri::command]
+fn config_salvar(
+    app: AppHandle,
+    pasta_comfy: Option<String>,
+    pasta_modelos: Option<String>,
+    aria2c: Option<String>,
+) -> Result<ConfigParaTela, String> {
+    let vazio_vira_nada = |s: Option<String>| {
+        s.map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+    };
+    let c = Config {
+        pasta_comfy: vazio_vira_nada(pasta_comfy),
+        pasta_modelos: vazio_vira_nada(pasta_modelos),
+        aria2c: vazio_vira_nada(aria2c),
+    };
+    if let Some(p) = &c.pasta_comfy
+        && comfy::localizar(p, comfy::PORTA_PADRAO).is_none()
+    {
+        return Err(format!(
+            "Não achei o ComfyUI em {} (procurei o main.py).",
+            p.display()
+        ));
+    }
+    c.salvar(&arquivo_config(&app)).map_err(|e| e.to_string())?;
+    Ok(config_para_tela(&c))
+}
+
+#[derive(Clone, Serialize)]
+struct EventoComfy {
+    fase: &'static str,
+    detalhe: String,
+}
+
+fn avisar_comfy(app: &AppHandle, fase: &'static str, detalhe: impl Into<String>) {
+    let _ = app.emit(
+        "comfy",
+        EventoComfy {
+            fase,
+            detalhe: detalhe.into(),
+        },
+    );
+}
+
+/// Liga o ComfyUI escondido e avisa a tela quando ficar pronto (evento "comfy").
+#[tauri::command]
+async fn comfy_ligar(app: AppHandle, estado: State<'_, Estado>) -> Result<(), String> {
+    let Some(cfg) = comfy_da_config(&ler_config(&app)) else {
+        avisar_comfy(&app, "erro", "Escolha a pasta do ComfyUI.");
+        return Ok(());
+    };
+    let endereco = cfg.endereco();
+    if let Some(e) = tauri::async_runtime::spawn_blocking({
+        let end = endereco.clone();
+        move || comfy_api::estado(&end)
+    })
+    .await
+    .ok()
+    .flatten()
+    {
+        avisar_comfy(&app, "pronto", format!("ComfyUI {}", e.versao));
+        return Ok(());
+    }
+    {
+        let mut guarda = estado.comfy.lock().map_err(|e| e.to_string())?;
+        if guarda.is_none() {
+            let log = app
+                .path()
+                .app_log_dir()
+                .unwrap_or_else(|_| std::env::temp_dir())
+                .join("comfyui.log");
+            let _ = std::fs::create_dir_all(log.parent().unwrap_or(Path::new(".")));
+            match cfg.ligar(&log) {
+                Ok(filho) => *guarda = Some(filho),
+                Err(e) => {
+                    avisar_comfy(&app, "erro", format!("Não consegui ligar o ComfyUI: {e}"));
+                    return Ok(());
+                }
+            }
+        }
+    }
+    avisar_comfy(&app, "ligando", "Ligando o ComfyUI…");
+    let pronto = tauri::async_runtime::spawn_blocking(move || {
+        comfy_api::esperar_pronto(&endereco, Duration::from_secs(240))
+    })
+    .await
+    .ok()
+    .flatten();
+    match pronto {
+        Some(e) => avisar_comfy(&app, "pronto", format!("ComfyUI {}", e.versao)),
+        None => avisar_comfy(
+            &app,
+            "erro",
+            "O ComfyUI não respondeu em 4 minutos. Veja o comfyui.log.",
+        ),
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn modelos_listar(app: AppHandle) -> Result<Vec<pasta_modelos::Arquivo>, String> {
+    let Some(cfg) = comfy_da_config(&ler_config(&app)) else {
+        return Ok(vec![]);
+    };
+    let pasta = cfg.pasta_modelos_efetiva();
+    tauri::async_runtime::spawn_blocking(move || pasta_modelos::ler(&pasta))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+#[derive(Clone, Serialize)]
+struct EventoDownload {
+    id: String,
+    nome: String,
+    progresso: Option<download::Progresso>,
+    fim: Option<download::Fim>,
+}
+
+/// O aria2c do app: o escolhido, o que vem junto do programa, ou o do sistema.
+fn achar_aria2c(c: &Config) -> PathBuf {
+    if let Some(p) = &c.aria2c {
+        return p.clone();
+    }
+    let junto = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|p| p.join("aria2c.exe")))
+        .filter(|p| p.is_file());
+    junto.unwrap_or_else(|| PathBuf::from("aria2c"))
+}
+
+/// Começa um download em segundo plano; o andamento chega à tela pelo evento "download".
+#[tauri::command]
+fn download_iniciar(
+    app: AppHandle,
+    id: String,
+    url: String,
+    tipo: String,
+    nome: String,
+) -> Result<(), String> {
+    let c = ler_config(&app);
+    let cfg = comfy_da_config(&c).ok_or("Escolha a pasta do ComfyUI antes de baixar.")?;
+    if !pasta_modelos::SUBPASTAS.contains(&tipo.as_str()) {
+        return Err(format!("Tipo de modelo desconhecido: {tipo}"));
+    }
+    if nome.contains(['/', '\\']) || nome.trim().is_empty() {
+        return Err("Nome de arquivo inválido.".into());
+    }
+    let pasta = cfg.pasta_modelos_efetiva().join(&tipo);
+    let aria2c = achar_aria2c(&c);
+    std::thread::spawn(move || {
+        let enviar = |progresso, fim| {
+            let _ = app.emit(
+                "download",
+                EventoDownload {
+                    id: id.clone(),
+                    nome: nome.clone(),
+                    progresso,
+                    fim,
+                },
+            );
+        };
+        let fim = download::baixar(&aria2c, &url, &pasta, &nome, |p| enviar(Some(p), None));
+        enviar(None, Some(fim));
+    });
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![maquina])
-        .run(tauri::generate_context!())
-        .expect("não consegui abrir o OZ AI Studio");
+        .manage(Estado::default())
+        .invoke_handler(tauri::generate_handler![
+            maquina,
+            config_ler,
+            config_salvar,
+            comfy_ligar,
+            modelos_listar,
+            download_iniciar
+        ])
+        .build(tauri::generate_context!())
+        .expect("não consegui abrir o OZ AI Studio")
+        .run(|app, evento| {
+            // Ao fechar o app, desliga o ComfyUI que ele ligou.
+            if let tauri::RunEvent::Exit = evento
+                && let Ok(mut guarda) = app.state::<Estado>().comfy.lock()
+                && let Some(mut filho) = guarda.take()
+            {
+                let _ = filho.kill();
+            }
+        });
 }

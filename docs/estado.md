@@ -14,8 +14,13 @@
   flutuante sem cérebro; 6 testes). A casca Tauri compila para Windows (`cargo check --target
   x86_64-pc-windows-msvc`), mas não foi aberta de verdade aqui (servidor Linux sem tela).
   Roteiro: `docs/testes/oz-ai-studio-fase1.md`.
-- Próximos marcos: (2) ligar o ComfyUI escondido + downloads com aria2c embutido e fila na tela;
-  (3) cérebro do chat (Claude por chave de API) com memória `projeto.md`; (4) primeiro motor (voz)
+- **Fase 2 (ComfyUI e downloads) pronta, falta testar no Windows:** acha o ComfyUI que o dono já
+  tem (portátil ou com venv), liga escondido (sem janela), espera ficar pronto, desliga ao fechar o
+  app; painel **Motor** com pasta do ComfyUI, pasta de modelos (padrão: a do ComfyUI), aria2c (o
+  do OZ Downloader), lista de modelos com avisos e fila de downloads com progresso. Comando
+  `oz-ai comfy-testar <pasta>`. Motor: 29 testes; tela: 13 testes. Roteiro:
+  `docs/testes/oz-ai-studio-fase2.md`.
+- Próximos marcos: (3) cérebro do chat (Claude por chave de API) com memória `projeto.md`; (4) primeiro motor (voz)
   + bancada de testes com estrelas. Pendente: termos da Anthropic sobre assinatura Pro/Max.
 - Nome provisório: OZ AI Studio.
 

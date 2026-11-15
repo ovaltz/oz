@@ -5,9 +5,13 @@
 //! - [`selo`]: o selo 🟢🟡🔴 de um modelo nessa máquina;
 //! - [`pasta_modelos`]: a pasta fácil onde ficam os modelos (baixados pelo app ou colocados à mão);
 //! - [`download`]: downloads rápidos com o aria2c (vários pedaços ao mesmo tempo, retomada);
-//! - [`comfy`]: como ligar o ComfyUI escondido, usando a nossa pasta de modelos.
+//! - [`comfy`]: achar o ComfyUI já instalado e ligá-lo escondido, usando a nossa pasta de modelos;
+//! - [`comfy_api`]: conversar com o ComfyUI ligado (está pronto? que modelos ele vê?);
+//! - [`config`]: as escolhas da pessoa (pasta do ComfyUI, pasta de modelos), salvas em arquivo.
 
 pub mod comfy;
+pub mod comfy_api;
+pub mod config;
 pub mod download;
 pub mod maquina;
 pub mod pasta_modelos;

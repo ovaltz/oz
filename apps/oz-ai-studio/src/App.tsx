@@ -16,7 +16,9 @@ import {
 } from "@xyflow/react";
 import { BlocoOZ } from "./blocos";
 import { Chat } from "./Chat";
-import { lerMaquina } from "./ponte";
+import { aplicarEvento, type ItemFila } from "./motor";
+import { PainelMotor, type FaseComfy } from "./PainelMotor";
+import { dentroDoApp, lerConfig, lerMaquina, ligarComfy, ouvirComfy, ouvirDownload } from "./ponte";
 import { novoId, posicaoLivre, tipoDoArquivo, type DadosBloco } from "./projeto";
 
 type Bloco = Node<DadosBloco>;
@@ -26,13 +28,43 @@ function Tela() {
   const [blocos, setBlocos, aoMudarBlocos] = useNodesState<Bloco>([]);
   const [ligacoes, setLigacoes, aoMudarLigacoes] = useEdgesState<Edge>([]);
   const [maquina, setMaquina] = useState("Lendo a máquina…");
+  const [fase, setFase] = useState<FaseComfy>("desligado");
+  const [detalheFase, setDetalheFase] = useState("");
+  const [fila, setFila] = useState<ItemFila[]>([]);
+  const [painelAberto, setPainelAberto] = useState(false);
   const { screenToFlowPosition } = useReactFlow();
+
+  const ligar = useCallback(() => {
+    setFase("ligando");
+    setDetalheFase("Ligando o ComfyUI…");
+    ligarComfy().catch((e) => {
+      setFase("erro");
+      setDetalheFase(String(e));
+    });
+  }, []);
 
   useEffect(() => {
     lerMaquina()
       .then((m) => setMaquina(m.resumo))
       .catch(() => setMaquina("Não consegui ler a máquina"));
-  }, []);
+    const paraComfy = ouvirComfy((e) => {
+      setFase(e.fase);
+      setDetalheFase(e.detalhe);
+    });
+    const paraDownload = ouvirDownload((e) => setFila((f) => aplicarEvento(f, e)));
+    // Já tem ComfyUI escolhido: liga sozinho ao abrir. Sem ComfyUI: abre o painel para escolher.
+    lerConfig().then((c) => {
+      if (!dentroDoApp()) return;
+      if (c.comfy_achado) ligar();
+      else setPainelAberto(true);
+    });
+    return () => {
+      void paraComfy.then((f) => f());
+      void paraDownload.then((f) => f());
+    };
+  }, [ligar]);
+
+  const baixando = fila.filter((i) => i.estado === "baixando").length;
 
   const aoLigar = useCallback((c: Connection) => setLigacoes((l) => addEdge({ ...c, animated: false }, l)), [setLigacoes]);
 
@@ -124,7 +156,15 @@ function Tela() {
         </label>
       </div>
 
-      <div className="flutuante topo-dir">{maquina}</div>
+      <button className="flutuante topo-dir" onClick={() => setPainelAberto((a) => !a)} aria-label="Abrir painel do motor">
+        <span className={`ponto ${fase}`} />
+        <span>{maquina}</span>
+        {baixando > 0 && <span className="fraco">· {baixando} baixando</span>}
+      </button>
+
+      {painelAberto && (
+        <PainelMotor fase={fase} detalheFase={detalheFase} fila={fila} aoLigar={ligar} aoFechar={() => setPainelAberto(false)} />
+      )}
 
       {blocos.length === 0 && (
         <div className="vazio">

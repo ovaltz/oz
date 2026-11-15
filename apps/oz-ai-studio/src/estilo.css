@@ -77,3 +77,55 @@ button, input, textarea { font: inherit; color: inherit; }
   position: absolute; z-index: 6; left: 16px; bottom: 16px; height: 40px; padding: 0 16px;
   border-radius: 12px; border: 1px solid var(--borda); background: var(--painel); cursor: pointer;
 }
+
+/* Status do motor: cor só aqui. */
+.topo-dir { cursor: pointer; font: inherit; }
+.ponto { width: 8px; height: 8px; border-radius: 50%; background: #55555c; display: inline-block; flex: none; }
+.ponto.pronto, .status.pronto .ponto { background: var(--verde); }
+.ponto.ligando, .status.ligando .ponto { background: #f5b83d; }
+.ponto.erro, .status.erro .ponto { background: #e5484d; }
+
+.painel {
+  position: absolute; z-index: 7; right: 16px; top: 70px; bottom: 16px; width: 380px;
+  background: var(--painel); border: 1px solid var(--borda); border-radius: 16px;
+  display: flex; flex-direction: column; box-shadow: 0 12px 40px #00000080;
+}
+.painel header {
+  height: 48px; border-bottom: 1px solid var(--borda); display: flex; align-items: center;
+  justify-content: space-between; padding: 0 14px; font-weight: 600;
+}
+.painel-corpo { flex: 1; overflow-y: auto; padding: 4px 16px 16px; }
+.painel section { padding: 14px 0; border-bottom: 1px solid var(--borda); display: grid; gap: 10px; }
+.painel section:last-child { border-bottom: 0; }
+.painel h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.status { display: flex; gap: 8px; align-items: center; font-size: 13px; color: #c9c9cf; }
+.campos { display: grid; gap: 10px; }
+.campos label { display: grid; gap: 6px; font-size: 12px; color: #c9c9cf; }
+.campos input, .campos select, .painel select {
+  height: 36px; background: var(--campo); border: 1px solid #2a2a30; border-radius: 8px; padding: 0 10px; outline: none;
+}
+.campos input:focus { border-color: #77777f; }
+.linha { display: flex; gap: 8px; }
+.linha select { flex: 1; }
+.painel button:not(.icone) {
+  height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #2a2a30; background: transparent; cursor: pointer;
+}
+.painel button.primario { background: var(--texto); color: var(--fundo); border: 0; font-weight: 600; }
+.painel button:disabled { opacity: 0.4; cursor: default; }
+.erro { font-size: 12px; color: #ff9592; line-height: 1.4; }
+.aviso { color: #f5b83d; }
+.pequeno { font-size: 11px; line-height: 1.4; }
+.linha-texto { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
+.linha-texto span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.download { display: grid; gap: 5px; }
+.barra { height: 4px; background: #26262c; border-radius: 2px; overflow: hidden; }
+.barra div { height: 100%; background: var(--texto); transition: width 0.3s; }
+.download.concluido .barra div { background: var(--verde); }
+.download.falhou .barra div { background: #e5484d; }
+.grupo { display: grid; gap: 6px; }
+.grupo-nome { font-size: 11px; color: var(--fraco); text-transform: uppercase; letter-spacing: 0.06em; margin-top: 4px; }
+.modelo { background: var(--campo); border: 1px solid #1f1f24; border-radius: 8px; padding: 8px 10px; display: grid; gap: 4px; }
+.painel-corpo { overflow-x: hidden; }
+.painel section, .grupo, .modelo, .download, .linha-texto { min-width: 0; }
+.linha-texto span:first-child { flex: 1; min-width: 0; }
+.linha-texto span:last-child { flex: none; }

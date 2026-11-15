@@ -5,7 +5,9 @@
 //! Aqui ficam: os argumentos da chamada e a leitura do progresso que ele imprime.
 
 use serde::Serialize;
+use std::io::{BufRead, BufReader};
 use std::path::Path;
+use std::process::{Command, Stdio};
 
 /// Pedaços em paralelo por arquivo. 16 é o máximo do aria2c por servidor.
 pub const CONEXOES: u32 = 16;
@@ -69,6 +71,76 @@ pub fn ler_progresso(linha: &str) -> Option<Progresso> {
         velocidade_mb_s,
         restante_s,
     })
+}
+
+/// Como terminou um download.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub enum Fim {
+    Concluido,
+    Falhou { motivo: String },
+}
+
+/// Baixa com o aria2c em `aria2c` (caminho do programa embutido), chamando `ao_progredir` a cada
+/// atualização. Bloqueia até terminar: chamar fora da thread da tela.
+pub fn baixar(
+    aria2c: &Path,
+    url: &str,
+    pasta: &Path,
+    nome: &str,
+    mut ao_progredir: impl FnMut(Progresso),
+) -> Fim {
+    if let Err(e) = std::fs::create_dir_all(pasta) {
+        return Fim::Falhou {
+            motivo: format!("não consegui criar a pasta: {e}"),
+        };
+    }
+    let mut cmd = Command::new(aria2c);
+    cmd.args(argumentos(url, pasta, nome))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    crate::comfy::esconder_janela(&mut cmd);
+    let mut filho = match cmd.spawn() {
+        Ok(f) => f,
+        Err(e) => {
+            return Fim::Falhou {
+                motivo: format!("não consegui abrir o aria2c: {e}"),
+            };
+        }
+    };
+    // O aria2c imprime o progresso na saída padrão; os erros vêm na de erro.
+    let erros = filho.stderr.take().map(|e| {
+        std::thread::spawn(move || {
+            BufReader::new(e)
+                .lines()
+                .map_while(Result::ok)
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+    });
+    if let Some(saida) = filho.stdout.take() {
+        for linha in BufReader::new(saida).lines().map_while(Result::ok) {
+            if let Some(p) = ler_progresso(&linha) {
+                ao_progredir(p);
+            }
+        }
+    }
+    let status = filho.wait();
+    let erros = erros.and_then(|t| t.join().ok()).unwrap_or_default();
+    match status {
+        Ok(s) if s.success() => Fim::Concluido,
+        Ok(s) => Fim::Falhou {
+            motivo: if erros.trim().is_empty() {
+                format!("aria2c terminou com {s}")
+            } else {
+                erros
+            },
+        },
+        Err(e) => Fim::Falhou {
+            motivo: e.to_string(),
+        },
+    }
 }
 
 /// "1.0GiB" → 1024.0; "400MiB" → 400.0; "512KiB" → 0.5; "10B" → ~0.
@@ -146,6 +218,71 @@ mod testes {
         assert_eq!(p.baixado_mb, 0.5);
         assert_eq!(p.restante_s, None);
         assert_eq!(p.velocidade_mb_s, 0.0);
+    }
+
+    /// Um "aria2c" de mentira (script) que imprime progresso e termina como pedido.
+    #[cfg(unix)]
+    fn aria2c_falso(dir: &Path, codigo: i32) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let p = dir.join("aria2c");
+        std::fs::write(
+            &p,
+            format!(
+                "#!/bin/sh\necho '[#a1 1.0MiB/2.0MiB(50%) CN:16 DL:10MiB ETA:1s]'\necho '[#a1 2.0MiB/2.0MiB(100%) CN:16 DL:10MiB]'\necho 'erro de rede' >&2\nexit {codigo}\n"
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn baixar_repassa_o_progresso_e_o_fim() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut vistos = Vec::new();
+        let fim = baixar(
+            &aria2c_falso(dir.path(), 0),
+            "http://x",
+            &dir.path().join("m"),
+            "a.gguf",
+            |p| vistos.push(p.porcento),
+        );
+        assert_eq!(fim, Fim::Concluido);
+        assert_eq!(vistos, vec![50, 100]);
+        assert!(dir.path().join("m").is_dir());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn baixar_conta_o_motivo_da_falha() {
+        let dir = tempfile::tempdir().unwrap();
+        let fim = baixar(
+            &aria2c_falso(dir.path(), 3),
+            "http://x",
+            dir.path(),
+            "a.gguf",
+            |_| {},
+        );
+        assert_eq!(
+            fim,
+            Fim::Falhou {
+                motivo: "erro de rede".into()
+            }
+        );
+    }
+
+    #[test]
+    fn sem_aria2c_explica_o_problema() {
+        let dir = tempfile::tempdir().unwrap();
+        let fim = baixar(
+            &dir.path().join("nao-existe"),
+            "http://x",
+            dir.path(),
+            "a",
+            |_| {},
+        );
+        assert!(matches!(fim, Fim::Falhou { motivo } if motivo.contains("aria2c")));
     }
 
     #[test]

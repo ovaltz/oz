@@ -4,8 +4,9 @@
 //! oz-ai modelos <pasta>         → modelos na pasta e problemas encontrados
 //! oz-ai selo <vram_gb> <ram_gb> → selo de um modelo nesta máquina
 //! oz-ai comfy-yaml <pasta>      → extra_model_paths.yaml para a pasta de modelos
+//! oz-ai comfy-testar <pasta>    → acha o ComfyUI instalado, liga escondido, lista os modelos e desliga
 
-use oz_ai_motor::{comfy, maquina, pasta_modelos, selo};
+use oz_ai_motor::{comfy, comfy_api, maquina, pasta_modelos, selo};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -39,13 +40,56 @@ fn main() -> ExitCode {
             );
             println!("{} ({})", s.texto(), m.resumo());
         }
+        ["comfy-testar", pasta] => return testar_comfy(Path::new(pasta)),
         ["comfy-yaml", pasta] => print!("{}", comfy::yaml_caminhos(Path::new(pasta))),
         _ => {
             eprintln!(
-                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta>"
+                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta>"
             );
             return ExitCode::FAILURE;
         }
     }
     ExitCode::SUCCESS
+}
+
+fn testar_comfy(pasta: &Path) -> ExitCode {
+    let Some(cfg) = comfy::localizar(pasta, comfy::PORTA_PADRAO) else {
+        eprintln!("Não achei o ComfyUI (main.py) em {}", pasta.display());
+        return ExitCode::FAILURE;
+    };
+    println!("ComfyUI: {}", cfg.pasta_comfy.display());
+    println!("Python:  {}", cfg.python.display());
+    let log = std::env::temp_dir().join("oz-ai-comfy.log");
+    let mut filho = match cfg.ligar(&log) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("Não consegui ligar: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    println!("Ligando (registro em {})…", log.display());
+    let codigo =
+        match comfy_api::esperar_pronto(&cfg.endereco(), std::time::Duration::from_secs(180)) {
+            Some(e) => {
+                println!(
+                    "Pronto: versão {} · {}",
+                    e.versao,
+                    e.placa.unwrap_or_default()
+                );
+                for tipo in pasta_modelos::SUBPASTAS {
+                    if let Ok(lista) = comfy_api::modelos(&cfg.endereco(), tipo)
+                        && !lista.is_empty()
+                    {
+                        println!("  {tipo}: {}", lista.join(", "));
+                    }
+                }
+                ExitCode::SUCCESS
+            }
+            None => {
+                eprintln!("O ComfyUI não respondeu em 3 minutos. Veja o registro.");
+                ExitCode::FAILURE
+            }
+        };
+    let _ = filho.kill();
+    codigo
 }
