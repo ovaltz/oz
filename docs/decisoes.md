@@ -18,7 +18,7 @@ Decisão de produto é do dono; a IA registra.
 - **Nota de qualidade de 0 a 5 estrelas em cada modelo**, para a pessoa escolher entre qualidade e peso. · Junto do selo de compatibilidade, a pessoa decide sabendo o que ganha e o que custa.
 - **Caminho C: local primeiro, nuvem como opção.** Como a nuvem funciona fica para depois (em aberto).
 - **Ao baixar um modelo pesado demais, o app avisa e sugere uma alternativa** que roda bem na máquina, com qualidade próxima (mostrando as estrelas das duas). A pessoa ainda pode baixar o pesado.
-- **Dois modos: Conversa e Studio.** Conversa = chat simples que vai gerando. Studio = tela infinita (estilo Figma) com chat flutuante: a pessoa sobe briefing, textos, referências, anotações, e ali ficam as imagens, vídeos e áudios gerados, com o histórico do que aprovou e alterou. É a tela onde ela organiza e enxerga o projeto inteiro; a IA enxerga tudo o que está nela.
+- **(Substituída mais abaixo no mesmo dia: o modo Conversa foi descartado.)** **Dois modos: Conversa e Studio.** Conversa = chat simples que vai gerando. Studio = tela infinita (estilo Figma) com chat flutuante: a pessoa sobe briefing, textos, referências, anotações, e ali ficam as imagens, vídeos e áudios gerados, com o histórico do que aprovou e alterou. É a tela onde ela organiza e enxerga o projeto inteiro; a IA enxerga tudo o que está nela.
 - **Blocos ligados no Studio, para dar contexto (não para montar motor).** Diferente do ComfyUI: o bloco é uma etapa do trabalho (texto da cena → imagem → vídeo → áudio); puxar uma ligação de um bloco gera o próximo usando o anterior como contexto. O motor é escolhido pelo app.
 - **Memória do projeto em Markdown, escrita durante a conversa**, para trocar de IA (Claude ↔ open source) no meio sem perder contexto. Mesma ideia do nosso `docs/estado.md`.
 - **Várias contas Claude por chave de API, troca manual.** Cada projeto escolhe a conta (pessoal, agência…); nada de pular de conta sozinho para fugir de limite. Acabou o limite → segue com IA local. Pendente: conferir nos termos da Anthropic se assinatura Pro/Max pode ser usada no app.
@@ -26,6 +26,7 @@ Decisão de produto é do dono; a IA registra.
 - **Bloco do meio alterado → os seguintes ficam marcados "desatualizado", nada é refeito sozinho nem cobrado.** O bloco antigo continua lá, utilizável, como histórico do que deu errado; refazer só se a pessoa pedir. · Às vezes o desatualizado ainda serve para alguma coisa.
 - **Blocos são opcionais.** O chat pode fazer tudo e criar os blocos sozinho; quem quiser enxerga e mexe no fluxo.
 - **Conexões via MCP, começando pelo Magnific.** A pessoa conecta a conta dela (login OAuth); o serviço vira mais um motor ao lado dos locais, com estrelas e custo em créditos mostrado antes de gerar. O gasto é da conta da pessoa; o app nunca gasta crédito sem avisar. Outros serviços com MCP entram pela mesma porta.
+- **Só tela infinita: o modo Conversa foi descartado.** O app inteiro é o Studio. O chat continua como caixa flutuante dentro da tela (a confirmar com o dono).
 - **Chat é chat de verdade, sem escrever prompt.** A pessoa fala do jeito dela; a IA pergunta com opções clicáveis, escreve o prompt sozinha e mostra o prompt só se a pessoa quiser ver.
 - **Integração futura com o OZ Vídeo:** pedir dentro do OZ Vídeo, gerar no app novo e o resultado entrar direto na timeline.
 
