@@ -10,6 +10,7 @@ Decisão de produto é do dono; a IA registra.
 - **Começa pelo chat.** A pessoa conversa e a IA gera o que for preciso. · Igual à conversa dono ↔ Claude.
 - **Cérebro do chat à escolha:** conectar o Claude da própria pessoa ou usar uma IA que roda local.
 - **Todos os tipos já na primeira versão** (imagem, vídeo, áudio, texto e vetor).
+- **Começa com poucos modelos bons por tipo (2 ou 3)**, com o app já desenhado para todos. · Sai mais rápido e sem bugs; outros modelos entram depois. Os primeiros saem dos que o dono já baixou.
 - **Loja de modelos com download de um clique** e aviso de compatibilidade com a máquina (memória, placa de vídeo); dá para baixar mesmo com aviso.
 - **Integração futura com o OZ Vídeo:** pedir dentro do OZ Vídeo, gerar no app novo e o resultado entrar direto na timeline.
 
