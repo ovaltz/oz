@@ -6,7 +6,7 @@
 
 - Decisões em `docs/decisoes.md` (2026-11-15); desenho em `docs/ideias/agregador-de-ia.md`;
   modelos candidatos em `docs/ideias/modelos-candidatos.md`.
-- Protótipo visual (4 telas: Início, Conversa, Studio com blocos ligados, Loja + aviso):
+- Protótipo visual (5 telas: Início, Conversa, Studio com blocos ligados, Loja + aviso, Conexões):
   fontes em `docs/prototipo/agregador/`, link privado do dono no arquivo da ideia.
 - Próximo passo: (1) conferir termos da Anthropic sobre assinatura Pro/Max em apps de terceiros;
   (2) banco de testes de qualidade dos modelos, começando por voz (dono testa na RTX 3060).

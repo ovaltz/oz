@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Conexões</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#b4b4ba}a:hover{color:#f2f2f3}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; display: flex; background: #08080a; color: #f2f2f3; font-family: Inter, system-ui, sans-serif; font-size: 14px;">
+
+<nav aria-label="Navegação" style="width: 248px; background: #0e0e10; border-right: 1px solid #1f1f24; display: flex; flex-direction: column; padding: 20px 14px; gap: 20px; box-sizing: border-box;">
+<a href="Inicio.dc.html" style="text-decoration: none; color: #f2f2f3; font-weight: 700; font-size: 18px; letter-spacing: 0.04em; padding: 0 8px;">OZ <span style="color: #9a9aa2; font-weight: 500;">AI Studio</span></a>
+<div style="display: flex; flex-direction: column; gap: 2px;">
+<a href="Main.dc.html" style="text-decoration: none; padding: 9px 10px; border-radius: 8px;">Conversa</a>
+<a href="Projeto.dc.html" style="text-decoration: none; padding: 9px 10px; border-radius: 8px;">Studio</a>
+<a href="#" style="text-decoration: none; padding: 9px 10px; border-radius: 8px;">Galeria</a>
+<a href="Loja.dc.html" style="text-decoration: none; padding: 9px 10px; border-radius: 8px;">Modelos</a>
+<a href="#" style="text-decoration: none; padding: 9px 10px; border-radius: 8px; background: #1c1c21; color: #f2f2f3;">Conexões</a>
+</div>
+</nav>
+
+<main style="flex-grow: 1; padding: 32px 40px; display: flex; gap: 32px; min-width: 0; box-sizing: border-box;">
+
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 26px; min-width: 0;">
+<div><h1 style="margin: 0; font-size: 26px; font-weight: 600;">Conexões</h1><div style="color: #9a9aa2; margin-top: 6px;">Suas contas de IA e serviços. O gasto é sempre da sua conta em cada serviço.</div></div>
+
+<section style="display: flex; flex-direction: column; gap: 10px;">
+<div style="display: flex; justify-content: space-between; align-items: baseline;"><h2 style="margin: 0; font-size: 15px; font-weight: 600;">Cérebro do chat</h2><span style="font-size: 12px; color: #9a9aa2;">Quem conversa com você e escreve os pedidos</span></div>
+<sc-for list="{{cerebros}}" as="c" hint-placeholder-count="3">
+<div style="border: 1px solid #1f1f24; background: #0e0e10; border-radius: 12px; padding: 14px 16px; display: flex; align-items: center; gap: 14px;">
+<div style="width: 38px; height: 38px; border-radius: 10px; background: #1c1c21; display: flex; align-items: center; justify-content: center; font-weight: 700;">{{c.ini}}</div>
+<div style="flex-grow: 1; min-width: 0;"><div style="font-weight: 600;">{{c.nome}}</div><div style="font-size: 12px; color: #9a9aa2; margin-top: 2px;">{{c.detalhe}}</div></div>
+<span style="display: flex; gap: 6px; align-items: center; font-size: 12px; color: {{c.cor}};"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{c.cor}};"></span>{{c.estado}}</span>
+<button style="height: 32px; border-radius: 8px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 12px; padding: 0 12px;">{{c.acao}}</button>
+</div>
+</sc-for>
+<button style="align-self: flex-start; height: 34px; border-radius: 8px; border: 1px dashed #3a3a40; background: transparent; color: #b4b4ba; font: inherit; font-size: 13px; padding: 0 14px;">+ Adicionar conta Claude (chave de API)</button>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px;">
+<div style="display: flex; justify-content: space-between; align-items: baseline;"><h2 style="margin: 0; font-size: 15px; font-weight: 600;">Serviços de geração</h2><span style="font-size: 12px; color: #9a9aa2;">Viram motores extras, ao lado dos modelos locais</span></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;">
+<sc-for list="{{servicos}}" as="s" hint-placeholder-count="3">
+<div style="border: 1px solid {{s.borda}}; background: #0e0e10; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+<div style="display: flex; gap: 10px; align-items: center;"><div style="width: 36px; height: 36px; border-radius: 9px; background: #1c1c21; display: flex; align-items: center; justify-content: center; font-weight: 700;">{{s.ini}}</div><div><div style="font-weight: 600;">{{s.nome}}</div><div style="font-size: 12px; color: #9a9aa2;">{{s.tipo}}</div></div></div>
+<div style="font-size: 12px; color: #b4b4ba; line-height: 1.5; min-height: 36px;">{{s.detalhe}}</div>
+<div style="display: flex; justify-content: space-between; align-items: center;">
+<span style="display: flex; gap: 6px; align-items: center; font-size: 12px; color: {{s.cor}};"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{s.cor}};"></span>{{s.estado}}</span>
+<button style="height: 32px; border-radius: 8px; border: {{s.btnBorda}}; background: {{s.btnBg}}; color: {{s.btnCor}}; font: inherit; font-size: 12px; font-weight: 600; padding: 0 12px;">{{s.acao}}</button>
+</div>
+</div>
+</sc-for>
+</div>
+<button style="align-self: flex-start; height: 34px; border-radius: 8px; border: 1px dashed #3a3a40; background: transparent; color: #b4b4ba; font: inherit; font-size: 13px; padding: 0 14px;">+ Adicionar serviço por endereço MCP</button>
+</section>
+</div>
+
+<aside style="width: 340px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; padding-top: 70px;">
+<div style="border: 1px solid #1f1f24; background: #0e0e10; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 14px;">
+<div style="font-weight: 600;">Antes de gastar créditos</div>
+<label style="display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.45;"><input type="radio" name="custo" checked style="margin-top: 3px;"><span>Sempre perguntar<br><span style="color: #9a9aa2;">Mostra o custo e espera você confirmar.</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.45;"><input type="radio" name="custo" style="margin-top: 3px;"><span>Perguntar acima de 10 créditos<br><span style="color: #9a9aa2;">Pedidos baratos seguem direto.</span></span></label>
+</div>
+
+<div style="border: 1px solid #1f1f24; background: #0e0e10; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px;">
+<div style="font-weight: 600;">Conta por projeto</div>
+<div style="font-size: 12px; color: #9a9aa2; line-height: 1.45;">Cada projeto usa a conta que você escolher. Troque quando quiser.</div>
+<div style="display: flex; justify-content: space-between; font-size: 13px; padding: 8px 0; border-top: 1px solid #1f1f24;"><span>Curta: O Guardião</span><span style="color: #b4b4ba;">Claude · Agência ▾</span></div>
+<div style="display: flex; justify-content: space-between; font-size: 13px; padding: 8px 0; border-top: 1px solid #1f1f24;"><span>Vinheta do canal</span><span style="color: #b4b4ba;">Claude · Pessoal ▾</span></div>
+</div>
+
+<div style="border: 1px solid #3a3a40; background: #131316; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 12px 30px #00000080;">
+<div style="font-size: 11px; color: #9a9aa2; text-transform: uppercase; letter-spacing: 0.08em;">Exemplo no chat</div>
+<div style="font-weight: 600;">Usar o Magnific nesta imagem?</div>
+<div style="font-size: 13px; color: #b4b4ba; line-height: 1.5;">Aumentar para 4K com mais detalhe.<br>Custo: <b style="color: #f2f2f3;">2 créditos</b> · você tem 1.240</div>
+<div style="display: flex; gap: 8px;">
+<button style="flex-grow: 1; height: 34px; border-radius: 8px; border: 1px solid #2a2a30; background: transparent; color: #f2f2f3; font: inherit; font-size: 12px;">Usar local (grátis)</button>
+<button style="flex-grow: 1; height: 34px; border-radius: 8px; border: none; background: #f2f2f3; color: #08080a; font: inherit; font-size: 12px; font-weight: 600;">Usar Magnific</button>
+</div>
+</div>
+</aside>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const verde = '#46a758', cinza = '#9a9aa2', amarelo = '#f5b83d';
+const cerebros = [
+{ ini: 'C', nome: 'Claude · Pessoal', detalhe: 'Chave de API · usado em 4 projetos', estado: 'Conectado', cor: verde, acao: 'Gerenciar' },
+{ ini: 'C', nome: 'Claude · Agência', detalhe: 'Chave de API · usado em 2 projetos', estado: 'Limite atingido · volta às 18h', cor: amarelo, acao: 'Gerenciar' },
+{ ini: 'Q', nome: 'Qwen3.5 9B · Local', detalhe: 'Roda no seu PC · reserva quando o Claude não está disponível', estado: 'Pronto', cor: verde, acao: 'Ajustes' }
+];
+const servicos = [
+{ ini: 'M', nome: 'Magnific', tipo: 'Imagem · aumentar resolução · vídeo', detalhe: 'Conta conectada via MCP. Créditos: 1.240.', estado: 'Conectado', cor: verde, acao: 'Gerenciar', borda: '#46a75866', btnBg: 'transparent', btnCor: '#b4b4ba', btnBorda: '1px solid #2a2a30' },
+{ ini: 'E', nome: 'ElevenLabs', tipo: 'Voz', detalhe: 'Exemplo de serviço com MCP. Usa os créditos da sua conta.', estado: 'Não conectado', cor: cinza, acao: 'Conectar', borda: '#1f1f24', btnBg: '#f2f2f3', btnCor: '#08080a', btnBorda: 'none' },
+{ ini: '+', nome: 'Outro serviço', tipo: 'Qualquer serviço com MCP', detalhe: 'Cole o endereço MCP do serviço e faça login na sua conta.', estado: 'Disponível', cor: cinza, acao: 'Adicionar', borda: '#1f1f24', btnBg: 'transparent', btnCor: '#b4b4ba', btnBorda: '1px solid #2a2a30' }
+];
+return { cerebros, servicos };
+}
+}
+</script>
+</body>
+</html>
