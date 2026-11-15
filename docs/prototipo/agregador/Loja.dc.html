@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Loja de modelos</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#b4b4ba}a:hover{color:#f2f2f3}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; position: relative; display: flex; background: #08080a; color: #f2f2f3; font-family: Inter, system-ui, sans-serif; font-size: 14px; overflow: hidden;">
+
+<nav aria-label="Navegação" style="width: 248px; background: #0e0e10; border-right: 1px solid #1f1f24; display: flex; flex-direction: column; padding: 20px 14px; gap: 20px; box-sizing: border-box;">
+<div style="font-weight: 700; font-size: 18px; letter-spacing: 0.04em; padding: 0 8px;">OZ <span style="color: #9a9aa2; font-weight: 500;">[nome do app]</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px;">
+<a href="Main.dc.html" style="text-decoration: none; padding: 9px 10px; border-radius: 8px;">Chat</a>
+<a href="#" style="text-decoration: none; padding: 9px 10px; border-radius: 8px;">Galeria</a>
+<a href="#" style="text-decoration: none; padding: 9px 10px; border-radius: 8px; background: #1c1c21; color: #f2f2f3;">Modelos</a>
+</div>
+</nav>
+
+<main style="flex-grow: 1; padding: 32px 40px; display: flex; flex-direction: column; gap: 22px; min-width: 0;">
+<div style="display: flex; align-items: flex-end; justify-content: space-between;">
+<div><h1 style="margin: 0; font-size: 26px; font-weight: 600;">Modelos</h1><div style="color: #9a9aa2; margin-top: 6px;">Para o seu computador: RTX 3060 · 12 GB · 16 GB de RAM</div></div>
+<div style="display: flex; gap: 6px;">
+<button style="height: 34px; border-radius: 999px; border: none; background: #f2f2f3; color: #08080a; font: inherit; font-size: 13px; font-weight: 600; padding: 0 14px;">Todos</button>
+<button style="height: 34px; border-radius: 999px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 13px; padding: 0 14px;">Imagem</button>
+<button style="height: 34px; border-radius: 999px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 13px; padding: 0 14px;">Vídeo</button>
+<button style="height: 34px; border-radius: 999px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 13px; padding: 0 14px;">Voz</button>
+<button style="height: 34px; border-radius: 999px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 13px; padding: 0 14px;">Música</button>
+<button style="height: 34px; border-radius: 999px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 13px; padding: 0 14px;">Vetor</button>
+<button style="height: 34px; border-radius: 999px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 13px; padding: 0 14px;">Cérebro</button>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;">
+<sc-for list="{{cards}}" as="c" hint-placeholder-count="6">
+<div style="border: 1px solid #1f1f24; background: #0e0e10; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column;">
+<div style="height: 110px; background: {{c.bg}}; position: relative;"><span style="position: absolute; left: 10px; top: 10px; font-size: 11px; background: #08080acc; padding: 3px 8px; border-radius: 6px;">{{c.tipo}}</span></div>
+<div style="padding: 14px; display: flex; flex-direction: column; gap: 8px;">
+<div style="display: flex; justify-content: space-between; align-items: baseline;"><div style="font-weight: 600; font-size: 15px;">{{c.nome}}</div><div style="letter-spacing: 1px;" aria-label="{{c.notaTxt}}">{{c.estrelas}}</div></div>
+<div style="display: flex; gap: 8px; align-items: center; font-size: 12px; color: #b4b4ba;"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{c.cor}};"></span>{{c.selo}} · {{c.tam}} · {{c.lic}}</div>
+<button style="height: 34px; border-radius: 8px; border: 1px solid #2a2a30; background: {{c.btnBg}}; color: {{c.btnCor}}; font: inherit; font-size: 13px; font-weight: 500; margin-top: 4px;">{{c.acao}}</button>
+</div>
+</div>
+</sc-for>
+</div>
+</main>
+
+<div style="position: absolute; inset: 0; background: #000000b3; display: flex; align-items: center; justify-content: center;">
+<div role="dialog" aria-label="Modelo pesado" style="width: 520px; background: #131316; border: 1px solid #2a2a30; border-radius: 18px; padding: 26px; display: flex; flex-direction: column; gap: 16px;">
+<div style="display: flex; gap: 10px; align-items: center;"><span style="width: 10px; height: 10px; border-radius: 50%; background: #e5484d;"></span><div style="font-weight: 600; font-size: 18px;">O MiniMax H3 é pesado demais para o seu PC</div></div>
+<div style="color: #b4b4ba; line-height: 1.55;">Ele precisa de uma placa de vídeo com cerca de 24 GB; a sua tem 12 GB. Pode ficar muito lento ou travar o computador.</div>
+<div style="border: 1px solid #2a2a30; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px; background: #0e0e10;">
+<div style="font-size: 11px; color: #9a9aa2; text-transform: uppercase; letter-spacing: 0.08em;">Sugestão para o seu PC</div>
+<div style="display: flex; justify-content: space-between;"><div style="font-weight: 600;">Wan 2.2 5B · Vídeo</div><div>★★★☆☆</div></div>
+<div style="display: flex; gap: 8px; align-items: center; font-size: 12px; color: #b4b4ba;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #46a758;"></span>Roda bem · 10 GB · Uso comercial</div>
+<div style="font-size: 12px; color: #9a9aa2;">MiniMax H3: ★★★★★ · Wan 2.2 5B: ★★★☆☆ — você troca um pouco de qualidade por velocidade.</div>
+</div>
+<div style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;">
+<button style="height: 38px; border-radius: 10px; border: 1px solid #2a2a30; background: transparent; color: #9a9aa2; font: inherit; padding: 0 14px;">Usar na nuvem (em breve)</button>
+<button style="height: 38px; border-radius: 10px; border: 1px solid #2a2a30; background: transparent; color: #f2f2f3; font: inherit; padding: 0 14px;">Baixar mesmo assim</button>
+<button style="height: 38px; border-radius: 10px; border: none; background: #f2f2f3; color: #08080a; font: inherit; font-weight: 600; padding: 0 14px;">Baixar a sugestão</button>
+</div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const st = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
+const verde = '#46a758', amarelo = '#f5b83d', vermelho = '#e5484d';
+const base = [
+{ nome: 'Z-Image Turbo', tipo: 'Imagem', n: 4, cor: verde, selo: 'Roda bem', tam: '8 GB', lic: 'Uso comercial', acao: 'Instalado', bg: 'linear-gradient(135deg,#2a2f3a,#14161b)' },
+{ nome: 'MiniMax H3', tipo: 'Vídeo + áudio', n: 5, cor: vermelho, selo: 'Pesado demais', tam: '23 GB', lic: 'Uso comercial', acao: 'Baixar', bg: 'linear-gradient(135deg,#3a2f2f,#16131a)' },
+{ nome: 'Wan 2.2 5B', tipo: 'Vídeo', n: 3, cor: verde, selo: 'Roda bem', tam: '10 GB', lic: 'Uso comercial', acao: 'Baixar', bg: 'linear-gradient(135deg,#2f3a33,#121614)' },
+{ nome: 'Chatterbox', tipo: 'Voz', n: 5, cor: verde, selo: 'Roda bem', tam: '3 GB', lic: 'Uso comercial', acao: 'Baixar', bg: 'linear-gradient(135deg,#33303a,#141218)' },
+{ nome: 'ACE-Step 1.5', tipo: 'Música', n: 4, cor: amarelo, selo: 'Roda devagar', tam: '8 GB', lic: 'Uso comercial', acao: 'Baixar', bg: 'linear-gradient(135deg,#3a372a,#16150f)' },
+{ nome: 'OmniSVG 4B', tipo: 'Vetor', n: 3, cor: vermelho, selo: 'Pesado demais', tam: '8 GB', lic: 'Uso comercial', acao: 'Baixar', bg: 'linear-gradient(135deg,#2a3a3a,#0f1616)' }
+];
+return { cards: base.map((c) => ({ ...c, estrelas: st(c.n), notaTxt: c.n + ' de 5 estrelas', btnBg: c.acao === 'Instalado' ? 'transparent' : '#f2f2f3', btnCor: c.acao === 'Instalado' ? '#9a9aa2' : '#08080a' })) };
+}
+}
+</script>
+</body>
+</html>

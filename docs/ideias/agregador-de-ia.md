@@ -30,3 +30,7 @@ i5-11400F · 16 GB RAM · RTX 3060 12 GB (Ampere, sem suporte nativo a NVFP4).
 MiniMax H3 (baixado pelo dono): avaliado como 🔴 nessa máquina. Modelo ~21 GB + leitor de texto 32B
 não cabem em 12 GB de vídeo e 16 GB de RAM; o leitor em NVFP4 é feito para placas RTX 50.
 Serve de caso de teste do aviso de compatibilidade.
+
+## Protótipo visual (v1, 2026-11-15)
+Telas: Chat e Loja de modelos com aviso. Fontes em `docs/prototipo/agregador/`.
+Link (privado do dono): https://claude.ai/artifact/XKh9VaaUb8t4Fu4QHkxTdy
