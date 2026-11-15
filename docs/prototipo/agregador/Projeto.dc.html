@@ -71,27 +71,36 @@ a{color:#b4b4ba}a:hover{color:#f2f2f3}
 <div style="position: absolute; left: 14px; right: 14px; bottom: 14px; color: #b4b4ba; font-size: 11px; line-height: 1.4;">Guardião, 30 anos, cicatriz no olho esquerdo. Referência em 6 cenas.</div>
 </div>
 
-<div style="position: absolute; left: 400px; top: 410px; width: 1020px; height: 300px; border: 1px dashed #2f2f36; border-radius: 16px;">
-<div style="position: absolute; left: 14px; top: -10px; background: #08080a; padding: 0 8px; font-size: 12px; color: #9a9aa2;">Cenas</div>
-<div style="position: absolute; left: 14px; top: 22px; display: flex; gap: 14px;">
-<sc-for list="{{cenas}}" as="c" hint-placeholder-count="5">
-<div style="width: 182px; display: flex; flex-direction: column; gap: 6px;">
-<div style="height: 102px; border-radius: 8px; background: {{c.bg}}; border: 2px solid {{c.borda}}; position: relative; display: flex; align-items: center; justify-content: center; color: #9a9aa2; font-size: 12px;">{{c.centro}}<span style="position: absolute; left: 6px; top: 6px; font-size: 10px; background: #08080acc; padding: 2px 6px; border-radius: 4px; color: #f2f2f3;">Cena {{c.n}}</span></div>
-<div style="height: 54px; border-radius: 6px; background: {{c.vbg}}; border: 1px solid #26262c; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #b4b4ba;">{{c.video}}</div>
-<div style="display: flex; justify-content: space-between; font-size: 11px;"><span style="color: #b4b4ba;">{{c.txt}}</span><span style="color: {{c.cor}};">{{c.estado}}</span></div>
+<div style="position: absolute; left: 400px; top: 410px; width: 1020px; height: 470px; border: 1px dashed #2f2f36; border-radius: 16px;">
+<div style="position: absolute; left: 14px; top: -10px; background: #08080a; padding: 0 8px; font-size: 12px; color: #9a9aa2;">Cenas · cada linha é um fluxo: o bloco da esquerda dá contexto ao da direita</div>
+
+<sc-for list="{{linhas}}" as="l" hint-placeholder-count="2">
+<div style="position: absolute; left: 14px; top: {{l.top}}px; display: flex; align-items: center;">
+<sc-for list="{{l.blocos}}" as="b" hint-placeholder-count="4">
+<div style="display: flex; align-items: center;">
+<div style="width: 1px; height: 0;"></div>
+<div style="display: {{b.fio}}; width: 34px; height: 2px; background: {{b.fioCor}}; position: relative;"><span style="position: absolute; right: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: {{b.fioCor}};"></span></div>
+<div style="width: 196px; height: 172px; box-sizing: border-box; border-radius: 12px; background: #0e0e10; border: 1px solid {{b.borda}}; padding: 8px; display: flex; flex-direction: column; gap: 6px; position: relative;">
+<div style="display: flex; justify-content: space-between; font-size: 11px;"><span style="color: #9a9aa2;">{{b.tipo}}</span><span style="color: {{b.cor}};">{{b.estado}}</span></div>
+<div style="flex-grow: 1; border-radius: 7px; background: {{b.bg}}; color: #c9c9cf; font-size: 11px; line-height: 1.45; padding: {{b.pad}}; display: flex; align-items: {{b.alinha}}; justify-content: {{b.alinha}}; overflow: hidden; white-space: pre-line;">{{b.conteudo}}</div>
+<div style="font-size: 10px; color: #77777f;">{{b.motor}}</div>
+<span style="position: absolute; right: -6px; top: 80px; width: 10px; height: 10px; border-radius: 50%; background: #08080a; border: 2px solid #77777f;"></span>
+</div>
 </div>
 </sc-for>
 </div>
-<div style="position: absolute; left: 14px; right: 14px; bottom: 14px; height: 40px; border-radius: 8px; background: #0e0e10; border: 1px solid #26262c; display: flex; align-items: center; gap: 10px; padding: 0 12px;">
-<span style="font-size: 11px; color: #9a9aa2; width: 120px;">Trilha · ACE-Step</span>
-<div style="flex-grow: 1; display: flex; gap: 2px; align-items: center;"><sc-for list="{{onda}}" as="h" hint-placeholder-count="80"><div style="width: 3px; height: {{h}}px; background: #77777f; border-radius: 1px;"></div></sc-for></div>
-<span style="font-size: 11px; color: #46a758;">Aprovada</span>
-</div>
-</div>
+</sc-for>
 
-<div style="position: absolute; left: 400px; top: 740px; width: 300px; background: #3a3420; color: #f2e9c9; border-radius: 4px; padding: 10px 12px; line-height: 1.45;">Ideia: abrir com o corvo em vez da caminhada?</div>
-<div style="position: absolute; left: 730px; top: 740px; width: 280px; border: 1px solid #26262c; background: #0e0e10; border-radius: 10px; padding: 10px 12px; display: flex; gap: 10px; align-items: center;">
-<span style="width: 30px; height: 30px; border-radius: 50%; background: #26262c; display: flex; align-items: center; justify-content: center;">▶</span><div><div>Narração · voz grave</div><div style="color: #9a9aa2; font-size: 11px;">Chatterbox · 0:42 · Aprovada</div></div></div>
+<div style="position: absolute; left: 950px; top: 300px; width: 0; height: 0;"></div>
+<div style="position: absolute; left: 708px; top: 236px; width: 34px; height: 2px; background: #77777f; border-top: 2px dashed #77777f; background: transparent;"></div>
+<div role="menu" aria-label="Puxar para gerar" style="position: absolute; left: 748px; top: 196px; width: 210px; background: #131316; border: 1px solid #3a3a40; border-radius: 12px; padding: 6px; box-shadow: 0 12px 30px #000000a0; display: flex; flex-direction: column; gap: 2px;">
+<div style="font-size: 11px; color: #9a9aa2; padding: 4px 8px;">Gerar a partir da imagem da cena 2</div>
+<button role="menuitem" style="text-align: left; height: 32px; border-radius: 7px; border: none; background: #26262c; color: #f2f2f3; font: inherit; font-size: 12px; padding: 0 8px;">▶ Vídeo (animar)</button>
+<button role="menuitem" style="text-align: left; height: 32px; border-radius: 7px; border: none; background: transparent; color: #b4b4ba; font: inherit; font-size: 12px; padding: 0 8px;">◐ Variação da imagem</button>
+<button role="menuitem" style="text-align: left; height: 32px; border-radius: 7px; border: none; background: transparent; color: #b4b4ba; font: inherit; font-size: 12px; padding: 0 8px;">♪ Som ambiente</button>
+<button role="menuitem" style="text-align: left; height: 32px; border-radius: 7px; border: none; background: transparent; color: #b4b4ba; font: inherit; font-size: 12px; padding: 0 8px;">◇ Vetorizar</button>
+</div>
+</div>
 
 <section aria-label="Chat" style="position: absolute; left: 16px; top: 70px; bottom: 16px; width: 360px; background: #131316; border: 1px solid #26262c; border-radius: 16px; display: flex; flex-direction: column; box-shadow: 0 12px 40px #00000080; font-size: 14px;">
 <div style="height: 48px; border-bottom: 1px solid #26262c; display: flex; align-items: center; justify-content: space-between; padding: 0 14px;">
@@ -136,21 +145,25 @@ a{color:#b4b4ba}a:hover{color:#f2f2f3}
 class Component extends DCLogic {
 renderVals() {
 const verde = '#46a758', branco = '#f2f2f3', amarelo = '#f5b83d';
-const bgs = ['#3a2f2a','#2f3a33','#3a3a2a','#2a3340','#3a3020'];
-const d = [
-['Caminhada','Aprovada',verde,'▶ Vídeo 0:04'],
-['Cicatriz','Aprovada',verde,'▶ Vídeo 0:03'],
-['Corvo','Alterada v3',amarelo,'Sem vídeo'],
-['Espada','Aprovada',verde,'▶ Vídeo 0:05'],
-['Sombra','Aprovada',verde,'Animando 40%']
+const txt = (t) => ({ bg: '#18181c', pad: '8px', alinha: 'flex-start', conteudo: t });
+const img = (c) => ({ bg: 'linear-gradient(135deg,' + c + ',#0b0c10)', pad: '0', alinha: 'center', conteudo: '' });
+const vid = (c) => ({ bg: 'linear-gradient(135deg,' + c + ',#0b0c10)', pad: '0', alinha: 'center', conteudo: '▶  0:04' });
+const aud = () => ({ bg: '#18181c', pad: '0', alinha: 'center', conteudo: '▁▃▅▇▅▃▂▄▆▇▅▃▁▂▄' });
+const vazio = (t) => ({ bg: '#131316', pad: '0', alinha: 'center', conteudo: t });
+const mk = (arr) => arr.map((b, i) => ({ ...b, fio: i === 0 ? 'none' : 'block', fioCor: b.estado === 'Aprovado' || b.estado === 'Aprovada' ? '#46a758' : '#77777f', borda: b.estado.startsWith('Aprov') ? '#46a75899' : (b.estado === 'Gerando' ? '#3a3a40' : '#26262c'), cor: b.estado.startsWith('Aprov') ? verde : (b.estado === 'Gerando' ? branco : '#9a9aa2') }));
+const linhas = [
+{ top: 26, blocos: mk([
+{ tipo: 'Texto · Cena 1', estado: 'Aprovado', motor: 'do roteiro_v3.pdf', ...txt('Kael caminha entre as árvores queimadas. Névoa baixa, luz laranja. Câmera de lado.') },
+{ tipo: 'Imagem', estado: 'Aprovada', motor: 'Z-Image · usa Kael v2 + paleta', ...img('#3a2f2a') },
+{ tipo: 'Vídeo', estado: 'Aprovado', motor: 'Wan 2.2 · movimento escrito pela IA', ...vid('#3a2f2a') },
+{ tipo: 'Áudio', estado: 'Gerando', motor: 'Passos + vento · ACE-Step', ...aud() }
+]) },
+{ top: 236, blocos: mk([
+{ tipo: 'Texto · Cena 2', estado: 'Aprovado', motor: 'do roteiro_v3.pdf', ...txt('Close no olho com a cicatriz. Ele pisca devagar.') },
+{ tipo: 'Imagem', estado: 'Aprovada', motor: 'Z-Image · usa Kael v2', ...img('#2f3a33') }
+]) }
 ];
-const cenas = d.map(([txt, estado, cor, video], i) => ({ n: i + 1, txt, estado, cor, video, centro: '',
-bg: 'linear-gradient(135deg,' + bgs[i] + ',#0b0c10)',
-borda: estado === 'Aprovada' ? '#46a75899' : amarelo,
-vbg: video.startsWith('▶') ? 'linear-gradient(90deg,' + bgs[i] + ',#0b0c10)' : '#0e0e10' }));
-const onda = [];
-for (let i = 0; i < 160; i++) onda.push(Math.round(6 + 14 * Math.abs(Math.sin(i * 0.37) * Math.cos(i * 0.11))));
-return { cenas, onda };
+return { linhas };
 }
 }
 </script>
