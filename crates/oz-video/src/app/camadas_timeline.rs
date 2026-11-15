@@ -139,7 +139,7 @@ impl OzVideo {
                     _ => format!("{v:.0}%"),
                 },
             };
-            cab.text(Pos2::new(r.right() - 8.0, r.center().y), Align2::RIGHT_CENTER, valor.replace('.', ","), tema::mono(10.5), Color32::from_rgb(0x9C, 0xC8, 0xF0));
+            cab.text(Pos2::new(r.right() - 8.0, r.center().y), Align2::RIGHT_CENTER, valor.replace('.', ","), tema::mono(10.5), TEXTO_2);
             for k in propriedades::keys(proj, comp, i, prop, mapa) {
                 losango_pequeno(p, Pos2::new(self.regua.x(k), r.center().y));
             }

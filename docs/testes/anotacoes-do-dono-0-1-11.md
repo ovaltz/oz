@@ -72,3 +72,11 @@ Relatórios: docs/testes/motion-designer-2026-11-15.md, acabamento-impeccable-em
 - [x] Acabamento: transporte do visor estreito sem cortar; categorias só com ícone quando estreitas; Mesclagem/Pai longe da borda; timeline estreita em 2 linhas; Propriedades sem clipe mostra o projeto e "Configurações do projeto…".
 - [x] Modelos: Roteiro → vídeo (Padrão, Games, Corte de live, Tutorial, Vlog, Podcast, Review, Anúncio) e Cortes (Podcast, Games, Live, Aula, Humor, Motivacional).
 - [ ] Ainda dos relatórios: visor maior no layout padrão; alças de áudio só ao passar o mouse e nome numa faixa própria; estados da barra de ferramentas (ligado/normal/desligado) e retorno ao clicar; azul dos valores do motion → cinza; curva de keyframe/F9 easy ease visível na timeline; cronômetro aceso e tecla U; editor de curvas, trim paths, wiggle, pré-composição.
+
+## Rodada depois da 0.1.16 (15/11)
+- [x] Visor maior no layout padrão (laterais 18% e 23%; vale em Janela → Espaços → Edição para quem já tem layout salvo).
+- [x] Alças de volume/fade só com o mouse em cima ou clipe escolhido; linha discreta no resto; nome do clipe numa faixa no alto.
+- [x] Botões da barra de ferramentas afundam ao apertar.
+- [x] Valores do motion em cinza (sem o azul).
+- [x] F9 suaviza os keyframes escolhidos (Shift+F9 entrada, Ctrl+Shift+F9 saída); U abre/fecha as camadas com animação.
+- [ ] Editor de curvas visível na timeline do motion, trim paths, wiggle, pré-composição.

@@ -59,7 +59,8 @@ impl OzVideo {
             let y = y_do_db(r, db);
             let xi = (r.left() + fi as f32 * px_por_seg).min(r.center().x);
             let xo = (r.right() - fo as f32 * px_por_seg).max(r.center().x);
-            let cor = Color32::from_white_alpha(220);
+            let perto = ui.ctx().pointer_hover_pos().is_some_and(|h| r.expand(4.0).contains(h)) || self.selecionado == Some(c.id) || tmp.is_some();
+            let cor = if perto { Color32::from_white_alpha(220) } else { Color32::from_white_alpha(70) };
 
             // a linha: sobe do canto no fade de entrada, reta no volume, desce no fade de saída
             p.add(egui::Shape::line(vec![Pos2::new(r.left(), r.bottom() - 2.0), Pos2::new(xi, y), Pos2::new(xo, y), Pos2::new(r.right(), r.bottom() - 2.0)], Stroke::new(1.2, cor)));
@@ -73,6 +74,9 @@ impl OzVideo {
             let resp_v = ui.interact(faixa, id_tmp.with("vol"), Sense::drag());
 
             for (resp, pos) in [(&resp_i, ai), (&resp_o, ao)] {
+                if !perto {
+                    continue;
+                }
                 let forte = resp.hovered() || resp.dragged();
                 p.circle(pos, if forte { 4.5 } else { 3.5 }, if forte { TEXTO } else { Color32::from_gray(0xCC) }, Stroke::new(1.0, Color32::from_black_alpha(160)));
             }

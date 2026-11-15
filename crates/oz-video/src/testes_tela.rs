@@ -1886,3 +1886,30 @@ fn janela_script_executa_o_colado() {
     h.run_steps(2);
     assert_eq!(h.state().sessao.active_sequence().unwrap().markers.len(), antes + 1);
 }
+
+#[test]
+fn f9_suaviza_e_u_abre_as_animadas_no_motion() {
+    let mut h = abrir();
+    let m = h.state().trilhas.iter().flat_map(|t| &t.clipes).find(|c| c.tipo == Tipo::Motion).unwrap().clone();
+    h.state_mut().abrir_motion(m.id);
+    h.run_steps(3);
+    h.key_press(egui::Key::U);
+    h.run_steps(2);
+    let abertas: Vec<usize> = h.ctx.data(|d| d.get_temp::<Vec<usize>>(egui::Id::new("camadas-abertas-timeline"))).unwrap_or_default();
+    assert!(!abertas.is_empty(), "U abre as camadas com animação");
+    h.key_press(egui::Key::U);
+    h.run_steps(2);
+    let abertas: Vec<usize> = h.ctx.data(|d| d.get_temp::<Vec<usize>>(egui::Id::new("camadas-abertas-timeline"))).unwrap_or_default();
+    assert!(abertas.is_empty(), "U de novo fecha");
+    // F9 num keyframe escolhido vira um passo do desfazer
+    let (i, k) = {
+        let mm = h.state().motion.as_ref().unwrap();
+        let i = mm.faixas.iter().position(|f| !f.keyframes.is_empty()).unwrap();
+        (i, mm.faixas[i].keyframes[0])
+    };
+    h.state_mut().keys_sel = vec![(i, k)];
+    let antes = h.state().desfazer_motion.len();
+    h.key_press(egui::Key::F9);
+    h.run_steps(2);
+    assert!(h.state().desfazer_motion.len() > antes, "F9 suavizou");
+}

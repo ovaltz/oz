@@ -28,7 +28,9 @@ fn botao(ui: &mut Ui, d: Desenho, nome: &str, ativo: bool, habilitado: bool, dic
     // só o ícone: o nome aparece ao parar o mouse em cima
     let (r, resp) = ui.allocate_exact_size(vec2(LARGURA_TRILHO - 14.0, 38.0), if habilitado { Sense::click() } else { Sense::hover() });
     let p = ui.painter();
-    let quadro = Rect::from_center_size(r.center(), vec2(32.0, 32.0));
+    let apertado = habilitado && resp.is_pointer_button_down_on();
+    // apertar afunda o botão um pouco (retorno do clique)
+    let quadro = Rect::from_center_size(r.center(), vec2(32.0, 32.0)).shrink(if apertado { 1.5 } else { 0.0 });
     let quente = resp.hovered() && habilitado;
     if ativo {
         p.rect_filled(quadro, 8.0, DESTAQUE);

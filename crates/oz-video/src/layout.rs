@@ -161,8 +161,8 @@ pub fn padrao() -> DockState<Painel> {
     d.translations.tab_context_menu.show_tab_bar_button = "Mostrar barra de abas".into();
     let s = d.main_surface_mut();
     let [cima, _timeline] = s.split_below(NodeIndex::root(), 0.70, vec![Painel::Timeline]);
-    let [visor, _esq] = s.split_left(cima, 0.20, vec![Painel::Esquerda]);
-    let [_visor, _dir] = s.split_right(visor, 0.735, vec![Painel::Propriedades]);
+    let [visor, _esq] = s.split_left(cima, 0.18, vec![Painel::Esquerda]);
+    let [_visor, _dir] = s.split_right(visor, 0.77, vec![Painel::Propriedades]);
     let [_f, _resto] = s.split_left(NodeIndex::root(), 0.05, vec![Painel::Ferramentas]);
     ajustar_barras(&mut d);
     d

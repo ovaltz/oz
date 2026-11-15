@@ -85,6 +85,7 @@ mod duracao_motion;
 mod encoder_tela;
 mod pasta_projeto;
 mod script_ui;
+mod atalhos_motion;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
@@ -1142,6 +1143,7 @@ impl eframe::App for OzVideo {
         }
         self.arquivos_soltos(&ctx);
         self.acompanhar_organizador(&ctx);
+        self.atalhos_motion(&ctx);
         self.acompanhar_arraste_midia(&ctx);
         let janelas_fechadas = self.exportacao.is_none() && self.pendente.is_none() && self.legendas.is_none() && self.analise.is_none() && self.janela_config.is_none() && self.janela_preset.is_none();
         if janelas_fechadas {
@@ -2165,10 +2167,11 @@ fn desenhar_clipe(p: &egui::Painter, r: Rect, cor: Color32, nome: &str, selecion
     p.rect_filled(r, 6.0, fundo);
     dentro(&p.with_clip_rect(r.shrink(1.0).intersect(p.clip_rect())), r);
     p.rect_stroke(r, 6.0, borda, StrokeKind::Inside);
-    if r.width() > 30.0 {
+    if r.width() > 30.0 && !nome.is_empty() {
         let max = ((r.width() - 16.0) / 6.2) as usize;
         let galeria = p.layout_no_wrap(cortar(nome, max), egui::FontId::proportional(11.0), texto);
-        let pos = r.left_center() + vec2(8.0, -galeria.size().y / 2.0);
+        // o nome fica numa faixa no alto do clipe; a onda e as alças ocupam o resto
+        let pos = Pos2::new(r.left() + 8.0, r.top() + 2.0);
         // fundo do nome: legível em cima da onda
         p.rect_filled(Rect::from_min_size(pos - vec2(3.0, 0.0), galeria.size() + vec2(6.0, 0.0)), 3.0, fundo.gamma_multiply(0.9));
         p.galley(pos, galeria, texto);
