@@ -513,6 +513,15 @@ pub fn colar(s: &mut Session, t: Tick) -> Result<Vec<ClipId>, String> {
 }
 
 /// Duplica logo depois do último dos clipes. Devolve as cópias.
+/// Cola nos clipes os efeitos e ajustes do clipe copiado (Copiar): posição/escala, opacidade,
+/// velocidade, volume, cor e os efeitos aplicados ("Colar atributos" do Premiere).
+pub fn colar_efeitos(s: &mut Session, clipes: &[ClipId]) -> Resultado {
+    if clipes.is_empty() {
+        return Ok(());
+    }
+    exec(s, "edit.pasteAttributes", json!({"clips": clipes.iter().map(|c| c.0).collect::<Vec<_>>()}))
+}
+
 pub fn duplicar(s: &mut Session, clipes: &[ClipId]) -> Result<Vec<ClipId>, String> {
     let fim = s.active_sequence().map(|q| clipes.iter().filter_map(|c| q.find_item(*c)).map(|(_, i)| i.end()).max().unwrap_or_default()).unwrap_or_default();
     copiar(s, clipes)?;

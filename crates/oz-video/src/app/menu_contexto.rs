@@ -31,6 +31,8 @@ enum Item {
     AbrirMotion,
     Agrupar,
     Desagrupar,
+    CopiarEfeitos,
+    ColarEfeitos,
     CopiarCor,
     ColarCor,
     CorEmTodos,
@@ -105,6 +107,8 @@ impl OzVideo {
                 if c.agrupado {
                     itens.push((Item::Desagrupar, "Desagrupar", ""));
                 }
+                itens.push((Item::CopiarEfeitos, "Copiar efeitos e ajustes", ""));
+                itens.push((Item::ColarEfeitos, "Colar efeitos e ajustes", ""));
                 if c.tipo == Tipo::Video {
                     itens.push((Item::CopiarCor, "Copiar a cor", ""));
                     itens.push((Item::ColarCor, "Colar a cor", ""));
@@ -131,7 +135,7 @@ impl OzVideo {
                 ui.set_min_width(220.0);
                 for (k, (item, nome, atalho)) in itens.iter().enumerate() {
                     let perigo = matches!(item, Item::Apagar);
-                    if k > 0 && (perigo || matches!(item, Item::CopiarCor | Item::Ocultar | Item::Subir)) {
+                    if k > 0 && (perigo || matches!(item, Item::CopiarEfeitos | Item::Ocultar | Item::Subir)) {
                         let r = ui.available_rect_before_wrap();
                         ui.painter().hline(r.x_range(), r.top() + 2.0, Stroke::new(1.0, DIVISOR));
                         ui.add_space(5.0);
@@ -209,6 +213,15 @@ impl OzVideo {
                 self.selecao.clear();
                 let r = edicao::apagar(&mut self.sessao, &todos, false);
                 self.selecionado = None;
+                self.depois_de_editar(r);
+            }
+            Item::CopiarEfeitos => {
+                if let Err(e) = edicao::copiar(&mut self.sessao, &[id]) {
+                    self.aviso = Some(e);
+                }
+            }
+            Item::ColarEfeitos => {
+                let r = edicao::colar_efeitos(&mut self.sessao, &todos);
                 self.depois_de_editar(r);
             }
             Item::CopiarCor => self.copiar_cor(id),

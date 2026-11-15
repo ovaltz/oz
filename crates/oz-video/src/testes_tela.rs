@@ -1763,3 +1763,21 @@ fn botao_direito_no_clipe_abre_menu_e_duplica_e_cola_a_cor() {
         assert_eq!(crate::cor::ler(&h.state().sessao, *v).basico[0], 1.5, "a cor vai para todos os vídeos");
     }
 }
+
+#[test]
+fn copiar_e_colar_efeitos_leva_cor_e_opacidade() {
+    let mut h = abrir();
+    let videos: Vec<ClipId> = h.state().trilhas.iter().flat_map(|t| &t.clipes).filter(|c| c.tipo == Tipo::Video).map(|c| c.id).collect();
+    let (a, b) = (videos[0], videos[1]);
+    let mut g = crate::cor::ler(&h.state().sessao, a);
+    g.basico[1] = 33.0;
+    crate::cor::escrever(&mut h.state_mut().sessao, a, &g, true).unwrap();
+    let t = h.state().clipe(a).unwrap().inicio;
+    crate::propriedades_clipe::escrever(&mut h.state_mut().sessao, a, oz_ponte::propriedades::Prop::Opacidade, t, oz_ponte::propriedades::Valor::Um(40.0), true).unwrap();
+    crate::edicao::copiar(&mut h.state_mut().sessao, &[a]).unwrap();
+    crate::edicao::colar_efeitos(&mut h.state_mut().sessao, &[b]).unwrap();
+    assert_eq!(crate::cor::ler(&h.state().sessao, b).basico[1], 33.0, "a cor vai junto");
+    let tb = h.state().clipe(b).unwrap().inicio;
+    let op = crate::propriedades_clipe::ler(&h.state().sessao, b, oz_ponte::propriedades::Prop::Opacidade, tb);
+    assert!(format!("{op:?}").contains("40"), "a opacidade vai junto: {op:?}");
+}

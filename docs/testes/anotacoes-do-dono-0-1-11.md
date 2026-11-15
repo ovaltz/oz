@@ -20,14 +20,22 @@
 
 ## Atalhos
 - [x] **Ctrl+B divide no cursor** (como no CapCut; Ctrl+K continua). M já põe o marcador.
-- [ ] **Ctrl+W** fecha o projeto e volta para a tela inicial; **Ctrl+Q** fecha o app (os dois perguntando se há coisa sem salvar).
+- [x] **Ctrl+W** fecha o projeto e volta para a tela inicial; **Ctrl+Q** fecha o app (os dois perguntando se há coisa sem salvar).
 
 ## Motion
 - [ ] **Dentro do motion, aumentar e diminuir o tempo dele** (sem precisar voltar para a timeline principal): pontas do trecho do motion arrastáveis na timeline do motion, e campo Duração.
 
 ## Copiar efeitos
-- [ ] **Copiar e colar os efeitos de um clipe em outro** (menu do botão direito → "Copiar efeitos" / "Colar efeitos", como o "Colar atributos" do Premiere): volume e fades, opacidade, transformação, cor, velocidade, efeitos aplicados e transições; escolher o que colar.
+- [x] **Copiar e colar os efeitos de um clipe em outro** (menu do botão direito → "Copiar efeitos" / "Colar efeitos", como o "Colar atributos" do Premiere): volume e fades, opacidade, transformação, cor, velocidade, efeitos aplicados e transições; escolher o que colar.
 
 ## Feito nesta rodada (15/11)
 - [x] Menu do botão direito nos clipes (renomear, motion, dividir, duplicar, copiar/recortar/colar, agrupar, cor, ocultar/silenciar, apagar) e nas camadas do motion (renomear, propriedades, duplicar, subir/descer, solo, travar, apagar).
 - [x] Cor: Automático, Copiar cor, Colar cor, Em todos os vídeos (no painel COR e no menu).
+
+## Roda de atalhos
+- [x] Shift + botão direito abre a roda (além de segurar Q).
+- [ ] **Visual da roda e quais ferramentas entram nela**: avaliar depois junto com o dono (não mexer agora).
+
+## Copiar efeitos
+- [x] "Copiar efeitos e ajustes" / "Colar efeitos e ajustes" no botão direito (posição/escala, opacidade, velocidade, volume, cor e efeitos aplicados). Transições não vão junto.
+- [x] Ctrl+W fecha o projeto; Ctrl+Q fecha o app.
