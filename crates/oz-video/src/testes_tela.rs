@@ -1843,3 +1843,34 @@ fn encoder_pela_tela_inicial_converte_imagem() {
     }
     assert!(dir.join("quadrado.webp").is_file(), "{:?}", h.state().encoder.fila.copia());
 }
+
+#[test]
+fn midia_importada_vai_para_a_pasta_do_projeto() {
+    let mut h = abrir();
+    let dir = std::env::temp_dir().join(format!("oz-proj-midia-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let proj = dir.join("Projeto.ozvideo");
+    assert!(h.state_mut().salvar_em_teste(&proj));
+    let wav = wav_de_teste("vai_para_pasta");
+    h.state_mut().importar_arquivos(vec![wav.clone()]);
+    for _ in 0..60 {
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        if h.state().organizador.faltam == 0 {
+            break;
+        }
+    }
+    h.run_steps(2);
+    let pasta = dir.join("Projeto mídia").join("Áudios");
+    let caminhos: Vec<String> = h.state().sessao.project.items.values().filter_map(|i| match &i.kind {
+        filmcraft_project::ItemKind::Media(m) => match &m.media {
+            filmcraft_project::MediaRef::File { path } => Some(path.clone()),
+            _ => None,
+        },
+        _ => None,
+    }).collect();
+    let nome = std::path::Path::new(&wav).file_name().unwrap().to_string_lossy().to_string();
+    assert!(pasta.join(&nome).is_file(), "copiado para a pasta do projeto");
+    assert!(caminhos.iter().any(|p| std::path::Path::new(p) == pasta.join(&nome)), "a timeline usa a cópia: {caminhos:?}");
+}

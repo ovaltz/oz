@@ -158,6 +158,8 @@ impl OzVideo {
         self.recarregar();
         if algum {
             self.mostrar_aba(AbaEsquerda::Midia);
+            // cópia para a pasta do projeto, em segundo plano
+            self.organizar_midia();
         }
     }
 

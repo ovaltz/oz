@@ -83,6 +83,7 @@ mod trilhas_botoes;
 mod tira_clipe;
 mod duracao_motion;
 mod encoder_tela;
+mod pasta_projeto;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
@@ -251,6 +252,7 @@ pub struct OzVideo {
     /// A roda foi aberta com Shift + botão direito: fica aberta até o clique.
     roda_pelo_mouse: bool,
     encoder: encoder_tela::EncoderUi,
+    organizador: pasta_projeto::Organizador,
     ctx_encoder: Option<egui::Context>,
     /// Pedido do menu da aba: levar o painel para uma borda da janela.
     mover_painel: Option<(layout::Painel, layout::Lado)>,
@@ -424,6 +426,7 @@ impl OzVideo {
             renomear_agora: false,
             roda_pelo_mouse: false,
             encoder: Default::default(),
+            organizador: Default::default(),
             ctx_encoder: None,
             mover_painel: None,
             fechar_painel: None,
@@ -1135,6 +1138,7 @@ impl eframe::App for OzVideo {
             return;
         }
         self.arquivos_soltos(&ctx);
+        self.acompanhar_organizador(&ctx);
         self.acompanhar_arraste_midia(&ctx);
         let janelas_fechadas = self.exportacao.is_none() && self.pendente.is_none() && self.legendas.is_none() && self.analise.is_none() && self.janela_config.is_none() && self.janela_preset.is_none();
         if janelas_fechadas {
@@ -3284,7 +3288,16 @@ impl OzVideo {
         match projeto::novo(&e.nome, e.formato, e.fps) {
             Ok(s) => {
                 let nome = e.nome.clone();
-                self.trocar_sessao(s, None, nome);
+                self.trocar_sessao(s, None, nome.clone());
+                // o projeto já nasce numa pasta própria (Documentos/OZ Vídeo/<nome>): a mídia
+                // importada vai sendo copiada para lá
+                if !cfg!(test)
+                    && let Some(c) = pasta_projeto::caminho_novo(&nome)
+                    && let Some(d) = c.parent()
+                    && std::fs::create_dir_all(d).is_ok()
+                {
+                    self.salvar_em(&c);
+                }
             }
             Err(e) => self.aviso = Some(format!("Não consegui criar o projeto: {e}")),
         }
@@ -3297,6 +3310,7 @@ impl OzVideo {
                 let nome = caminho.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 self.trocar_sessao(s, Some(caminho.to_path_buf()), nome);
                 self.ritmo.resultado = crate::batidas_salvas::abrir(&self.sessao, caminho);
+                self.organizar_midia();
             }
             Err(e) => self.aviso = Some(format!("Não consegui abrir {}: {e}", caminho.display())),
         }
@@ -3347,6 +3361,7 @@ impl OzVideo {
                 self.nome_projeto = final_.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 self.caminho = Some(final_);
                 self.aviso = None;
+                self.organizar_midia();
                 // os motions podem ter mudado de pasta: relê a timeline e o motion aberto
                 let aberto = self.motion.as_ref().map(|m| m.clip);
                 self.recarregar();
