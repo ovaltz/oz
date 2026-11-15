@@ -2,6 +2,15 @@
 
 Pesquisa de 2026-11-15. Máquina de referência: RTX 3060 12 GB · 16 GB RAM · i5-11400F.
 Selos estimados por fontes da web (não testados ainda). Nada escolhido: o dono seleciona.
+
+> **Regra do dono (2026-11-15):** só entra modelo com qualidade de nível comercial
+> (voz ≈ ElevenLabs, música ≈ Suno, imagem/vídeo ≈ líderes pagos). Leveza não basta.
+> Método proposto: (1) pré-filtro por rankings cegos independentes (Artificial Analysis Arena);
+> (2) banco de testes nosso com os mesmos pedidos, comparando lado a lado com a referência paga;
+> (3) só passa o que o dono aprovar ouvindo/vendo.
+
+Topo dos rankings abertos (nov/2026): imagem MiniMax H3-Image; vídeo MiniMax H3 768p;
+voz Chatterbox-Turbo (65% vs ElevenLabs Turbo v2.5, MIT) e Voxtral TTS (conferir licença).
 🟢 roda bem · 🟡 roda devagar/apertado · 🔴 não recomendado. ⚠️ = licença não comercial.
 
 ## Cérebro do chat (local)
