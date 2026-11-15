@@ -196,6 +196,32 @@ async fn modelos_listar(app: AppHandle) -> Result<Vec<pasta_modelos::Arquivo>, S
         .map_err(|e| e.to_string())
 }
 
+fn pasta_modelos_atual(app: &AppHandle) -> Result<PathBuf, String> {
+    comfy_da_config(&ler_config(app))
+        .map(|c| c.pasta_modelos_efetiva())
+        .ok_or_else(|| "Escolha a pasta do ComfyUI primeiro.".to_string())
+}
+
+/// Move um modelo solto para a subpasta do tipo (a pessoa clicou em "Mover").
+#[tauri::command]
+async fn modelo_organizar(app: AppHandle, caminho: String, tipo: String) -> Result<String, String> {
+    let raiz = pasta_modelos_atual(&app)?;
+    tauri::async_runtime::spawn_blocking(move || pasta_modelos::organizar(&raiz, &caminho, &tipo))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// Tira o sufixo de cópia do nome (`.safetensors.1`), quando a pessoa clica em "Corrigir nome".
+#[tauri::command]
+async fn modelo_corrigir_nome(app: AppHandle, caminho: String) -> Result<String, String> {
+    let raiz = pasta_modelos_atual(&app)?;
+    tauri::async_runtime::spawn_blocking(move || pasta_modelos::corrigir_nome(&raiz, &caminho))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
 #[derive(Clone, Serialize)]
 struct EventoDownload {
     id: String,
@@ -262,6 +288,8 @@ fn main() {
             config_salvar,
             comfy_ligar,
             modelos_listar,
+            modelo_organizar,
+            modelo_corrigir_nome,
             download_iniciar
         ])
         .build(tauri::generate_context!())

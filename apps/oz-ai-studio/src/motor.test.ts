@@ -26,9 +26,9 @@ describe("textos", () => {
 describe("agruparPorTipo", () => {
   it("separa por subpasta e junta os soltos em 'outros'", () => {
     const g = agruparPorTipo([
-      { caminho: "vae/a", tipo: "vae", tamanho_mb: 1, situacao: { tipo: "ok" } },
-      { caminho: "b", tipo: null, tamanho_mb: 1, situacao: { tipo: "pasta_desconhecida" } },
-      { caminho: "vae/c", tipo: "vae", tamanho_mb: 1, situacao: { tipo: "ok" } },
+      { caminho: "vae/a", tipo: "vae", tamanho_mb: 1, situacao: { tipo: "ok" }, sugestao_tipo: null },
+      { caminho: "b", tipo: null, tamanho_mb: 1, situacao: { tipo: "pasta_desconhecida" }, sugestao_tipo: "vae" },
+      { caminho: "vae/c", tipo: "vae", tamanho_mb: 1, situacao: { tipo: "ok" }, sugestao_tipo: null },
     ]);
     expect(g.map(([t, l]) => [t, l.length])).toEqual([["vae", 2], ["outros", 1]]);
   });

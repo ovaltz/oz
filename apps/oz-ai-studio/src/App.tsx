@@ -117,7 +117,6 @@ function Tela() {
         colorMode="dark"
         minZoom={0.1}
         maxZoom={4}
-        proOptions={{ hideAttribution: true }}
         deleteKeyCode={["Delete", "Backspace"]}
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1.2} color="#34343c" />

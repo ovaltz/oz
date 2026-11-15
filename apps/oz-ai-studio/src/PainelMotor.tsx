@@ -1,6 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { agruparPorTipo, nomeDaUrl, tamanhoLegivel, textoSituacao, type ItemFila } from "./motor";
-import { iniciarDownload, lerConfig, listarModelos, salvarConfig, type ArquivoModelo, type ConfigMotor } from "./ponte";
+import {
+  corrigirNomeModelo,
+  iniciarDownload,
+  lerConfig,
+  listarModelos,
+  organizarModelo,
+  salvarConfig,
+  type ArquivoModelo,
+  type ConfigMotor,
+} from "./ponte";
 import { novoId } from "./projeto";
 
 const TIPOS = ["checkpoints", "diffusion_models", "text_encoders", "vae", "loras", "upscale_models", "audio", "llm"];
@@ -55,6 +64,16 @@ export function PainelMotor({ fase, detalheFase, fila, aoLigar, aoFechar }: Prop
     } catch (err) {
       setErro(String(err));
     }
+  }
+
+  async function consertar(acao: Promise<string>) {
+    setErro("");
+    try {
+      await acao;
+    } catch (err) {
+      setErro(String(err));
+    }
+    void recarregarModelos();
   }
 
   async function baixar(e: FormEvent) {
@@ -159,6 +178,16 @@ export function PainelMotor({ fase, detalheFase, fila, aoLigar, aoFechar }: Prop
                     <span className="fraco">{tamanhoLegivel(m.tamanho_mb)}</span>
                   </div>
                   {m.situacao.tipo !== "ok" && <div className="aviso pequeno">{textoSituacao(m.situacao)}</div>}
+                  {m.situacao.tipo === "nome_errado" && (
+                    <button className="acao" onClick={() => void consertar(corrigirNomeModelo(m.caminho))}>
+                      Corrigir nome
+                    </button>
+                  )}
+                  {m.tipo === null && m.sugestao_tipo && (
+                    <button className="acao" onClick={() => void consertar(organizarModelo(m.caminho, m.sugestao_tipo!))}>
+                      Mover para {m.sugestao_tipo}/
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

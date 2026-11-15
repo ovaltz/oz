@@ -26,6 +26,7 @@ export interface ArquivoModelo {
   tipo: string | null;
   tamanho_mb: number;
   situacao: Situacao;
+  sugestao_tipo: string | null;
 }
 
 export interface EventoComfy {
@@ -74,11 +75,12 @@ const EXEMPLO_CONFIG: ConfigMotor = {
   comfy_achado: true,
 };
 const EXEMPLO_MODELOS: ArquivoModelo[] = [
-  { caminho: "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors", tipo: "diffusion_models", tamanho_mb: 21504, situacao: { tipo: "ok" } },
-  { caminho: "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors", tipo: "loras", tamanho_mb: 2007, situacao: { tipo: "ok" } },
-  { caminho: "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", tipo: "text_encoders", tamanho_mb: 19800, situacao: { tipo: "ok" } },
-  { caminho: "vae/minimax_h3_audio_vae_fp32.safetensors", tipo: "vae", tamanho_mb: 310, situacao: { tipo: "ok" } },
-  { caminho: "vae/minimax_h3_video_vae_fp16.safetensors.1", tipo: "vae", tamanho_mb: 1400, situacao: { tipo: "nome_errado", sugestao: "minimax_h3_video_vae_fp16.safetensors" } },
+  { caminho: "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors", tipo: "diffusion_models", tamanho_mb: 21504, situacao: { tipo: "ok" }, sugestao_tipo: null },
+  { caminho: "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors", tipo: "loras", tamanho_mb: 2007, situacao: { tipo: "ok" }, sugestao_tipo: null },
+  { caminho: "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", tipo: "text_encoders", tamanho_mb: 19800, situacao: { tipo: "ok" }, sugestao_tipo: null },
+  { caminho: "vae/minimax_h3_audio_vae_fp32.safetensors", tipo: "vae", tamanho_mb: 310, situacao: { tipo: "ok" }, sugestao_tipo: null },
+  { caminho: "vae/minimax_h3_video_vae_fp16.safetensors.1", tipo: "vae", tamanho_mb: 1400, situacao: { tipo: "nome_errado", sugestao: "minimax_h3_video_vae_fp16.safetensors" }, sugestao_tipo: null },
+  { caminho: "minimax_h3_audio_vae_fp32.safetensors", tipo: null, tamanho_mb: 310, situacao: { tipo: "pasta_desconhecida" }, sugestao_tipo: "vae" },
 ];
 
 export async function lerMaquina(): Promise<Maquina> {
@@ -104,6 +106,16 @@ export async function ligarComfy(): Promise<void> {
 export async function listarModelos(): Promise<ArquivoModelo[]> {
   if (!dentroDoApp()) return EXEMPLO_MODELOS;
   return chamar<ArquivoModelo[]>("modelos_listar");
+}
+
+export async function organizarModelo(caminho: string, tipo: string): Promise<string> {
+  if (!dentroDoApp()) return `${tipo}/${caminho}`;
+  return chamar<string>("modelo_organizar", { caminho, tipo });
+}
+
+export async function corrigirNomeModelo(caminho: string): Promise<string> {
+  if (!dentroDoApp()) return caminho.replace(/\.\d+$/, "");
+  return chamar<string>("modelo_corrigir_nome", { caminho });
 }
 
 export async function iniciarDownload(d: { id: string; url: string; tipo: string; nome: string }): Promise<void> {

@@ -129,3 +129,6 @@ button, input, textarea { font: inherit; color: inherit; }
 .painel section, .grupo, .modelo, .download, .linha-texto { min-width: 0; }
 .linha-texto span:first-child { flex: 1; min-width: 0; }
 .linha-texto span:last-child { flex: none; }
+.painel button.acao { height: 28px; font-size: 12px; justify-self: start; padding: 0 10px; }
+.react-flow__attribution { background: transparent !important; opacity: 0.35; }
+.react-flow__attribution a { color: var(--fraco) !important; }

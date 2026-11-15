@@ -45,6 +45,8 @@ pub struct Arquivo {
     pub tipo: Option<String>,
     pub tamanho_mb: u64,
     pub situacao: Situacao,
+    /// Para arquivo solto (fora de subpasta): a subpasta que parece certa pelo nome.
+    pub sugestao_tipo: Option<String>,
 }
 
 /// Cria a pasta de modelos e as subpastas que faltarem.
@@ -107,11 +109,135 @@ fn classificar(raiz: &Path, caminho: &Path, bytes: u64) -> Option<Arquivo> {
     } else {
         situacao
     };
+    let sugestao_tipo = if tipo.is_none() {
+        adivinhar_tipo(nome).map(str::to_string)
+    } else {
+        None
+    };
     Some(Arquivo {
         caminho: partes.join("/"),
         tipo,
         tamanho_mb: bytes / (1024 * 1024),
         situacao,
+        sugestao_tipo,
+    })
+}
+
+/// Subpasta provável de um modelo pelo nome do arquivo. É só um palpite: a pessoa confirma.
+pub fn adivinhar_tipo(nome: &str) -> Option<&'static str> {
+    let n = nome.to_ascii_lowercase();
+    let tem = |partes: &[&str]| partes.iter().any(|p| n.contains(p));
+    if n.ends_with(".ckpt") {
+        Some("checkpoints")
+    } else if tem(&["vae"]) {
+        Some("vae")
+    } else if tem(&["lora", "turbo"]) {
+        Some("loras")
+    } else if tem(&["esrgan", "upscale", "_x2", "_x4", "4x_", "2x_"]) {
+        Some("upscale_models")
+    } else if tem(&[
+        "text_encoder",
+        "t5xxl",
+        "umt5",
+        "clip_l",
+        "clip_g",
+        "qwen",
+        "gemma",
+        "llava",
+        "llama",
+    ]) {
+        Some("text_encoders")
+    } else if tem(&[
+        "t2v",
+        "i2v",
+        "fl2v",
+        "ti2v",
+        "unet",
+        "dit",
+        "flux",
+        "wan2",
+        "wan_",
+        "hunyuan",
+        "ltx",
+        "z_image",
+        "z-image",
+        "diffusion",
+    ]) {
+        Some("diffusion_models")
+    } else {
+        None
+    }
+}
+
+/// Valida um caminho relativo vindo da tela: sem `..` e sem caminho absoluto.
+fn dentro_da_pasta(raiz: &Path, relativo: &str) -> std::io::Result<PathBuf> {
+    let rel = Path::new(relativo);
+    let ok = !relativo.is_empty()
+        && rel
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)));
+    if ok {
+        Ok(raiz.join(rel))
+    } else {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "caminho fora da pasta de modelos",
+        ))
+    }
+}
+
+/// Move um arquivo da pasta de modelos para a subpasta `tipo`. Nunca sobrescreve: se já existir
+/// um arquivo com o mesmo nome lá, devolve erro. Devolve o novo caminho relativo.
+pub fn organizar(raiz: &Path, relativo: &str, tipo: &str) -> std::io::Result<String> {
+    if !SUBPASTAS.contains(&tipo) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "tipo desconhecido",
+        ));
+    }
+    let origem = dentro_da_pasta(raiz, relativo)?;
+    let nome = origem
+        .file_name()
+        .ok_or(std::io::ErrorKind::InvalidInput)?
+        .to_owned();
+    std::fs::create_dir_all(raiz.join(tipo))?;
+    let destino = raiz.join(tipo).join(&nome);
+    if destino.exists() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "já existe um arquivo com esse nome lá",
+        ));
+    }
+    std::fs::rename(&origem, &destino)?;
+    Ok(format!("{tipo}/{}", nome.to_string_lossy()))
+}
+
+/// Tira o sufixo de cópia (`.safetensors.1` → `.safetensors`). Nunca sobrescreve.
+pub fn corrigir_nome(raiz: &Path, relativo: &str) -> std::io::Result<String> {
+    let origem = dentro_da_pasta(raiz, relativo)?;
+    let nome = origem
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or(std::io::ErrorKind::InvalidInput)?;
+    let novo = nome_sem_copia(nome).ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "o nome já está certo")
+    })?;
+    let destino = origem.with_file_name(&novo);
+    if destino.exists() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "já existe um arquivo com o nome certo (pode ser o mesmo modelo baixado duas vezes)",
+        ));
+    }
+    std::fs::rename(&origem, &destino)?;
+    let pai = Path::new(relativo)
+        .parent()
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_default();
+    Ok(if pai.is_empty() {
+        novo
+    } else {
+        format!("{pai}/{novo}")
     })
 }
 
@@ -182,6 +308,84 @@ mod testes {
         assert_eq!(lidos[2].tipo.as_deref(), Some("vae"));
         assert_eq!(lidos[2].tamanho_mb, 3);
         assert_eq!(lidos[1].tipo, None);
+    }
+
+    #[test]
+    fn adivinha_o_tipo_dos_modelos_do_dono() {
+        let casos = [
+            (
+                "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+                Some("diffusion_models"),
+            ),
+            (
+                "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+                Some("text_encoders"),
+            ),
+            ("minimax_h3_video_vae_fp16.safetensors", Some("vae")),
+            ("minimax_h3_audio_vae_fp32.safetensors", Some("vae")),
+            (
+                "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+                Some("loras"),
+            ),
+            ("4x_NMKD-Siax_200k.pth", Some("upscale_models")),
+            ("sd_xl_base_1.0.ckpt", Some("checkpoints")),
+            ("modelo_misterioso.safetensors", None),
+        ];
+        for (nome, esperado) in casos {
+            assert_eq!(adivinhar_tipo(nome), esperado, "{nome}");
+        }
+    }
+
+    #[test]
+    fn arquivo_solto_ganha_sugestao_de_pasta() {
+        let dir = tempfile::tempdir().unwrap();
+        criar(dir.path(), "minimax_h3_audio_vae_fp32.safetensors", 10);
+        let a = &ler(dir.path()).unwrap()[0];
+        assert_eq!(a.sugestao_tipo.as_deref(), Some("vae"));
+    }
+
+    #[test]
+    fn organizar_move_sem_sobrescrever() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = dir.path();
+        criar(r, "a_vae.safetensors", 10);
+        assert_eq!(
+            organizar(r, "a_vae.safetensors", "vae").unwrap(),
+            "vae/a_vae.safetensors"
+        );
+        assert!(r.join("vae/a_vae.safetensors").is_file());
+        criar(r, "a_vae.safetensors", 10);
+        assert!(
+            organizar(r, "a_vae.safetensors", "vae").is_err(),
+            "não sobrescreve"
+        );
+        assert!(
+            r.join("a_vae.safetensors").is_file(),
+            "original fica onde estava"
+        );
+        assert!(organizar(r, "a_vae.safetensors", "inventado").is_err());
+        assert!(organizar(r, "../fora.safetensors", "vae").is_err());
+    }
+
+    #[test]
+    fn corrigir_nome_tira_o_sufixo_de_copia() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = dir.path();
+        criar(r, "vae/b.safetensors.1", 10);
+        assert_eq!(
+            corrigir_nome(r, "vae/b.safetensors.1").unwrap(),
+            "vae/b.safetensors"
+        );
+        assert!(r.join("vae/b.safetensors").is_file());
+        criar(r, "vae/b.safetensors.1", 10);
+        assert!(
+            corrigir_nome(r, "vae/b.safetensors.1").is_err(),
+            "não sobrescreve"
+        );
+        assert!(
+            corrigir_nome(r, "vae/b.safetensors").is_err(),
+            "nome já certo"
+        );
     }
 
     #[test]
