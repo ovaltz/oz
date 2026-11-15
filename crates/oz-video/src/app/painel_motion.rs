@@ -25,6 +25,7 @@ pub(super) enum AbaDireita {
     Propriedades,
     Efeitos,
     Camada,
+    Global,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -85,7 +86,7 @@ impl OzVideo {
         let mut a = self.pm.direita;
         ui.scope(|ui| {
             ui.set_width(ui.available_width());
-            segmentado_largo(ui, &mut a, &[(AbaDireita::Propriedades, "Propriedades"), (AbaDireita::Efeitos, "Efeitos"), (AbaDireita::Camada, "Camada")]);
+            segmentado_largo(ui, &mut a, &[(AbaDireita::Propriedades, "Aparência"), (AbaDireita::Efeitos, "Efeitos"), (AbaDireita::Global, "Global")]);
         });
         self.pm.direita = a;
         ui.add_space(12.0);
@@ -96,6 +97,7 @@ impl OzVideo {
             }
             AbaDireita::Efeitos => self.painel_controles_de_efeito(ui),
             AbaDireita::Camada => self.painel_camada(ui),
+            AbaDireita::Global => self.painel_global_motion(ui),
         }
     }
 
@@ -541,6 +543,15 @@ impl OzVideo {
             ui.add_space(14.0);
         }
 
+        let _ = motion_cfg;
+        self.painel_motion_inteiro(ui);
+    }
+
+    /// MOTION INTEIRO: tamanho, taxa e o desfoque de movimento geral.
+    pub(super) fn painel_motion_inteiro(&mut self, ui: &mut Ui) {
+        let Some(m) = &self.motion else { return };
+        let motion_cfg = camadas::ler_motion(m.fonte.projeto(), m.fonte.comp());
+        let largura = ui.available_width();
         let Some(atual) = motion_cfg else { return };
         let mut nova = atual.clone();
         rotulo(ui, "MOTION INTEIRO");
@@ -792,6 +803,24 @@ mod testes {
         let app = h.state();
         let m = app.motion.as_ref().unwrap();
         efeitos::listar(m.fonte.projeto(), m.fonte.comp(), app.camada_sel.unwrap(), &m.mapa, app.cursor)
+    }
+
+    #[test]
+    fn global_poe_ajuste_no_topo_e_timeline_abre_a_camada() {
+        let mut h = com_motion_aberto();
+        let n = |h: &Harness<'_, OzVideo>| h.state().motion.as_ref().unwrap().faixas.len();
+        let antes = n(&h);
+        h.state_mut().pm.direita = AbaDireita::Global;
+        h.run_steps(2);
+        h.get_by_label("Cor (Lumetri)").click();
+        h.run_steps(4);
+        assert_eq!(n(&h), antes + 1, "camada de ajuste nova");
+        assert!(h.state().pm.direita == AbaDireita::Efeitos);
+        assert_eq!(efeitos_da_camada(&h).len(), 1, "com a Cor Lumetri");
+        // a setinha da camada abre Transformar na timeline
+        h.get_all_by_label("Abrir propriedades da camada").next().unwrap().click();
+        h.run_steps(3);
+        h.get_by_label("Keyframe de Posição");
     }
 
     #[test]

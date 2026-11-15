@@ -73,6 +73,7 @@ mod seletor_cor;
 mod audio_timeline;
 mod inspetor_abas;
 mod camadas_timeline;
+mod global_motion;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
