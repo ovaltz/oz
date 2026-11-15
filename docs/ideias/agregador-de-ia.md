@@ -34,3 +34,19 @@ Serve de caso de teste do aviso de compatibilidade.
 ## Protótipo visual (v1, 2026-11-15)
 Telas: Chat e Loja de modelos com aviso. Fontes em `docs/prototipo/agregador/`.
 Link (privado do dono): https://claude.ai/artifact/XKh9VaaUb8t4Fu4QHkxTdy
+
+## Modo Projeto: fluxo de criação guiado pela conversa (ideia do dono, 2026-11-15)
+Processo real do dono: roteiro → personagem → ambiente → gerar e aprovar imagens →
+prompts de animação a partir das imagens aprovadas → vídeo.
+Proposta: dois jeitos de usar o mesmo chat.
+- **Solto:** pede e gera (uma imagem, uma voz), sem estrutura.
+- **Projeto:** a conversa monta um quadro ao lado do chat, com etapas:
+  1. Roteiro (texto, dividido em cenas)
+  2. Personagens (ficha + imagem de referência aprovada; mantém o rosto igual nas cenas)
+  3. Ambientes (ficha + imagem aprovada)
+  4. Cenas (quadro de cada cena usando personagem + ambiente aprovados)
+  5. Animação (prompt de movimento gerado a partir da imagem aprovada → vídeo)
+  6. Som (voz, música) e envio para a timeline do OZ Vídeo
+- Cada item tem estado: rascunho → gerando → **aprovado** (trava como referência) → alterar.
+- Alterar algo aprovado avisa o que depende dele (ex.: trocar o personagem afeta 6 cenas).
+- Qualquer etapa pode ser pulada; o que foi gerado solto pode entrar num projeto depois.
