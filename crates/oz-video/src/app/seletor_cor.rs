@@ -131,6 +131,11 @@ fn id_aberto() -> Id {
     Id::new("oz-seletor-cor-aberto")
 }
 
+/// A última imagem do visor (para a miniatura do projeto).
+pub(super) fn imagem_atual(ctx: &egui::Context) -> Option<ImagemVisor> {
+    ctx.data(|d| d.get_temp::<ImagemVisor>(id_imagem()))
+}
+
 pub(super) fn guardar_imagem(ctx: &egui::Context, img: ImagemVisor) {
     ctx.data_mut(|d| d.insert_temp(id_imagem(), img));
 }

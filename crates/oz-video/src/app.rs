@@ -75,6 +75,7 @@ mod inspetor_abas;
 mod camadas_timeline;
 mod global_motion;
 mod esquerda_categorias;
+mod miniatura_projeto;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;

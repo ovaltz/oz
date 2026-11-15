@@ -193,7 +193,7 @@ impl OzVideo {
             ("Configurações", "Placa de vídeo, pastas e preferências", 3),
         ];
         for (nome, dica, k) in acoes {
-            if cartao_acao(ui, nome, dica).clicked() {
+            if cartao_acao(ui, nome, dica, k).clicked() {
                 match k {
                     0 => self.dialogo_abrir(),
                     1 => self.abrir_exemplo_na_tela(),
@@ -264,18 +264,59 @@ fn cartao_formato_v2(ui: &mut Ui, o: Opcao, (w, h): (u32, u32), fps: f64, escolh
     resp
 }
 
-/// Cartão de ação (Abrir, Exemplo, Cortes, Configurações): título e uma linha de explicação.
-fn cartao_acao(ui: &mut Ui, nome: &str, dica: &str) -> egui::Response {
+/// Desenho do ícone de cada ação, dentro de um quadrado arredondado.
+fn icone_acao(p: &egui::Painter, r: Rect, k: u8, cor: Color32) {
+    let c = r.center();
+    let s = Stroke::new(1.5, cor);
+    match k {
+        // pasta abrindo
+        0 => {
+            p.add(egui::Shape::line(vec![c + vec2(-8.0, 6.0), c + vec2(-8.0, -6.0), c + vec2(-3.0, -6.0), c + vec2(-1.0, -4.0), c + vec2(7.0, -4.0), c + vec2(7.0, -1.0)], s));
+            p.add(egui::Shape::closed_line(vec![c + vec2(-8.0, 6.0), c + vec2(-5.0, -1.0), c + vec2(10.0, -1.0), c + vec2(7.0, 6.0)], s));
+        }
+        // claquete com play
+        1 => {
+            p.rect_stroke(Rect::from_center_size(c + vec2(0.0, 1.5), vec2(18.0, 13.0)), 2.5, s, StrokeKind::Middle);
+            p.add(egui::Shape::convex_polygon(vec![c + vec2(-2.5, -2.0), c + vec2(3.5, 1.5), c + vec2(-2.5, 5.0)], cor, Stroke::NONE));
+            p.line_segment([c + vec2(-9.0, -7.5), c + vec2(9.0, -7.5)], s);
+        }
+        // tesoura (cortes)
+        2 => {
+            p.circle_stroke(c + vec2(-5.0, 5.0), 3.0, s);
+            p.circle_stroke(c + vec2(5.0, 5.0), 3.0, s);
+            p.line_segment([c + vec2(-3.0, 3.0), c + vec2(6.0, -8.0)], s);
+            p.line_segment([c + vec2(3.0, 3.0), c + vec2(-6.0, -8.0)], s);
+        }
+        // engrenagem
+        _ => {
+            for k in 0..8 {
+                let a = k as f32 * std::f32::consts::TAU / 8.0;
+                let d = vec2(a.cos(), a.sin());
+                p.line_segment([c + d * 6.5, c + d * 9.0], Stroke::new(2.2, cor));
+            }
+            p.circle_stroke(c, 6.5, s);
+            p.circle_stroke(c, 2.5, s);
+        }
+    }
+}
+
+/// Cartão de ação (Abrir, Exemplo, Cortes, Configurações): ícone, título e uma linha de explicação.
+fn cartao_acao(ui: &mut Ui, nome: &str, dica: &str, k: u8) -> egui::Response {
     let largura = ui.available_width();
-    let galeria = ui.painter().layout(dica.to_string(), egui::FontId::proportional(11.5), TEXTO_FRACO, largura - 32.0);
-    let altura = 40.0 + galeria.size().y;
+    let texto_x = 64.0;
+    let galeria = ui.painter().layout(dica.to_string(), egui::FontId::proportional(11.5), TEXTO_FRACO, largura - texto_x - 32.0);
+    let altura = (40.0 + galeria.size().y).max(64.0);
     let (r, resp) = ui.allocate_exact_size(vec2(largura, altura), Sense::click());
     let p = ui.painter();
     let (fundo, borda) = if resp.hovered() { (SUPERFICIE, Stroke::new(1.0, BORDA_FORTE)) } else { (PAINEL, Stroke::new(1.0, BORDA)) };
     p.rect(r, RAIO, fundo, borda, StrokeKind::Inside);
-    p.text(r.left_top() + vec2(16.0, 14.0), Align2::LEFT_TOP, nome, tema::forte(13.0), TEXTO);
-    p.galley(r.left_top() + vec2(16.0, 33.0), galeria, TEXTO_FRACO);
-    p.text(Pos2::new(r.right() - 16.0, r.top() + 21.0), Align2::RIGHT_CENTER, "›", egui::FontId::proportional(16.0), ROTULO);
+    let caixa = Rect::from_min_size(Pos2::new(r.left() + 14.0, r.center().y - 18.0), vec2(36.0, 36.0));
+    p.rect_filled(caixa, 8.0, if resp.hovered() { SELECIONADO } else { SUPERFICIE_2 });
+    icone_acao(p, caixa, k, if resp.hovered() { TEXTO } else { TEXTO_2 });
+    let topo = r.center().y - (19.0 + galeria.size().y) / 2.0;
+    p.text(Pos2::new(r.left() + texto_x, topo), Align2::LEFT_TOP, nome, tema::forte(13.0), TEXTO);
+    p.galley(Pos2::new(r.left() + texto_x, topo + 19.0), galeria, TEXTO_FRACO);
+    p.text(Pos2::new(r.right() - 16.0, r.center().y), Align2::RIGHT_CENTER, "›", egui::FontId::proportional(16.0), if resp.hovered() { TEXTO } else { ROTULO });
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -312,8 +353,22 @@ fn cartao_recente(ui: &mut Ui, caminho: &std::path::Path, largura: f32) -> egui:
     p.rect(r, RAIO, PAINEL, borda, StrokeKind::Inside);
     let mini = Rect::from_min_size(r.min + vec2(6.0, 6.0), vec2(largura - 12.0, alt_mini - 6.0));
     p.rect_filled(mini, 7.0, if resp.hovered() { SELECIONADO } else { SUPERFICIE });
-    let inicial: String = nome.chars().next().map(|c| c.to_lowercase().collect()).unwrap_or_default();
-    p.text(mini.center(), Align2::CENTER_CENTER, inicial, tema::marca(34.0), BORDA_FORTE);
+    match miniatura_projeto::textura(ui.ctx(), caminho) {
+        Some(t) => {
+            // a imagem cobre a área mantendo a proporção (corta as sobras)
+            let [w, h] = t.size();
+            let (ra, ia) = (mini.width() / mini.height(), w as f32 / h.max(1) as f32);
+            let uv = if ia > ra { let f = ra / ia; Rect::from_min_max(Pos2::new(0.5 - f / 2.0, 0.0), Pos2::new(0.5 + f / 2.0, 1.0)) } else { let f = ia / ra; Rect::from_min_max(Pos2::new(0.0, 0.5 - f / 2.0), Pos2::new(1.0, 0.5 + f / 2.0)) };
+            egui::Image::new((t.id(), mini.size())).uv(uv).corner_radius(7.0).tint(if resp.hovered() { Color32::WHITE } else { Color32::from_gray(225) }).paint_at(ui, mini);
+        }
+        None => {
+            // sem miniatura (projeto salvo antes desta versão): ícone de filme
+            let c = mini.center();
+            let cor = BORDA_FORTE;
+            p.rect_stroke(Rect::from_center_size(c, vec2(34.0, 24.0)), 4.0, Stroke::new(1.5, cor), StrokeKind::Middle);
+            p.add(egui::Shape::convex_polygon(vec![c + vec2(-4.0, -6.0), c + vec2(7.0, 0.0), c + vec2(-4.0, 6.0)], cor, Stroke::NONE));
+        }
+    }
     let galeria = p.layout_no_wrap(cortar(&nome, 28), tema::forte(12.5), TEXTO);
     p.galley(Pos2::new(r.left() + 12.0, mini.bottom() + 10.0), galeria, TEXTO);
     p.text(Pos2::new(r.left() + 12.0, mini.bottom() + 30.0), Align2::LEFT_TOP, data_do_arquivo(caminho), tema::mono(10.0), ROTULO);
