@@ -26,13 +26,26 @@ impl OzVideo {
             let (proj, comp, mapa) = (m.fonte.projeto(), m.fonte.comp(), m.mapa);
             let animadas: Vec<usize> = (0..m.faixas.len()).filter(|i| Prop::TODAS.iter().any(|p| !propriedades::keys(proj, comp, *i, *p, &mapa).is_empty())).collect();
             let id = egui::Id::new("camadas-abertas-timeline");
+            let escolhida = self.camada_sel;
             ctx.data_mut(|d| {
                 let v: &mut Vec<usize> = d.get_temp_mut_or_default(id);
-                // já abertas: fecha todas; senão abre as que têm animação
-                if !v.is_empty() {
-                    v.clear();
-                } else {
-                    *v = animadas;
+                match escolhida {
+                    // como no After: U abre/fecha a camada escolhida
+                    Some(i) => {
+                        if let Some(k) = v.iter().position(|x| *x == i) {
+                            v.remove(k);
+                        } else {
+                            v.push(i);
+                        }
+                    }
+                    // sem camada escolhida: abre todas as animadas (ou fecha, se já estiverem)
+                    None => {
+                        if animadas.iter().all(|a| v.contains(a)) {
+                            v.clear();
+                        } else {
+                            *v = animadas;
+                        }
+                    }
                 }
             });
         }

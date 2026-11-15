@@ -82,3 +82,13 @@ Relatórios: docs/testes/motion-designer-2026-11-15.md, acabamento-impeccable-em
 - [x] Curva do movimento desenhada na linha de cada propriedade (entre os keyframes); clicar no trecho põe o cursor lá e mostra o editor de curva em Aparência.
 - [x] Botão direito na camada: Pré-compor (junta as escolhidas), Tremor (wiggle 2×/s, 25 px) liga/desliga, Traço que se desenha (Trim Paths de 0 a 100% em 1 s, só formas).
 - [ ] Graph Editor completo (curva de velocidade grande, várias propriedades juntas); ajustar força do tremor e duração do traço pela tela.
+
+## Revisores na rodada depois da 0.1.16 (15/11)
+Relatórios: docs/testes/*-2026-11-15-rodada2.md.
+- [x] Pré-compor: seleção, keyframes escolhidos e camadas abertas voltam a apontar certo (a camada nova fica escolhida).
+- [x] Traço que se desenha vira liga/desliga (não empilha) e começa no cursor; só aparece no menu para formas.
+- [x] Tremor não apaga outra expressão que já esteja na posição (avisa).
+- [x] Curva da posição mostra quanto o movimento andou; escala única por propriedade (trecho parado fica reto); linha mais forte e trecho escolhido destacado.
+- [x] Menu da camada com rótulos curtos e estado (Tremor: desligar / Traço: tirar) e "Suavizar keyframes F9".
+- [x] U age na camada escolhida (sem escolha: todas as animadas).
+- [ ] Emil: afundar suave (~0,1 s) e fade nas alças de áudio; raios 6–8 → 4–5; nome no alto do clipe encostando; reequilibrar painéis; F9 sem sinal visual; curva X/Y separados.

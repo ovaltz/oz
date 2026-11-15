@@ -145,28 +145,38 @@ impl OzVideo {
             let ks = propriedades::keys(proj, comp, i, prop, mapa);
             // a curva do valor entre os keyframes, desenhada na própria linha (Graph Editor simples)
             let linha_tl = Rect::from_x_y_ranges(pista.x_range(), (r.top() + 3.0)..=(r.bottom() - 3.0));
-            for par in ks.windows(2) {
-                let (a, b) = (par[0], par[1]);
-                let (xa, xb) = (self.regua.x(a), self.regua.x(b));
-                if xb - xa < 8.0 || xb < pista.left() || xa > pista.right() {
-                    continue;
-                }
-                let medida = |t: Tick| propriedades::ler(proj, comp, i, prop, mapa, t).map(|e| match e.valor {
-                    Valor::Um(v) => v,
-                    Valor::XY(x, y) => (x * x + y * y).sqrt(),
-                });
-                let n = 24;
-                let vals: Vec<f64> = (0..=n).filter_map(|k| medida(Tick(a.0 + (b.0 - a.0) * k / n))).collect();
+            // valor medido como "quanto já andou" desde o 1º keyframe (posição: distância percorrida),
+            // na mesma escala para a propriedade inteira (um trecho parado fica reto, não cai a zero)
+            let base_v = ks.first().and_then(|k| propriedades::ler(proj, comp, i, prop, mapa, *k)).map(|e| e.valor);
+            let medida = |t: Tick| {
+                propriedades::ler(proj, comp, i, prop, mapa, t).map(|e| match (e.valor, base_v) {
+                    (Valor::Um(v), _) => v,
+                    (Valor::XY(x, y), Some(Valor::XY(x0, y0))) => ((x - x0).powi(2) + (y - y0).powi(2)).sqrt(),
+                    (Valor::XY(x, y), _) => (x * x + y * y).sqrt(),
+                })
+            };
+            let n = 24;
+            let trechos: Vec<(Tick, Tick, Vec<f64>)> = ks
+                .windows(2)
+                .filter(|par| {
+                    let (xa, xb) = (self.regua.x(par[0]), self.regua.x(par[1]));
+                    xb - xa >= 8.0 && xb >= pista.left() && xa <= pista.right()
+                })
+                .map(|par| (par[0], par[1], (0..=n).filter_map(|k| medida(Tick(par[0].0 + (par[1].0 - par[0].0) * k / n))).collect()))
+                .collect();
+            let (mn, mx) = trechos.iter().flat_map(|t| t.2.iter()).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
+            let alt = (mx - mn).max(1e-9);
+            for (a, b, vals) in trechos {
                 if vals.len() < 2 {
                     continue;
                 }
-                let (mn, mx) = vals.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
-                let alt = (mx - mn).max(1e-9);
-                let pts: Vec<Pos2> = vals.iter().enumerate().map(|(k, v)| Pos2::new(xa + (xb - xa) * k as f32 / n as f32, linha_tl.bottom() - ((v - mn) / alt) as f32 * linha_tl.height())).collect();
+                let (xa, xb) = (self.regua.x(a), self.regua.x(b));
+                let pts: Vec<Pos2> = vals.iter().enumerate().map(|(k, v)| Pos2::new(xa + (xb - xa) * k as f32 / (vals.len() - 1) as f32, linha_tl.bottom() - ((v - mn) / alt) as f32 * linha_tl.height())).collect();
                 let trecho = Rect::from_x_y_ranges(xa..=xb, linha_tl.y_range());
                 let resp = ui.interact(trecho.shrink2(vec2(5.0, 0.0)), egui::Id::new(("trecho-curva", i, prop.nome(), a.0)), Sense::click());
-                let cor = if resp.hovered() { TEXTO } else { Color32::from_white_alpha(90) };
-                p.add(egui::Shape::line(pts, Stroke::new(if resp.hovered() { 1.6 } else { 1.0 }, cor)));
+                let escolhido = self.keys_sel.contains(&(i, a));
+                let cor = if resp.hovered() || escolhido { TEXTO } else { Color32::from_white_alpha(150) };
+                p.add(egui::Shape::line(pts, Stroke::new(if resp.hovered() || escolhido { 1.8 } else { 1.4 }, cor)));
                 if resp.on_hover_text("Curva do movimento: clique para editar (F9 suaviza)").clicked() {
                     acoes.push(AcaoCamada::Trecho(i, a));
                 }

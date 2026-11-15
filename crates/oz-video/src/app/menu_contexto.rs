@@ -45,6 +45,7 @@ enum Item {
     Precompor,
     Tremor,
     Traco,
+    Suavizar,
 }
 
 impl OzVideo {
@@ -126,9 +127,21 @@ impl OzVideo {
                 itens.push((Item::Duplicar, "Duplicar", "Ctrl+D"));
                 itens.push((Item::Subir, "Subir uma camada", ""));
                 itens.push((Item::Descer, "Descer uma camada", ""));
-                itens.push((Item::Precompor, "Pré-compor (juntar as escolhidas)", ""));
-                itens.push((Item::Tremor, "Tremor (wiggle) liga/desliga", ""));
-                itens.push((Item::Traco, "Traço que se desenha (formas)", ""));
+                let (tremor_on, forma, traco_on) = self.motion.as_ref().map_or((false, false, false), |m| {
+                    let (pj, c) = (m.fonte.projeto(), m.fonte.comp());
+                    let i = match aberto.alvo {
+                        Alvo::Camada(i) => i,
+                        _ => 0,
+                    };
+                    let forma = pj.comp(c).and_then(|x| x.layers.get(i)).is_some_and(|l| l.props.sub("contents").is_some());
+                    (oz_ponte::extras_motion::tremor(pj, c, i).is_some(), forma, oz_ponte::extras_motion::tem_traco(pj, c, i))
+                });
+                itens.push((Item::Precompor, "Pré-compor", ""));
+                itens.push((Item::Tremor, if tremor_on { "Tremor: desligar" } else { "Tremor (wiggle)" }, ""));
+                if forma {
+                    itens.push((Item::Traco, if traco_on { "Traço que se desenha: tirar" } else { "Traço que se desenha" }, ""));
+                }
+                itens.push((Item::Suavizar, "Suavizar keyframes", "F9"));
                 itens.push((Item::Solo, "Só esta (solo)", ""));
                 itens.push((Item::Travar, "Travar / destravar", ""));
                 itens.push((Item::Apagar, "Apagar", "Delete"));
@@ -255,21 +268,40 @@ impl OzVideo {
             Item::Subir => self.acao_camada(AcaoCamada::Subir(i)),
             Item::Descer => self.acao_camada(AcaoCamada::Descer(i)),
             Item::Apagar => self.acao_camada(AcaoCamada::Apagar(i)),
+            Item::Suavizar => {
+                let alvos: Vec<(usize, Tick)> = if self.keys_sel.is_empty() { vec![(i, self.cursor)] } else { self.keys_sel.clone() };
+                self.editar_motion(true, move |p, c, mp| alvos.iter().map(|(k, t)| propriedades::suavizar(p, c, *k, mp, *t, Suavizacao::EntradaESaida)).sum::<usize>() > 0);
+            }
             Item::Precompor => {
                 let mut sel = self.selecao();
                 if !sel.contains(&i) {
                     sel = vec![i];
                 }
+                let primeira = sel.iter().copied().min().unwrap_or(i);
                 self.editar_motion(true, move |p, c, _| oz_ponte::extras_motion::precompor(p, c, &sel, "Grupo"));
+                // as camadas mudaram de lugar: a nova fica onde estava a primeira escolhida
+                self.keys_sel.clear();
+                self.selecionar_camada(primeira, selecao_motion::ModoSel::Unico);
+                ctx.data_mut(|d| d.remove::<Vec<usize>>(egui::Id::new("camadas-abertas-timeline")));
             }
-            Item::Tremor => self.editar_motion(true, move |p, c, _| {
-                let tem = oz_ponte::extras_motion::tremor(p, c, i).is_some();
-                oz_ponte::extras_motion::definir_tremor(p, c, i, if tem { None } else { Some((2.0, 25.0)) })
-            }),
+            Item::Tremor => {
+                let outra = self.motion.as_ref().is_some_and(|m| oz_ponte::extras_motion::outra_expressao(m.fonte.projeto(), m.fonte.comp(), i));
+                if outra {
+                    self.aviso = Some("A posição desta camada já tem uma expressão; o tremor não foi posto para não apagá-la.".into());
+                } else {
+                    self.editar_motion(true, move |p, c, _| {
+                        let tem = oz_ponte::extras_motion::tremor(p, c, i).is_some();
+                        oz_ponte::extras_motion::definir_tremor(p, c, i, if tem { None } else { Some((2.0, 25.0)) })
+                    });
+                }
+            }
             Item::Traco => {
                 let ok = self.motion.as_ref().is_some_and(|m| m.fonte.projeto().comp(m.fonte.comp()).and_then(|c| c.layers.get(i)).is_some_and(|l| l.props.sub("contents").is_some()));
                 if ok {
-                    self.editar_motion(true, move |p, c, _| oz_ponte::extras_motion::traco_que_desenha(p, c, i, 1.0));
+                    // liga/desliga: com um traço já posto, tira; senão põe
+                    // começa no cursor (no tempo do motion)
+                    let t = self.motion.as_ref().map(|m| effectcraft_time::Tick(m.mapa.video_para_motion(self.cursor).0));
+                    self.editar_motion(true, move |p, c, _| if oz_ponte::extras_motion::tem_traco(p, c, i) { oz_ponte::extras_motion::tirar_traco(p, c, i) } else { oz_ponte::extras_motion::traco_que_desenha_em(p, c, i, t, 1.0) });
                 } else {
                     self.aviso = Some("O traço que se desenha funciona em formas (retângulo, elipse, caneta).".into());
                 }
