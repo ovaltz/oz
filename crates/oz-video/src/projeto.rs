@@ -96,16 +96,31 @@ pub fn abrir(caminho: &Path) -> Result<Session, String> {
     Ok(s)
 }
 
-/// Pasta onde ficam os motions de um projeto salvo em `caminho`.
+/// Pasta onde ficam os motions de um projeto salvo em `caminho` (dentro da pasta do projeto).
 pub fn pasta_motions(caminho: &Path) -> PathBuf {
-    let nome = caminho.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "projeto".into());
-    caminho.with_file_name(format!("{nome} motions"))
+    caminho.with_file_name("Motions")
 }
 
-/// Salva o projeto em `caminho` (com a extensão `.ozvideo`), levando os motions para a pasta dele.
-/// Devolve o caminho final.
-pub fn salvar(s: &mut Session, caminho: &Path) -> Result<PathBuf, String> {
+/// Todo projeto mora numa pasta com o nome dele: `X.ozvideo` salvo fora de uma pasta `X` vai para
+/// `<onde>\X\X.ozvideo` (com Mídia e Motions ao lado).
+pub fn caminho_organizado(caminho: &Path) -> PathBuf {
     let caminho = caminho.with_extension(EXTENSAO);
+    let nome = caminho.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "projeto".into());
+    let pai = caminho.parent().map(Path::to_path_buf).unwrap_or_default();
+    if pai.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(&nome)) {
+        caminho
+    } else {
+        pai.join(&nome).join(format!("{nome}.{EXTENSAO}"))
+    }
+}
+
+/// Salva o projeto (na pasta própria dele, ver [`caminho_organizado`]), levando os motions para
+/// a pasta Motions. Devolve o caminho final.
+pub fn salvar(s: &mut Session, caminho: &Path) -> Result<PathBuf, String> {
+    let caminho = caminho_organizado(caminho);
+    if let Some(d) = caminho.parent() {
+        std::fs::create_dir_all(d).map_err(|e| format!("não consegui criar a pasta do projeto: {e}"))?;
+    }
     guardar_motions(s, &pasta_motions(&caminho))?;
     exec(s, "file.save", json!({"path": caminho.to_string_lossy()}))?;
     Ok(caminho)
@@ -224,7 +239,8 @@ mod tests {
         assert_eq!(salvo.extension().unwrap(), EXTENSAO);
         assert!(salvo.exists());
         assert!(!tem_mudancas(&s));
-        let copia = pasta.join("Meu vídeo motions").join(fora.file_name().unwrap());
+        assert_eq!(salvo, pasta.join("Meu vídeo").join("Meu vídeo.ozvideo"), "o projeto mora numa pasta com o nome dele");
+        let copia = pasta.join("Meu vídeo").join("Motions").join(fora.file_name().unwrap());
         assert!(copia.exists(), "o motion foi copiado para a pasta do projeto");
 
         let s2 = abrir(&salvo).unwrap();

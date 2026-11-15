@@ -7,10 +7,9 @@ use super::*;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
-/// Pasta da mídia de um projeto salvo em `caminho`.
+/// Pasta da mídia de um projeto salvo em `caminho` (dentro da pasta do projeto).
 pub(super) fn pasta_midia(caminho: &Path) -> PathBuf {
-    let nome = caminho.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "projeto".into());
-    caminho.with_file_name(format!("{nome} mídia"))
+    caminho.with_file_name("Mídia")
 }
 
 /// Pasta padrão dos projetos: Documentos\OZ Vídeo.
@@ -187,7 +186,7 @@ mod tests {
         let orig = dir.join("som.wav");
         std::fs::write(&orig, b"abc").unwrap();
         let pasta = pasta_midia(&dir.join("Proj.ozvideo"));
-        assert!(pasta.ends_with("Proj mídia"));
+        assert!(pasta.ends_with("Mídia"));
         let a = copiar_para(&orig, &pasta).unwrap();
         assert_eq!(a, pasta.join("Áudios").join("som.wav"));
         assert_eq!(copiar_para(&orig, &pasta).unwrap(), a, "mesmo arquivo: não duplica");

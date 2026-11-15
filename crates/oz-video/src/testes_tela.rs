@@ -1862,7 +1862,7 @@ fn midia_importada_vai_para_a_pasta_do_projeto() {
         }
     }
     h.run_steps(2);
-    let pasta = dir.join("Projeto mídia").join("Áudios");
+    let pasta = dir.join("Projeto").join("Mídia").join("Áudios");
     let caminhos: Vec<String> = h.state().sessao.project.items.values().filter_map(|i| match &i.kind {
         filmcraft_project::ItemKind::Media(m) => match &m.media {
             filmcraft_project::MediaRef::File { path } => Some(path.clone()),
