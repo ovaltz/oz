@@ -85,6 +85,11 @@ pub fn aparar(s: &mut Session, clipe: ClipId, borda: Borda, delta: Tick) -> Resu
     {
         return r;
     }
+    if borda == Borda::Inicio
+        && let Some(r) = esticar_motion_pelo_comeco(s, clipe, delta)
+    {
+        return r;
+    }
     let edge = if borda == Borda::Inicio { "in" } else { "out" };
     exec(s, "timeline.trim", json!({"clip": clipe.0, "edge": edge, "mode": "regular", "delta": delta.0}))
 }
@@ -128,6 +133,60 @@ fn esticar_motion_do_clipe(s: &mut Session, clipe: ClipId, delta: Tick) -> Optio
         return Some(Ok(()));
     }
     Some(exec(s, "timeline.trim", json!({"clip": clipe.0, "edge": "out", "mode": "regular", "delta": d})))
+}
+
+/// Puxar o COMEÇO de um clipe de motion para antes do começo do motion: o motion ganha o tempo
+/// que faltou (a entrada fica no começo novo, a saída no fim), o clipe começa antes e termina no
+/// mesmo lugar. Um passo só no Ctrl+Z. `None` quando não é o caso (aparar normal).
+fn esticar_motion_pelo_comeco(s: &mut Session, clipe: ClipId, delta: Tick) -> Option<Resultado> {
+    if delta.0 >= 0 {
+        return None;
+    }
+    let q = s.active_sequence()?;
+    let (_, c) = q.find_item(clipe)?;
+    let (item, src_in, dur, inicio, speed) = (c.item, c.source_in, c.duration, c.start, c.speed.abs().max(0.01));
+    let arq = crate::modelo::caminho_motion(&s.project, item)?;
+    let falta = -(src_in.0 + (delta.0 as f64 * speed) as i64);
+    if falta <= 0 {
+        return None;
+    }
+    let novo_inicio = Tick((inicio.0 + delta.0).max(0));
+    let delta = Tick(novo_inicio.0 - inicio.0);
+    if delta.0 == 0 {
+        return Some(Ok(()));
+    }
+    // o resto da timeline antes do clipe precisa estar livre
+    let trilha = q.find_item(clipe).map(|(t, _)| t)?;
+    let ocupado = q.track(trilha).is_some_and(|t| t.items.iter().any(|i| i.id != clipe && i.end() > novo_inicio && i.start < inicio));
+    if ocupado {
+        return Some(Err("Tem outro clipe encostado antes: afaste-o para esticar o motion pelo começo.".into()));
+    }
+    let media_dur = s.project.item(item)?.duration();
+    let bytes = std::fs::read(&arq).ok()?;
+    let (mut p, comp) = oz_ponte::ler_arquivo(&bytes).ok()?;
+    let extras = oz_ponte::ler_extras(&bytes);
+    let falta = -(src_in.0 + (delta.0 as f64 * speed) as i64);
+    let ficou = oz_ponte::barras::esticar_motion(&mut p, comp, Tick(media_dur.0 + falta))?;
+    let novo = crate::projeto::livre(std::path::Path::new(&arq));
+    if let Err(e) = std::fs::write(&novo, oz_ponte::escrever_arquivo_com(&p, comp, extras)) {
+        return Some(Err(format!("Não consegui gravar o motion esticado: {e}")));
+    }
+    let ganho = ((ficou.0 - media_dur.0) as f64 / speed) as i64;
+    let trilha_sigla = trilha_do_clipe(s, clipe);
+    Some(
+        s.edit_group("Esticar motion", |s| {
+            s.execute("media.replaceFootage", json!({"item": item.0, "path": novo.to_string_lossy()}))?;
+            // o clipe vai para o começo novo e cresce o que o motion ganhou: o fim fica no lugar
+            let t = trilha_sigla.clone().unwrap_or_default();
+            s.execute("timeline.move", json!({"moves": [{"clip": clipe.0, "time": novo_inicio.0, "track": t}], "insert": false, "linked": true}))?;
+            s.execute("timeline.trim", json!({"clip": clipe.0, "edge": "out", "mode": "regular", "delta": ganho.min(-delta.0)}))?;
+            Ok(())
+        })
+        .map_err(|e| e.to_string())
+        .map(|_| {
+            let _ = dur;
+        }),
+    )
 }
 
 /// Navalha: corta em `t`. Com um clipe, só ele (e os ligados); sem, todas as trilhas.
@@ -439,6 +498,27 @@ mod tests {
         desfazer(&mut s).unwrap();
         let c = achar(&s, id).unwrap().1;
         assert!((c.fim.0 - c.inicio.0 - tick(3.0).0).abs() <= tick(0.04).0, "Ctrl+Z volta");
+    }
+
+    #[test]
+    fn esticar_motion_pelo_comeco_mantem_o_fim() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.newSequence", json!({"name": "T", "width": 1920, "height": 1080, "fps": 30, "video": 2, "audio": 1})).unwrap();
+        let pasta = std::env::temp_dir().join(format!("oz-esticar-comeco-{}", std::process::id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let arq = pasta.join("Forma.ozmotion");
+        let (p, comp) = oz_ponte::formas::motion_forma(1920, 1080, (30, 1), 3.0, oz_ponte::formas::TipoForma::Retangulo);
+        std::fs::write(&arq, oz_ponte::escrever_arquivo(&p, comp)).unwrap();
+        let r = s.execute("graphics.newFromFile", json!({"path": arq.to_string_lossy(), "time": tick(5.0).0})).unwrap();
+        let id = ClipId(r["clip"].as_u64().unwrap());
+        let antes = achar(&s, id).unwrap().1;
+        aparar(&mut s, id, Borda::Inicio, Tick(-tick(2.0).0)).unwrap();
+        let c = achar(&s, id).unwrap().1;
+        assert!((c.inicio.0 - tick(3.0).0).abs() <= tick(0.04).0, "começa 2 s antes: {}", crate::regua::seg(c.inicio));
+        assert!((c.fim.0 - antes.fim.0).abs() <= tick(0.04).0, "o fim fica no lugar");
+        desfazer(&mut s).unwrap();
+        let c = achar(&s, id).unwrap().1;
+        assert_eq!((c.inicio, c.fim), (antes.inicio, antes.fim), "um Ctrl+Z volta tudo");
     }
 
     #[test]

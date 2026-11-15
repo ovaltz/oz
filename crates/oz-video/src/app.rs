@@ -81,6 +81,7 @@ mod cor_copiar;
 mod cor_auto_ui;
 mod trilhas_botoes;
 mod tira_clipe;
+mod duracao_motion;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
@@ -1888,6 +1889,7 @@ impl OzVideo {
 
                 self.camadas_tela = camadas_tela;
                 self.aplicar_acoes_camadas(ui, acoes_camadas);
+                self.alcas_duracao_motion(ui, Rect::from_x_y_ranges(pista.x_range(), regua_r.top()..=pista.bottom()));
                 if let Some(Arraste::Caixa { de, ate }) = &self.arraste {
                     let r = Rect::from_two_pos(*de, *ate);
                     p.rect(r, 2.0, Color32::from_white_alpha(18), Stroke::new(1.0, Color32::from_white_alpha(140)), StrokeKind::Inside);

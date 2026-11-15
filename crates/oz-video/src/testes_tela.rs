@@ -1798,3 +1798,19 @@ fn botoes_da_trilha_silenciam_ocultam_e_travam() {
     h.run_steps(2);
     assert!(!h.state().sessao.active_sequence().unwrap().video_tracks[0].locked, "Ctrl+Z destrava");
 }
+
+#[test]
+fn dentro_do_motion_puxar_o_fim_aumenta_a_duracao() {
+    let mut h = abrir();
+    let m = h.state().trilhas.iter().flat_map(|t| &t.clipes).find(|c| c.tipo == Tipo::Motion).unwrap().clone();
+    h.state_mut().abrir_motion(m.id);
+    h.run_steps(3);
+    let r = h.get_by_label("Fim do motion").rect();
+    let dx = h.state().regua.px_por_seg * 1.0;
+    arrastar(&mut h, r.center(), r.center() + egui::vec2(dx, 0.0));
+    h.run_steps(3);
+    let depois = achar(&h, m.id).unwrap();
+    let antes = m.fim.0 - m.inicio.0;
+    assert!(depois.fim.0 - depois.inicio.0 > antes + regua::tick(0.5).0, "o motion ficou mais longo");
+    assert!(h.state().motion.is_some(), "continua dentro do motion");
+}

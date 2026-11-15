@@ -8,7 +8,7 @@
 - [x] **Cabeça da trilha com botões** (olho/alto-falante e cadeado; "…" fica para depois) (como no CapCut): ocultar (olho), mudo (alto-falante), bloquear (cadeado) e "…" em cada trilha da timeline principal.
 - [x] **Menu de contexto (botão direito)** nos clipes, trilhas e camadas, com as ações comuns: renomear, duplicar, apagar, dividir, copiar/colar, separar áudio, ocultar/mudo, abrir motion etc.
 - [x] **Renomear camadas/clipes** pelo menu de contexto (e dois cliques no nome da trilha/camada).
-- [ ] **Esticar o motion pelo COMEÇO.** Confirmado pelo dono: pelo fim funciona; pelo começo não dá para aumentar. Fazer a ponta do começo do clipe de motion esticar o motion para trás (como o fim), num passo só do Ctrl+Z.
+- [x] **Esticar o motion pelo COMEÇO.** Feito (o fim fica no lugar, um Ctrl+Z). Confirmado pelo dono: pelo fim funciona; pelo começo não dá para aumentar. Fazer a ponta do começo do clipe de motion esticar o motion para trás (como o fim), num passo só do Ctrl+Z.
 
 ## Cor
 - [x] **Cor automática** (não existe hoje): um botão "Automático" no painel COR que mede o quadro (exposição, balanço de branco, contraste) e preenche o Básico; e "Igualar com outro clipe" (copiar o clima de cor de um clipe para outro).
@@ -23,7 +23,7 @@
 - [x] **Ctrl+W** fecha o projeto e volta para a tela inicial; **Ctrl+Q** fecha o app (os dois perguntando se há coisa sem salvar).
 
 ## Motion
-- [ ] **Dentro do motion, aumentar e diminuir o tempo dele** (sem precisar voltar para a timeline principal): pontas do trecho do motion arrastáveis na timeline do motion, e campo Duração.
+- [x] **Dentro do motion, aumentar e diminuir o tempo dele** (linhas de começo/fim viram alças) (sem precisar voltar para a timeline principal): pontas do trecho do motion arrastáveis na timeline do motion, e campo Duração.
 
 ## Copiar efeitos
 - [x] **Copiar e colar os efeitos de um clipe em outro** (menu do botão direito → "Copiar efeitos" / "Colar efeitos", como o "Colar atributos" do Premiere): volume e fades, opacidade, transformação, cor, velocidade, efeitos aplicados e transições; escolher o que colar.
