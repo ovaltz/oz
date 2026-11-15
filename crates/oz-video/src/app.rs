@@ -80,6 +80,7 @@ mod menu_contexto;
 mod cor_copiar;
 mod cor_auto_ui;
 mod trilhas_botoes;
+mod tira_clipe;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
@@ -1738,11 +1739,13 @@ impl OzVideo {
                         if c.agrupado && r.width() > 4.0 {
                             p.hline((r.left() + 4.0)..=(r.right() - 4.0), r.bottom() - 2.0, Stroke::new(2.0, Color32::from_white_alpha(150)));
                         }
+                        let tira = self.tira_do_clipe(ui.ctx(), c, r, fonte_ini);
                         let palavras = c.arquivo_motion.as_ref().and_then(|a| self.palavras_legenda.get(a));
                         let selecionado = self.esta_selecionado(c.id) || fantasma;
                         match palavras {
                             Some(pal) => pilulas_da_legenda(&p, r, &self.regua, ini, regua::seg(c.corte_inicio), pal, self.cursor, selecionado),
                             None => desenhar_clipe(&p, r, self.cor_do_clipe(c), &if c.abaixa_na_fala { format!("{} · abaixa sozinha na fala", c.nome) } else { c.nome.clone() }, selecionado, |p, r| {
+                                tira_clipe::desenhar_tira(p, &tira);
                                 if let Some(picos) = &picos {
                                     onda_do_clipe(p, r, &self.regua, ini, fonte_ini, c.velocidade, picos);
                                 }
