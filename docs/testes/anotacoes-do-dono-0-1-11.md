@@ -6,14 +6,28 @@
 ## Timeline
 - [ ] **Miniatura no clipe** (como no CapCut): imagem do conteúdo dentro do clipe na timeline (vídeo em tiras de quadros, imagem, e quadro do motion), porque o nome do arquivo nem sempre diz o que é. Hoje o clipe mostra só o nome cortado (print do dono).
 - [ ] **Cabeça da trilha com botões** (como no CapCut): ocultar (olho), mudo (alto-falante), bloquear (cadeado) e "…" em cada trilha da timeline principal.
-- [ ] **Menu de contexto (botão direito)** nos clipes, trilhas e camadas, com as ações comuns: renomear, duplicar, apagar, dividir, copiar/colar, separar áudio, ocultar/mudo, abrir motion etc.
-- [ ] **Renomear camadas/clipes** pelo menu de contexto (e dois cliques no nome da trilha/camada).
+- [x] **Menu de contexto (botão direito)** nos clipes, trilhas e camadas, com as ações comuns: renomear, duplicar, apagar, dividir, copiar/colar, separar áudio, ocultar/mudo, abrir motion etc.
+- [x] **Renomear camadas/clipes** pelo menu de contexto (e dois cliques no nome da trilha/camada).
 - [ ] **Esticar o motion pelo COMEÇO.** Confirmado pelo dono: pelo fim funciona; pelo começo não dá para aumentar. Fazer a ponta do começo do clipe de motion esticar o motion para trás (como o fim), num passo só do Ctrl+Z.
 
 ## Cor
-- [ ] **Cor automática** (não existe hoje): um botão "Automático" no painel COR que mede o quadro (exposição, balanço de branco, contraste) e preenche o Básico; e "Igualar com outro clipe" (copiar o clima de cor de um clipe para outro).
-- [ ] **Ajuste de cor de um clipe valendo para o vídeo todo** (não existe hoje): botões "Aplicar em todos os clipes" / "Copiar cor" e "Colar cor" (no menu do botão direito também) e "Salvar como look" para reusar em outros projetos (entra na categoria Looks).
+- [x] **Cor automática** (não existe hoje): um botão "Automático" no painel COR que mede o quadro (exposição, balanço de branco, contraste) e preenche o Básico; e "Igualar com outro clipe" (copiar o clima de cor de um clipe para outro).
+- [x] **Ajuste de cor de um clipe valendo para o vídeo todo** (falta "Salvar como look") (não existe hoje): botões "Aplicar em todos os clipes" / "Copiar cor" e "Colar cor" (no menu do botão direito também) e "Salvar como look" para reusar em outros projetos (entra na categoria Looks).
 
 ## Tela inicial
 - [x] Miniatura do projeto nos recentes (gravada ao salvar; projetos antigos mostram ícone até serem salvos de novo).
 - [x] Ícones nos cartões do menu lateral (Abrir, Exemplo, Cortes, Configurações).
+
+## Atalhos
+- [x] **Ctrl+B divide no cursor** (como no CapCut; Ctrl+K continua). M já põe o marcador.
+- [ ] **Ctrl+W** fecha o projeto e volta para a tela inicial; **Ctrl+Q** fecha o app (os dois perguntando se há coisa sem salvar).
+
+## Motion
+- [ ] **Dentro do motion, aumentar e diminuir o tempo dele** (sem precisar voltar para a timeline principal): pontas do trecho do motion arrastáveis na timeline do motion, e campo Duração.
+
+## Copiar efeitos
+- [ ] **Copiar e colar os efeitos de um clipe em outro** (menu do botão direito → "Copiar efeitos" / "Colar efeitos", como o "Colar atributos" do Premiere): volume e fades, opacidade, transformação, cor, velocidade, efeitos aplicados e transições; escolher o que colar.
+
+## Feito nesta rodada (15/11)
+- [x] Menu do botão direito nos clipes (renomear, motion, dividir, duplicar, copiar/recortar/colar, agrupar, cor, ocultar/silenciar, apagar) e nas camadas do motion (renomear, propriedades, duplicar, subir/descer, solo, travar, apagar).
+- [x] Cor: Automático, Copiar cor, Colar cor, Em todos os vídeos (no painel COR e no menu).

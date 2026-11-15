@@ -47,7 +47,7 @@ impl OzVideo {
     pub(super) fn menu_de_contexto(&mut self, ui: &mut Ui, area: Rect) {
         let ctx = ui.ctx().clone();
         // abrir
-        let (direito, pos) = ctx.input(|i| (i.pointer.secondary_clicked(), i.pointer.interact_pos()));
+        let (direito, pos) = ctx.input(|i| (i.pointer.secondary_clicked() && !i.modifiers.shift, i.pointer.interact_pos()));
         if direito
             && let Some(p) = pos
             && area.contains(p)

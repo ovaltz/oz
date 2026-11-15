@@ -244,6 +244,8 @@ pub struct OzVideo {
     zoom_mostrado: f32,
     /// F2 ou dois cliques na lista: o nome no painel de propriedades vira caixa de edição.
     renomear_agora: bool,
+    /// A roda foi aberta com Shift + botão direito: fica aberta até o clique.
+    roda_pelo_mouse: bool,
     /// Painéis em abas (arrastar, juntar, redimensionar) e o último layout gravado.
     dock: egui_dock::DockState<layout::Painel>,
     layout_gravado: String,
@@ -411,6 +413,7 @@ impl OzVideo {
             pan_visor: egui::Vec2::ZERO,
             zoom_mostrado: 1.0,
             renomear_agora: false,
+            roda_pelo_mouse: false,
             dock: if cfg!(test) { layout::padrao() } else { layout::carregar() },
             layout_gravado: String::new(),
             restaurar_layout: false,
@@ -3411,6 +3414,12 @@ impl OzVideo {
             self.pedir(Pendente::IrParaEntrada);
         } else if self.tela == Tela::Editor && tecla(egui::Key::J) {
             self.alternar_qualidade_atalho();
+        } else if self.tela == Tela::Editor && tecla(egui::Key::W) {
+            // Ctrl+W: fecha o projeto e volta para a tela inicial (pergunta se há mudanças)
+            self.pedir(Pendente::IrParaEntrada);
+        } else if tecla(egui::Key::Q) {
+            // Ctrl+Q: fecha o app (o fechamento já pergunta se há mudanças)
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
 
@@ -4769,7 +4778,17 @@ impl OzVideo {
         let (apertou, segurando, ponteiro, esc, clicou) = ctx.input(|i| {
             (i.key_pressed(TECLA_RODA) && !i.modifiers.any(), i.key_down(TECLA_RODA), i.pointer.hover_pos(), i.key_pressed(egui::Key::Escape), i.pointer.primary_clicked())
         });
+        // Shift + botão direito também abre a roda (fica aberta até clicar numa opção)
+        let shift_direito = ctx.input(|i| i.pointer.secondary_clicked() && i.modifiers.shift);
+        if self.roda.is_none() && shift_direito {
+            let (itens, contexto) = self.itens_da_roda();
+            let centro = ponteiro.unwrap_or_else(|| ctx.content_rect().center());
+            self.roda = Some(Roda { centro, itens, contexto });
+            self.roda_pelo_mouse = true;
+            return;
+        }
         if self.roda.is_none() && apertou {
+            self.roda_pelo_mouse = false;
             let (itens, contexto) = self.itens_da_roda();
             let centro = ponteiro.unwrap_or_else(|| ctx.content_rect().center());
             self.roda = Some(Roda { centro, itens, contexto });
@@ -4779,7 +4798,7 @@ impl OzVideo {
         let apontado = ponteiro.and_then(|p| roda::posicao([roda.centro.x, roda.centro.y], [p.x, p.y])).and_then(|i| roda.itens[i].map(|(_, a)| a));
         if esc {
             self.roda = None;
-        } else if (!segurando && !self.roda_presa) || clicou {
+        } else if (!segurando && !self.roda_presa && !self.roda_pelo_mouse) || clicou {
             self.roda = None;
             if let Some(a) = apontado {
                 self.fazer_acao_da_roda(a);
@@ -6041,10 +6060,10 @@ impl OzVideo {
                 if item(ui, "Configurações…", "") {
                     self.abrir_configuracoes();
                 }
-                if item(ui, "Tela inicial", "") {
+                if item(ui, "Fechar projeto (tela inicial)", "Ctrl+W") {
                     self.pedir(Pendente::IrParaEntrada);
                 }
-                if item(ui, "Sair", "Alt+F4") {
+                if item(ui, "Sair", "Ctrl+Q") {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             });
