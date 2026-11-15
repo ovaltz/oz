@@ -8,6 +8,14 @@ use filmcraft_time::Tick;
 
 use super::*;
 
+/// Janela mais alta: o painel da esquerda (com a barra de categorias) mostra a mídia importada.
+fn abrir_alto() -> Harness<'static, OzVideo> {
+    let mut h = Harness::builder().with_size(egui::vec2(1440.0, 1300.0)).build_eframe(|cc| OzVideo::new(cc));
+    h.run_steps(4);
+    esperar_visor(&mut h);
+    h
+}
+
 fn abrir() -> Harness<'static, OzVideo> {
     let mut h = Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_eframe(|cc| OzVideo::new(cc));
     h.run_steps(4);
@@ -1404,7 +1412,7 @@ fn arrastar_um_da_selecao_move_todos() {
 
 #[test]
 fn arrastar_cartao_da_midia_para_a_timeline() {
-    let mut h = abrir();
+    let mut h = abrir_alto();
     let wav = wav_de_teste("arrastar");
     h.state_mut().importar_arquivos(vec![wav]);
     h.run_steps(3);
@@ -1499,7 +1507,7 @@ fn divisoria_dos_nomes_muda_a_largura_com_limites() {
 #[test]
 fn arrastar_cartao_com_gesto_de_mouse_real() {
     use egui::{Event, PointerButton};
-    let mut h = abrir();
+    let mut h = abrir_alto();
     // muitos arquivos: a grade passa da altura e o painel passa a rolar (como no projeto do dono)
     let mut arquivos = vec![wav_de_teste("gesto")];
     for i in 0..30 {
@@ -1544,7 +1552,7 @@ fn arrastar_cartao_com_gesto_de_mouse_real() {
 #[test]
 fn arrastar_cartao_com_aperto_e_movimento_no_mesmo_quadro() {
     use egui::{Event, PointerButton};
-    let mut h = abrir();
+    let mut h = abrir_alto();
     h.state_mut().importar_arquivos(vec![wav_de_teste("lote")]);
     h.run_steps(3);
     let antes = n_clipes(&h);

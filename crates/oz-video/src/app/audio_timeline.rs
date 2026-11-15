@@ -27,7 +27,9 @@ enum Alca {
 impl OzVideo {
     /// Desenha e trata a linha de volume e as alças de fade dos clipes de áudio.
     pub(super) fn alcas_de_audio(&mut self, ui: &mut Ui, p: &egui::Painter, linhas: &[(String, Rect)]) {
-        if self.arraste.is_some() || self.ferramenta == Ferramenta::Navalha {
+        // arrastando outra coisa (mídia do painel, clipe): as alças não podem roubar o mouse
+        let outro_arraste = egui::DragAndDrop::has_any_payload(ui.ctx()) || self.soltar.fantasma.is_some() || ui.ctx().dragged_id().is_some_and(|d| !self.trilhas.iter().flat_map(|t| &t.clipes).any(|c| ["fi", "fo", "vol"].iter().any(|k| egui::Id::new(("audio-alca", c.id.0)).with(*k) == d)));
+        if self.arraste.is_some() || self.ferramenta == Ferramenta::Navalha || outro_arraste {
             return;
         }
         let mut aplicar: Option<(ClipId, Alca)> = None;

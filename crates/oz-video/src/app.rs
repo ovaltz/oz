@@ -74,6 +74,7 @@ mod audio_timeline;
 mod inspetor_abas;
 mod camadas_timeline;
 mod global_motion;
+mod esquerda_categorias;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
@@ -5464,7 +5465,8 @@ impl OzVideo {
         // embaixo ficam duas linhas de botões (pasta/atualizar e importar): a lista não passa delas
         let rodape = 2.0 * (ui.spacing().interact_size.y + ui.spacing().item_spacing.y) + 12.0;
         egui::ScrollArea::vertical().auto_shrink([false, false]).max_height(ui.available_height() - rodape).show(ui, |ui| {
-            for pack in &self.packs {
+            let filtro = self.aba_esquerda;
+            for pack in self.packs.iter().filter(|p| esquerda_categorias::pack_na_aba(&p.nome, filtro)) {
                 ui.horizontal(|ui| {
                     rotulo(ui, &format!("{} · {}", pack.nome.to_uppercase(), pack.presets.len()));
                     if !pack.embutido()
@@ -6254,8 +6256,11 @@ impl OzVideo {
 enum AbaEsquerda {
     Camadas,
     Midia,
+    Texto,
     Presets,
+    Looks,
     Transicoes,
+    Legendas,
 }
 
 /// Controle segmentado (fundo escuro, a opção escolhida em branco), como no protótipo.
@@ -6372,20 +6377,18 @@ impl OzVideo {
             self.painel_motion_esquerdo(ui);
             return;
         }
-        let mut a = self.aba_esquerda;
-        ui.scope(|ui| {
-            ui.set_width(ui.available_width());
-            segmentado_largo(ui, &mut a, &[(AbaEsquerda::Camadas, "Camadas"), (AbaEsquerda::Midia, "Mídia"), (AbaEsquerda::Presets, "Presets"), (AbaEsquerda::Transicoes, "Transições")]);
-        });
-        self.aba_esquerda = a;
-        ui.add_space(14.0);
+        self.aba_esquerda = esquerda_categorias::barra(ui, self.aba_esquerda);
+        ui.add_space(12.0);
         match self.aba_esquerda {
             AbaEsquerda::Camadas => {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.painel_esquerdo(ui));
             }
             AbaEsquerda::Midia => self.painel_midia(ui),
-            AbaEsquerda::Presets => self.painel_presets(ui),
+            AbaEsquerda::Presets | AbaEsquerda::Texto | AbaEsquerda::Looks => self.painel_presets(ui),
             AbaEsquerda::Transicoes => self.painel_transicoes(ui),
+            AbaEsquerda::Legendas => {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.presets_de_legenda(ui));
+            }
         }
     }
 
