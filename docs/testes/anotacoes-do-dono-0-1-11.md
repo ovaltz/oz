@@ -59,3 +59,9 @@
 - [ ] HEIC do iPhone: conferir com uma foto real (depende do ffmpeg).
 - [ ] Exportar o projeto do OZ Vídeo pela fila (segundo plano, vários formatos); After (aerender) e XML do Premiere ficam para depois.
 - [x] Miniatura do projeto também ao abrir o projeto e ao voltar para o início (antes só ao salvar).
+
+## Script e pasta do projeto (15/11)
+- [x] **Script universal** (Editar → Script, Ctrl+Shift+K): "Copiar pedido para o Claude" leva o pedido + retrato do projeto (ids, tempos, trilhas) + os ~640 comandos do motor; cola a resposta, confere os passos e executa tudo num passo só do Ctrl+Z (se um passo falha, nada muda). Com a chave salva: "Pedir ao Claude" direto. Bloqueados: arquivo (salvar/abrir/exportar), janelas e preferências; importar mídia é liberado.
+- [ ] Script ainda não cria textos, motions, presets nem cor do OZ (só comandos do motor): criar comandos "oz.*" para isso.
+- [x] **Pasta do projeto**: projeto novo nasce em Documentos\OZ Vídeo\<nome>; mídia importada é copiada em segundo plano para "<nome> mídia\Vídeos|Áudios|Imagens" e a timeline usa a cópia (separada do cache). Projetos antigos organizam ao abrir/salvar.
+- XML para Premiere/After: o dono pediu para deixar de fora por enquanto (o motor já exporta FCP7 XML/AAF/EDL/OTIO).

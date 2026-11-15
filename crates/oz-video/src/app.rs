@@ -84,6 +84,7 @@ mod tira_clipe;
 mod duracao_motion;
 mod encoder_tela;
 mod pasta_projeto;
+mod script_ui;
 use midia_ui::Carga;
 
 const ALTURA_TRILHA: f32 = 38.0;
@@ -253,6 +254,7 @@ pub struct OzVideo {
     roda_pelo_mouse: bool,
     encoder: encoder_tela::EncoderUi,
     organizador: pasta_projeto::Organizador,
+    script: script_ui::JanelaScript,
     ctx_encoder: Option<egui::Context>,
     /// Pedido do menu da aba: levar o painel para uma borda da janela.
     mover_painel: Option<(layout::Painel, layout::Lado)>,
@@ -427,6 +429,7 @@ impl OzVideo {
             roda_pelo_mouse: false,
             encoder: Default::default(),
             organizador: Default::default(),
+            script: Default::default(),
             ctx_encoder: None,
             mover_painel: None,
             fechar_painel: None,
@@ -1217,6 +1220,7 @@ impl eframe::App for OzVideo {
         self.janela_configuracoes(&ctx);
         self.janela_salvar_preset(&ctx);
         self.janela_config_projeto(&ctx);
+        self.janela_script(&ctx);
     }
 }
 
@@ -2789,7 +2793,7 @@ impl OzVideo {
             return;
         }
         // Ctrl+B (como no CapCut) ou Ctrl+K (como no Premiere): divide no cursor
-        if ctrl && (tecla(egui::Key::K) || tecla(egui::Key::B)) {
+        if ctrl && !ctx.input(|i| i.modifiers.shift) && (tecla(egui::Key::K) || tecla(egui::Key::B)) {
             let r = edicao::cortar(&mut self.sessao, self.cursor, self.selecionado);
             self.depois_de_editar(r);
             return;
@@ -3481,6 +3485,8 @@ impl OzVideo {
             self.pedir(Pendente::IrParaEntrada);
         } else if self.tela == Tela::Editor && tecla(egui::Key::J) {
             self.alternar_qualidade_atalho();
+        } else if self.tela == Tela::Editor && shift && tecla(egui::Key::K) {
+            self.abrir_script();
         } else if self.tela == Tela::Editor && tecla(egui::Key::W) {
             // Ctrl+W: fecha o projeto e volta para a tela inicial (pergunta se há mudanças)
             self.pedir(Pendente::IrParaEntrada);
@@ -6151,6 +6157,10 @@ impl OzVideo {
             });
             ui.menu_button("Editar", |ui| {
                 ui.style_mut().visuals.override_text_color = Some(TEXTO);
+                if item(ui, "Script (pedir ao Claude)…", "Ctrl+Shift+K") {
+                    self.abrir_script();
+                }
+                ui.separator();
                 if item(ui, "Desfazer", "Ctrl+Z") {
                     self.desfazer();
                 }

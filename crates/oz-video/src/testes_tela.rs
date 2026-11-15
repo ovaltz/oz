@@ -1874,3 +1874,15 @@ fn midia_importada_vai_para_a_pasta_do_projeto() {
     assert!(pasta.join(&nome).is_file(), "copiado para a pasta do projeto");
     assert!(caminhos.iter().any(|p| std::path::Path::new(p) == pasta.join(&nome)), "a timeline usa a cópia: {caminhos:?}");
 }
+
+#[test]
+fn janela_script_executa_o_colado() {
+    let mut h = abrir();
+    let antes = h.state().sessao.active_sequence().unwrap().markers.len();
+    h.state_mut().abrir_script();
+    h.state_mut().script.colado = "```json\n{\"resumo\":\"Marcar\",\"passos\":[{\"cmd\":\"markers.add\",\"params\":{\"target\":\"program\",\"time\":0},\"nota\":\"Marcador no começo\"}]}\n```".into();
+    h.run_steps(2);
+    h.get_by_label("Executar 1 passo").click();
+    h.run_steps(2);
+    assert_eq!(h.state().sessao.active_sequence().unwrap().markers.len(), antes + 1);
+}
