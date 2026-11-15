@@ -249,6 +249,9 @@ pub struct OzVideo {
     renomear_agora: bool,
     /// A roda foi aberta com Shift + botão direito: fica aberta até o clique.
     roda_pelo_mouse: bool,
+    /// Pedido do menu da aba: levar o painel para uma borda da janela.
+    mover_painel: Option<(layout::Painel, layout::Lado)>,
+    fechar_painel: Option<layout::Painel>,
     /// Painéis em abas (arrastar, juntar, redimensionar) e o último layout gravado.
     dock: egui_dock::DockState<layout::Painel>,
     layout_gravado: String,
@@ -417,6 +420,8 @@ impl OzVideo {
             zoom_mostrado: 1.0,
             renomear_agora: false,
             roda_pelo_mouse: false,
+            mover_painel: None,
+            fechar_painel: None,
             dock: if cfg!(test) { layout::padrao() } else { layout::carregar() },
             layout_gravado: String::new(),
             restaurar_layout: false,
@@ -472,6 +477,10 @@ impl OzVideo {
             if args.iter().any(|a| a == "--cortes-analisar") {
                 app.cortes_analisar();
             }
+        }
+        // `--espaco=Nome`: abre num espaço de trabalho (para conferir a tela)
+        if let Some(e) = args.iter().find_map(|a| a.strip_prefix("--espaco=")) {
+            app.dock = layout::espaco(e);
         }
         if args.iter().any(|a| a == "--midia") {
             app.mostrar_aba(AbaEsquerda::Midia);
@@ -1154,14 +1163,8 @@ impl eframe::App for OzVideo {
 
         let moldura = |cor: Color32| egui::Frame::new().fill(cor).inner_margin(egui::Margin::symmetric(16, 0));
         egui::Panel::top("topo").exact_size(56.0).frame(moldura(FUNDO)).show(ui, |ui| self.topo(ui));
-        // trilho de ferramentas: um painel próprio à esquerda
-        egui::Panel::left("trilho").exact_size(trilho::LARGURA_TRILHO + 10.0).resizable(false).frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin { left: 10, right: 0, top: 0, bottom: 10 })).show(ui, |ui| {
-            egui::Frame::new().fill(PAINEL).stroke(Stroke::new(1.0, DIVISOR_FRACO)).corner_radius(RAIO_PAINEL).show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
-                self.trilho_ferramentas(ui);
-            });
-        });
         // painéis em abas: o dock sai do app enquanto desenha (as abas usam o app inteiro)
+        layout::fixar_ferramentas(&mut self.dock, trilho::LARGURA_TRILHO, trilho::ALTURA_TRILHO_DEITADO);
         let mut dock = std::mem::replace(&mut self.dock, egui_dock::DockState::new(Vec::new()));
         egui::CentralPanel::no_frame().frame(egui::Frame::new().fill(FUNDO).inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 10 })).show(ui, |ui| {
             let estilo = layout::estilo(ui.style());
@@ -1178,6 +1181,12 @@ impl eframe::App for OzVideo {
                 .show_inside(ui, &mut Abas { app: self, tema: tema_app });
         });
         self.dock = dock;
+        if let Some((p, lado)) = self.mover_painel.take() {
+            layout::levar_para_borda(&mut self.dock, p, lado);
+        }
+        if let Some(p) = self.fechar_painel.take() {
+            layout::alternar(&mut self.dock, p);
+        }
         self.guardar_layout(&ctx);
         self.janela_exportar(&ctx);
         self.janela_legendas(&ctx);
@@ -1587,7 +1596,9 @@ impl OzVideo {
         let barra_v = Rect::from_min_max(Pos2::new(pista.right() + 3.0, pista.top() + ALTURA_REGUA), Pos2::new(pista.right() + 3.0 + rolagem_timeline::BARRA, pista.bottom()));
         self.regua.x0 = pista.left();
         self.largura_pista = pista.width();
-        if !self.regua_ajustada && self.duracao > Tick::ZERO && self.motion.is_none() {
+        // nos primeiros quadros os painéis ainda acham o tamanho: o encaixe acompanha
+        let assentando = ui.ctx().cumulative_frame_nr() < 8 && self.regua.inicio_seg == 0.0;
+        if (!self.regua_ajustada || assentando) && self.duracao > Tick::ZERO && self.motion.is_none() {
             self.regua.px_por_seg = (pista.width() / regua::seg(self.duracao).max(1.0) as f32).clamp(4.0, 2000.0);
             self.regua.inicio_seg = 0.0;
             self.regua_ajustada = true;
@@ -5912,8 +5923,9 @@ impl egui_dock::TabViewer for Abas<'_> {
             layout::Painel::Visor => "Visor",
             layout::Painel::Propriedades => "Propriedades",
             layout::Painel::Timeline => "Timeline",
+            layout::Painel::Ferramentas => "::",
         };
-        egui::RichText::new(nome).size(12.5).into()
+        egui::RichText::new(nome).size(11.5).into()
     }
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut Self::Tab) {
@@ -5937,10 +5949,22 @@ impl egui_dock::TabViewer for Abas<'_> {
                 });
             }
             layout::Painel::Timeline => app.timeline(ui),
+            layout::Painel::Ferramentas => {
+                ui.set_min_size(ui.available_size());
+                app.trilho_ferramentas(ui);
+            }
         }
     }
 
-    fn context_menu(&mut self, ui: &mut Ui, _tab: &mut Self::Tab, _path: egui_dock::NodePath) {
+    fn context_menu(&mut self, ui: &mut Ui, tab: &mut Self::Tab, _path: egui_dock::NodePath) {
+        ui.label(egui::RichText::new("Levar para a janela inteira").small().color(TEXTO_FRACO));
+        for (lado, nome) in [(layout::Lado::Esquerda, "Lateral esquerda (altura toda)"), (layout::Lado::Direita, "Lateral direita (altura toda)"), (layout::Lado::Cima, "Em cima (largura toda)"), (layout::Lado::Baixo, "Embaixo (largura toda)")] {
+            if ui.button(nome).clicked() {
+                self.app.mover_painel = Some((*tab, lado));
+                ui.close();
+            }
+        }
+        ui.separator();
         if ui.button("Restaurar layout padrão").clicked() {
             self.app.restaurar_layout = true;
             ui.close();
@@ -5948,6 +5972,7 @@ impl egui_dock::TabViewer for Abas<'_> {
     }
 
     fn is_closeable(&self, _tab: &Self::Tab) -> bool {
+        // painéis não fecham pela aba: mostrar e ocultar é pelo menu Janela
         false
     }
 
@@ -6222,8 +6247,30 @@ impl OzVideo {
             });
             ui.menu_button("Janela", |ui| {
                 ui.style_mut().visuals.override_text_color = Some(TEXTO);
+                ui.label(egui::RichText::new("Painéis").small().color(TEXTO_FRACO));
+                for p in layout::Painel::TODOS {
+                    let mut aberto = self.dock.find_tab(&p).is_some();
+                    if p == layout::Painel::Visor {
+                        continue;
+                    }
+                    if ui.checkbox(&mut aberto, p.nome()).clicked() {
+                        layout::alternar(&mut self.dock, p);
+                    }
+                }
+                ui.separator();
+                ui.label(egui::RichText::new("Espaços de trabalho").small().color(TEXTO_FRACO));
+                for e in layout::ESPACOS {
+                    if ui.button(e).clicked() {
+                        self.dock = layout::espaco(e);
+                        ui.close();
+                    }
+                }
+                ui.separator();
                 for (a, nome) in [(AbaEsquerda::Camadas, "Camadas"), (AbaEsquerda::Midia, "Mídia"), (AbaEsquerda::Presets, "Presets"), (AbaEsquerda::Transicoes, "Transições")] {
                     if ui.button(nome).clicked() {
+                        if self.dock.find_tab(&layout::Painel::Esquerda).is_none() {
+                            layout::alternar(&mut self.dock, layout::Painel::Esquerda);
+                        }
                         self.mostrar_aba(a);
                     }
                 }

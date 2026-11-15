@@ -39,3 +39,10 @@
 ## Copiar efeitos
 - [x] "Copiar efeitos e ajustes" / "Colar efeitos e ajustes" no botão direito (posição/escala, opacidade, velocidade, volume, cor e efeitos aplicados). Transições não vão junto.
 - [x] Ctrl+W fecha o projeto; Ctrl+Q fecha o app.
+
+## Painéis (modular)
+- [x] Ferramentas virou painel próprio: vai para qualquer lado; deitada fica na horizontal. Tamanho fixo em pixels (fina).
+- [x] Ícones da barra sem nome; o nome aparece ao parar o mouse.
+- [x] Menu da aba (botão direito): levar o painel para a lateral/topo/base da janela inteira (ex.: visor na altura toda).
+- [x] Sem X nas abas: mostrar/ocultar só pelo menu Janela. Espaços de trabalho prontos: Edição, Motion, Visor na lateral, Ferramentas em cima.
+- [ ] Separar o painel da esquerda e o de propriedades em painéis menores (Mídia, Presets, Cor, Áudio…) e salvar espaços de trabalho próprios.

@@ -5,7 +5,9 @@
 
 use super::*;
 
-pub(super) const LARGURA_TRILHO: f32 = 74.0;
+pub(super) const LARGURA_TRILHO: f32 = 54.0;
+/// Altura da barra de ferramentas deitada (em cima ou embaixo), com a barra da aba.
+pub(super) const ALTURA_TRILHO_DEITADO: f32 = 72.0;
 
 #[derive(Clone, Copy)]
 enum Desenho {
@@ -23,9 +25,10 @@ enum Desenho {
 /// Uma ferramenta: quadrado com o ícone e o nome embaixo. `dica` também é o nome para leitores
 /// de tela. Devolve a resposta (clique, botão direito).
 fn botao(ui: &mut Ui, d: Desenho, nome: &str, ativo: bool, habilitado: bool, dica: &str) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(LARGURA_TRILHO - 12.0, 48.0), if habilitado { Sense::click() } else { Sense::hover() });
+    // só o ícone: o nome aparece ao parar o mouse em cima
+    let (r, resp) = ui.allocate_exact_size(vec2(LARGURA_TRILHO - 14.0, 38.0), if habilitado { Sense::click() } else { Sense::hover() });
     let p = ui.painter();
-    let quadro = Rect::from_center_size(Pos2::new(r.center().x, r.top() + 16.0), vec2(30.0, 30.0));
+    let quadro = Rect::from_center_size(r.center(), vec2(32.0, 32.0));
     let quente = resp.hovered() && habilitado;
     if ativo {
         p.rect_filled(quadro, 8.0, DESTAQUE);
@@ -84,8 +87,7 @@ fn botao(ui: &mut Ui, d: Desenho, nome: &str, ativo: bool, habilitado: bool, dic
             }
         }
     }
-    let cor_nome = if ativo || quente { TEXTO } else if habilitado { ROTULO } else { Color32::from_gray(0x4A) };
-    p.text(Pos2::new(r.center().x, r.bottom() - 6.0), Align2::CENTER_BOTTOM, nome, egui::FontId::proportional(10.5), cor_nome);
+    let _ = nome;
     if quente {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -95,8 +97,13 @@ fn botao(ui: &mut Ui, d: Desenho, nome: &str, ativo: bool, habilitado: bool, dic
 
 fn separador(ui: &mut Ui) {
     ui.add_space(2.0);
-    let (r, _) = ui.allocate_exact_size(vec2(LARGURA_TRILHO - 12.0, 9.0), Sense::hover());
-    ui.painter().hline((r.center().x - 14.0)..=(r.center().x + 14.0), r.center().y, Stroke::new(1.0, BORDA));
+    let tam = if ui.layout().is_horizontal() { vec2(9.0, 38.0) } else { vec2(LARGURA_TRILHO - 14.0, 9.0) };
+    let (r, _) = ui.allocate_exact_size(tam, Sense::hover());
+    if ui.layout().is_horizontal() {
+        ui.painter().vline(r.center().x, (r.center().y - 14.0)..=(r.center().y + 14.0), Stroke::new(1.0, BORDA));
+    } else {
+        ui.painter().hline((r.center().x - 14.0)..=(r.center().x + 14.0), r.center().y, Stroke::new(1.0, BORDA));
+    }
     ui.add_space(2.0);
 }
 
@@ -105,9 +112,15 @@ impl OzVideo {
         use icones::Ferramenta as F;
         let timeline = self.motion.is_none();
         self.atualizar_batidas();
-        ui.spacing_mut().item_spacing.y = 2.0;
-        ui.add_space(8.0);
-        ui.vertical_centered(|ui| {
+        ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+        // painel largo e baixo (em cima ou embaixo): os botões vão na horizontal
+        let horizontal = ui.available_width() > ui.available_height() * 1.5;
+        ui.add_space(if horizontal { 4.0 } else { 8.0 });
+        let layout = if horizontal { egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true) } else { egui::Layout::top_down(egui::Align::Center) };
+        ui.with_layout(layout, |ui| {
+            if horizontal {
+                ui.add_space(8.0);
+            }
             if botao(ui, Desenho::Ferr(F::Selecao), "Seleção", self.ferramenta == Ferramenta::Selecao, true, "Seleção (V)").clicked() {
                 self.ferramenta = Ferramenta::Selecao;
             }
