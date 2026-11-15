@@ -16,6 +16,8 @@ Decisão de produto é do dono; a IA registra.
 - **Nota de qualidade de 0 a 5 estrelas em cada modelo**, para a pessoa escolher entre qualidade e peso. · Junto do selo de compatibilidade, a pessoa decide sabendo o que ganha e o que custa.
 - **Caminho C: local primeiro, nuvem como opção.** Como a nuvem funciona fica para depois (em aberto).
 - **Ao baixar um modelo pesado demais, o app avisa e sugere uma alternativa** que roda bem na máquina, com qualidade próxima (mostrando as estrelas das duas). A pessoa ainda pode baixar o pesado.
+- **Criar e Projeto em tela infinita (estilo Figma)**, com o chat flutuante; o gerado cai na tela e a pessoa organiza.
+- **Chat é chat de verdade, sem escrever prompt.** A pessoa fala do jeito dela; a IA pergunta com opções clicáveis, escreve o prompt sozinha e mostra o prompt só se a pessoa quiser ver.
 - **Integração futura com o OZ Vídeo:** pedir dentro do OZ Vídeo, gerar no app novo e o resultado entrar direto na timeline.
 
 ### Como a IA propõe resolver (o dono pode mudar)
