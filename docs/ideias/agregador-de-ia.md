@@ -84,3 +84,11 @@ Troca pode ser automática (avisa: "limite do Claude acabou, seguindo com Qwen l
    o que entendeu antes de seguir.
 `conversa.md` guarda tudo, com a IA de cada resposta. A memória se atualiza a cada item
 aprovado/alterado, não só na troca — se o app fechar, nada se perde.
+
+## Conexões com serviços pagos via MCP (ideia do dono, 2026-11-15)
+O Magnific tem servidor MCP oficial (https://mcp.magnific.com, login OAuth, gasta os créditos
+da conta Magnific da pessoa). Proposta: o OZ AI Studio é um "cliente MCP"; a pessoa conecta a
+conta dela e o Magnific vira mais um motor ao lado dos modelos locais (com estrelas e custo
+em créditos mostrados antes de gerar). O resultado cai na tela/bloco como qualquer outro.
+Mesma porta serve para outros serviços com MCP (ex.: ElevenLabs, se tiver). Uso via conta do
+próprio usuário; o app não revende créditos. Conferir termos de cada serviço.
