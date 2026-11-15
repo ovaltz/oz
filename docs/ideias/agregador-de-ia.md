@@ -50,3 +50,8 @@ Proposta: dois jeitos de usar o mesmo chat.
 - Cada item tem estado: rascunho → gerando → **aprovado** (trava como referência) → alterar.
 - Alterar algo aprovado avisa o que depende dele (ex.: trocar o personagem afeta 6 cenas).
 - Qualquer etapa pode ser pulada; o que foi gerado solto pode entrar num projeto depois.
+
+### Atualização (pedido do dono): Projeto em tela infinita, estilo Figma
+Chat vira uma caixa flutuante; tudo o que é gerado cai numa tela infinita onde a pessoa
+organiza à vontade (quadros/grupos, notas, ligações, zoom, minimapa). Selecionar algo na tela
+dá contexto ao chat ("deixa essa mais escura"). Substitui o quadro de etapas fixo.
