@@ -79,4 +79,6 @@ Relatórios: docs/testes/motion-designer-2026-11-15.md, acabamento-impeccable-em
 - [x] Botões da barra de ferramentas afundam ao apertar.
 - [x] Valores do motion em cinza (sem o azul).
 - [x] F9 suaviza os keyframes escolhidos (Shift+F9 entrada, Ctrl+Shift+F9 saída); U abre/fecha as camadas com animação.
-- [ ] Editor de curvas visível na timeline do motion, trim paths, wiggle, pré-composição.
+- [x] Curva do movimento desenhada na linha de cada propriedade (entre os keyframes); clicar no trecho põe o cursor lá e mostra o editor de curva em Aparência.
+- [x] Botão direito na camada: Pré-compor (junta as escolhidas), Tremor (wiggle 2×/s, 25 px) liga/desliga, Traço que se desenha (Trim Paths de 0 a 100% em 1 s, só formas).
+- [ ] Graph Editor completo (curva de velocidade grande, várias propriedades juntas); ajustar força do tremor e duração do traço pela tela.

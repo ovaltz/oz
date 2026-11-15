@@ -24,8 +24,9 @@ effectcraft-geom = { workspace = true }
 effectcraft-path = { git = "https://github.com/storytold/effectcraft", rev = "ef74d82902ba486891b02afa87e42963cc9b84cc" }
 serde_json = { workspace = true }
 serde = { workspace = true }
+# pré-compor, tremor e outros comandos do motor de motion
+effectcraft-engine = { workspace = true }
 
 [dev-dependencies]
 filmcraft-engine = { workspace = true }
-effectcraft-engine = { workspace = true }
 effectcraft-host = { workspace = true }

@@ -28,6 +28,7 @@ pub mod estilos_texto;
 pub mod formas;
 pub mod legendas;
 pub mod mascaras;
+pub mod extras_motion;
 pub mod mola;
 pub mod propriedades;
 pub mod rascunho;

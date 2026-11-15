@@ -42,6 +42,9 @@ enum Item {
     AbrirPropriedades,
     Solo,
     Travar,
+    Precompor,
+    Tremor,
+    Traco,
 }
 
 impl OzVideo {
@@ -123,6 +126,9 @@ impl OzVideo {
                 itens.push((Item::Duplicar, "Duplicar", "Ctrl+D"));
                 itens.push((Item::Subir, "Subir uma camada", ""));
                 itens.push((Item::Descer, "Descer uma camada", ""));
+                itens.push((Item::Precompor, "Pré-compor (juntar as escolhidas)", ""));
+                itens.push((Item::Tremor, "Tremor (wiggle) liga/desliga", ""));
+                itens.push((Item::Traco, "Traço que se desenha (formas)", ""));
                 itens.push((Item::Solo, "Só esta (solo)", ""));
                 itens.push((Item::Travar, "Travar / destravar", ""));
                 itens.push((Item::Apagar, "Apagar", "Delete"));
@@ -135,7 +141,7 @@ impl OzVideo {
                 ui.set_min_width(220.0);
                 for (k, (item, nome, atalho)) in itens.iter().enumerate() {
                     let perigo = matches!(item, Item::Apagar);
-                    if k > 0 && (perigo || matches!(item, Item::CopiarEfeitos | Item::Ocultar | Item::Subir)) {
+                    if k > 0 && (perigo || matches!(item, Item::CopiarEfeitos | Item::Ocultar | Item::Subir | Item::Precompor | Item::Solo)) {
                         let r = ui.available_rect_before_wrap();
                         ui.painter().hline(r.x_range(), r.top() + 2.0, Stroke::new(1.0, DIVISOR));
                         ui.add_space(5.0);
@@ -249,6 +255,25 @@ impl OzVideo {
             Item::Subir => self.acao_camada(AcaoCamada::Subir(i)),
             Item::Descer => self.acao_camada(AcaoCamada::Descer(i)),
             Item::Apagar => self.acao_camada(AcaoCamada::Apagar(i)),
+            Item::Precompor => {
+                let mut sel = self.selecao();
+                if !sel.contains(&i) {
+                    sel = vec![i];
+                }
+                self.editar_motion(true, move |p, c, _| oz_ponte::extras_motion::precompor(p, c, &sel, "Grupo"));
+            }
+            Item::Tremor => self.editar_motion(true, move |p, c, _| {
+                let tem = oz_ponte::extras_motion::tremor(p, c, i).is_some();
+                oz_ponte::extras_motion::definir_tremor(p, c, i, if tem { None } else { Some((2.0, 25.0)) })
+            }),
+            Item::Traco => {
+                let ok = self.motion.as_ref().is_some_and(|m| m.fonte.projeto().comp(m.fonte.comp()).and_then(|c| c.layers.get(i)).is_some_and(|l| l.props.sub("contents").is_some()));
+                if ok {
+                    self.editar_motion(true, move |p, c, _| oz_ponte::extras_motion::traco_que_desenha(p, c, i, 1.0));
+                } else {
+                    self.aviso = Some("O traço que se desenha funciona em formas (retângulo, elipse, caneta).".into());
+                }
+            }
             Item::Solo | Item::Travar => {
                 let solo = matches!(item, Item::Solo);
                 self.editar_motion(true, move |p, c, _| {
