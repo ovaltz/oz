@@ -10,8 +10,7 @@
   fontes em `docs/prototipo/agregador/`, link privado do dono no arquivo da ideia.
 - Próximo passo: (1) conferir termos da Anthropic sobre assinatura Pro/Max em apps de terceiros;
   (2) banco de testes de qualidade dos modelos, começando por voz (dono testa na RTX 3060).
-- Dúvidas para o dono: nome do app; bloco do meio alterado → marcar "desatualizado" ou refazer?;
-  blocos opcionais (chat cria sozinho)?
+- Dúvida para o dono: nome do app.
 
 ## Cores: HEXA, copiar/colar e conta-gotas (14/11)
 

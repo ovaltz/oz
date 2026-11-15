@@ -21,6 +21,8 @@ Decisão de produto é do dono; a IA registra.
 - **Memória do projeto em Markdown, escrita durante a conversa**, para trocar de IA (Claude ↔ open source) no meio sem perder contexto. Mesma ideia do nosso `docs/estado.md`.
 - **Várias contas Claude por chave de API, troca manual.** Cada projeto escolhe a conta (pessoal, agência…); nada de pular de conta sozinho para fugir de limite. Acabou o limite → segue com IA local. Pendente: conferir nos termos da Anthropic se assinatura Pro/Max pode ser usada no app.
 - **Passagem de bastão com qualidade:** toda troca de IA deixa registro completo para a próxima continuar no mesmo nível (ver "Memória do projeto" em `docs/ideias/agregador-de-ia.md`).
+- **Bloco do meio alterado → os seguintes ficam marcados "desatualizado", nada é refeito sozinho nem cobrado.** O bloco antigo continua lá, utilizável, como histórico do que deu errado; refazer só se a pessoa pedir. · Às vezes o desatualizado ainda serve para alguma coisa.
+- **Blocos são opcionais.** O chat pode fazer tudo e criar os blocos sozinho; quem quiser enxerga e mexe no fluxo.
 - **Chat é chat de verdade, sem escrever prompt.** A pessoa fala do jeito dela; a IA pergunta com opções clicáveis, escreve o prompt sozinha e mostra o prompt só se a pessoa quiser ver.
 - **Integração futura com o OZ Vídeo:** pedir dentro do OZ Vídeo, gerar no app novo e o resultado entrar direto na timeline.
 
