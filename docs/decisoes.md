@@ -14,6 +14,8 @@ Decisão de produto é do dono; a IA registra.
 - **Loja de modelos com download de um clique** e aviso de compatibilidade com a máquina (memória, placa de vídeo); dá para baixar mesmo com aviso.
 - **Todo modelo aprovado fica disponível para baixar**, mesmo os pesados; o selo 🟢🟡🔴 só avisa.
 - **Nota de qualidade de 0 a 5 estrelas em cada modelo**, para a pessoa escolher entre qualidade e peso. · Junto do selo de compatibilidade, a pessoa decide sabendo o que ganha e o que custa.
+- **Caminho C: local primeiro, nuvem como opção.** Como a nuvem funciona fica para depois (em aberto).
+- **Ao baixar um modelo pesado demais, o app avisa e sugere uma alternativa** que roda bem na máquina, com qualidade próxima (mostrando as estrelas das duas). A pessoa ainda pode baixar o pesado.
 - **Integração futura com o OZ Vídeo:** pedir dentro do OZ Vídeo, gerar no app novo e o resultado entrar direto na timeline.
 
 ### Como a IA propõe resolver (o dono pode mudar)
