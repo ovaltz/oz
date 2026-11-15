@@ -2,6 +2,12 @@
 
 Precisa da fase 1 funcionando (`docs/testes/oz-ai-studio-fase1.md`).
 
+## Preparar
+- O código está na ramificação `ccr-9c96a163-9c33wv` (ainda não na principal). Na pasta do
+  repositório `oz`: `git fetch origin`, `git checkout ccr-9c96a163-9c33wv`, `git pull`.
+- Todo comando abaixo roda **dentro da pasta do repositório** (onde está o `AGENTS.md`), e o
+  caminho do ComfyUI é o **real** da sua máquina (copie da barra de endereço do Explorador).
+
 ## Antes: testar o motor pelo terminal (sem abrir o app)
 Na raiz do repositório:
 1. `cargo run -p oz-ai-motor --bin oz-ai -- comfy-testar "C:\caminho\do\seu\ComfyUI"`
