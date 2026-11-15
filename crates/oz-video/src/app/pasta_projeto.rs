@@ -13,12 +13,40 @@ pub(super) fn pasta_midia(caminho: &Path) -> PathBuf {
     caminho.with_file_name(format!("{nome} mídia"))
 }
 
-/// Onde os projetos novos nascem: Documentos\OZ Vídeo\<nome>\<nome>.ozvideo (nome livre).
+/// Pasta padrão dos projetos: Documentos\OZ Vídeo.
+pub(super) fn raiz_padrao() -> Option<PathBuf> {
+    std::env::var("USERPROFILE").ok().map(|u| PathBuf::from(u).join("Documents").join("OZ Vídeo"))
+}
+
+fn arquivo_raiz() -> Option<PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    std::env::var("APPDATA").ok().map(|a| PathBuf::from(a).join("oz-video").join("pasta_projetos.txt"))
+}
+
+/// A pasta onde os projetos novos nascem (a última escolhida, ou a padrão).
+pub(super) fn raiz_escolhida() -> Option<PathBuf> {
+    arquivo_raiz().and_then(|a| std::fs::read_to_string(a).ok()).map(|t| PathBuf::from(t.trim())).filter(|p| !p.as_os_str().is_empty()).or_else(raiz_padrao)
+}
+
+pub(super) fn lembrar_raiz(p: &Path) {
+    if let Some(a) = arquivo_raiz() {
+        if let Some(d) = a.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        let _ = std::fs::write(a, p.to_string_lossy().as_bytes());
+    }
+}
+
+/// Onde um projeto novo nasce: <raiz>\<nome>\<nome>.ozvideo (nome livre).
 pub(super) fn caminho_novo(nome: &str) -> Option<PathBuf> {
-    let docs = std::env::var("USERPROFILE").ok().map(|u| PathBuf::from(u).join("Documents"))?;
+    caminho_novo_em(&raiz_escolhida()?, nome)
+}
+
+pub(super) fn caminho_novo_em(raiz: &Path, nome: &str) -> Option<PathBuf> {
     let limpo: String = nome.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) { '-' } else { c }).collect();
     let limpo = if limpo.trim().is_empty() { "Meu vídeo".to_string() } else { limpo.trim().to_string() };
-    let raiz = docs.join("OZ Vídeo");
     let mut pasta = raiz.join(&limpo);
     let mut n = 2;
     while pasta.exists() {

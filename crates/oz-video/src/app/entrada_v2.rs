@@ -176,6 +176,24 @@ impl OzVideo {
                     }
                 }
             });
+            ui.add_space(10.0);
+            // onde o projeto nasce (a pasta dele e a da mídia ficam lá dentro)
+            ui.horizontal_wrapped(|ui| {
+                ui.label(egui::RichText::new("Salvar em").color(TEXTO_FRACO));
+                let raiz = pasta_projeto::raiz_escolhida();
+                let texto = raiz.as_ref().map_or("—".to_string(), |p| p.display().to_string());
+                ui.label(egui::RichText::new(cortar(&texto, 52)).color(TEXTO_2)).on_hover_text(&texto);
+                if ui.small_button("Escolher pasta…").clicked()
+                    && let Some(p) = rfd::FileDialog::new().set_title("Pasta dos projetos").pick_folder()
+                {
+                    pasta_projeto::lembrar_raiz(&p);
+                }
+                if raiz != pasta_projeto::raiz_padrao() && ui.small_button("Voltar ao padrão").on_hover_text("Documentos\\OZ Vídeo").clicked()
+                    && let Some(p) = pasta_projeto::raiz_padrao()
+                {
+                    pasta_projeto::lembrar_raiz(&p);
+                }
+            });
             ui.add_space(16.0);
             let criar = egui::Button::new(egui::RichText::new("Criar projeto").color(FUNDO).font(tema::forte(14.0))).fill(DESTAQUE).corner_radius(8.0).min_size(vec2(160.0, 36.0));
             if ui.add(criar).clicked() {

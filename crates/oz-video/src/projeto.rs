@@ -158,6 +158,10 @@ pub fn tem_mudancas(s: &Session) -> bool {
 // ---------------------------------------------------------------------------------------------
 
 fn arquivo_recentes() -> Option<PathBuf> {
+    // os testes nunca mexem na lista do usuário
+    if cfg!(test) {
+        return None;
+    }
     std::env::var("APPDATA").ok().map(|a| PathBuf::from(a).join("oz-video").join("recentes.json"))
 }
 

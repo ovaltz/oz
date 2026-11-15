@@ -12,6 +12,9 @@ fn arquivo(projeto: &Path) -> Option<PathBuf> {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     projeto.to_string_lossy().to_lowercase().hash(&mut h);
+    if cfg!(test) {
+        return None;
+    }
     let a = std::env::var("APPDATA").ok()?;
     Some(PathBuf::from(a).join("oz-video").join("miniaturas").join(format!("{:016x}.rgba", h.finish())))
 }
