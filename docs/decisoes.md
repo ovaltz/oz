@@ -3,6 +3,20 @@
 Formato: data · decisão · motivo. A mais nova no topo.
 Decisão de produto é do dono; a IA registra.
 
+## 2026-11-15 — Novo app: agregador de IA do Studio (nome em aberto)
+
+### Decidido pelo dono
+- **Novo app do OZ Suite Studio**: agregador de IA para gerar imagem, vídeo, áudio e texto, com interface fácil na linha do Magnific/Higgsfield. · O ComfyUI é poderoso, mas confuso de configurar.
+- **Começa pelo chat.** A pessoa conversa e a IA gera o que for preciso. · Igual à conversa dono ↔ Claude.
+- **Cérebro do chat à escolha:** conectar o Claude da própria pessoa ou usar uma IA que roda local.
+- **Todos os tipos já na primeira versão** (imagem, vídeo, áudio, texto).
+- **Loja de modelos com download de um clique** e aviso de compatibilidade com a máquina (memória, placa de vídeo); dá para baixar mesmo com aviso.
+- **Integração futura com o OZ Vídeo:** pedir dentro do OZ Vídeo, gerar no app novo e o resultado entrar direto na timeline.
+
+### Como a IA propõe resolver (o dono pode mudar)
+- ComfyUI roda escondido como motor; cada ação é um fluxo pronto, montado e testado por nós.
+- A loja mostra a licença de cada modelo (alguns proíbem uso comercial).
+
 ## 2026-11-14 — Motion na lógica do After Effects, com IA própria
 
 ### Pedido do dono
