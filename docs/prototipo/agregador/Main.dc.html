@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Criar em tela infinita</title>
+<title>Modo Conversa</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -14,126 +14,101 @@ body{margin:0}
 a{color:#b4b4ba}a:hover{color:#f2f2f3}
 </style>
 </helmet>
-<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background-color: #08080a; background-image: radial-gradient(#26262c 1px, transparent 1px); background-size: 24px 24px; color: #f2f2f3; font-family: Inter, system-ui, sans-serif; font-size: 14px;">
+<div style="width: 1440px; height: 900px; display: flex; background: #08080a; color: #f2f2f3; font-family: Inter, system-ui, sans-serif; font-size: 14px;">
 
-<div style="position: absolute; left: 16px; top: 16px; display: flex; gap: 10px; align-items: center; background: #131316; border: 1px solid #26262c; border-radius: 12px; padding: 8px 14px;">
-<a href="Inicio.dc.html" style="text-decoration: none; font-weight: 700; letter-spacing: 0.04em; color: #f2f2f3;">OZ</a>
-<span style="color: #3a3a40;">/</span>
-<span style="font-weight: 600;">Criar · Vinheta do canal</span>
+<nav aria-label="Navegação" style="width: 248px; background: #0e0e10; border-right: 1px solid #1f1f24; display: flex; flex-direction: column; padding: 20px 14px; gap: 20px; box-sizing: border-box;">
+<a href="Inicio.dc.html" style="text-decoration: none; color: #f2f2f3; font-weight: 700; font-size: 18px; letter-spacing: 0.04em; padding: 0 8px;">OZ <span style="color: #9a9aa2; font-weight: 500;">[nome do app]</span></a>
+<button style="height: 40px; border-radius: 10px; border: 1px solid #2a2a30; background: #18181c; color: #f2f2f3; font: inherit; font-weight: 500; text-align: left; padding: 0 14px;">+ Nova conversa</button>
+<div style="display: flex; flex-direction: column; gap: 2px;">
+<a href="#" style="text-decoration: none; padding: 9px 10px; border-radius: 8px; background: #1c1c21; color: #f2f2f3;">Conversa</a>
+<a href="Projeto.dc.html" style="text-decoration: none; padding: 9px 10px; border-radius: 8px;">Studio</a>
+<a href="#" style="text-decoration: none; padding: 9px 10px; border-radius: 8px;">Galeria</a>
+<a href="Loja.dc.html" style="text-decoration: none; padding: 9px 10px; border-radius: 8px;">Modelos</a>
 </div>
+<div style="display: flex; flex-direction: column; gap: 2px;">
+<div style="font-size: 11px; color: #9a9aa2; text-transform: uppercase; letter-spacing: 0.08em; padding: 0 10px 6px;">Recentes</div>
+<a href="#" style="text-decoration: none; padding: 8px 10px; border-radius: 8px; color: #f2f2f3;">Vinheta do canal</a>
+<a href="#" style="text-decoration: none; padding: 8px 10px; border-radius: 8px;">Narração do trailer</a>
+<a href="#" style="text-decoration: none; padding: 8px 10px; border-radius: 8px;">Ícones do canal</a>
+</div>
+<div style="margin-top: auto; border: 1px solid #1f1f24; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px;">
+<div style="font-size: 11px; color: #9a9aa2;">Seu computador</div>
+<div style="font-weight: 500;">RTX 3060 · 12 GB</div>
+<div style="height: 6px; background: #1f1f24; border-radius: 3px;"><div style="width: 62%; height: 6px; background: #b4b4ba; border-radius: 3px;"></div></div>
+<div style="font-size: 12px; color: #9a9aa2;">Placa em uso: 7,4 de 12 GB</div>
+</div>
+</nav>
 
-<div role="toolbar" aria-label="Ferramentas" style="position: absolute; left: 50%; top: 16px; transform: translateX(-50%); display: flex; gap: 2px; background: #131316; border: 1px solid #26262c; border-radius: 12px; padding: 5px;">
-<button aria-label="Selecionar" style="width: 36px; height: 36px; border-radius: 8px; border: none; background: #26262c; color: #f2f2f3; font: inherit;">↖</button>
-<button aria-label="Mover a tela" style="width: 36px; height: 36px; border-radius: 8px; border: none; background: transparent; color: #b4b4ba; font: inherit;">✋</button>
-<button aria-label="Nota" style="width: 36px; height: 36px; border-radius: 8px; border: none; background: transparent; color: #b4b4ba; font: inherit;">T</button>
-<button aria-label="Importar arquivo" style="width: 36px; height: 36px; border-radius: 8px; border: none; background: transparent; color: #b4b4ba; font: inherit;">+</button>
+<main style="flex-grow: 1; display: flex; flex-direction: column; min-width: 0;">
+<header style="height: 60px; border-bottom: 1px solid #1f1f24; display: flex; align-items: center; justify-content: space-between; padding: 0 28px;">
+<div style="font-weight: 600;">Vinheta do canal</div>
+<div style="display: flex; gap: 8px; align-items: center;">
+<button style="height: 32px; border-radius: 8px; border: 1px solid #2a2a30; background: #131316; color: #b4b4ba; font: inherit; font-size: 13px; padding: 0 12px;">Levar pro Studio</button>
+<button style="height: 32px; border-radius: 8px; border: 1px solid #2a2a30; background: #131316; color: #f2f2f3; font: inherit; font-size: 13px; padding: 0 12px;">Claude ▾</button>
 </div>
+</header>
 
-<a href="Loja.dc.html" style="position: absolute; right: 16px; top: 16px; text-decoration: none; height: 38px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: #131316; border: 1px solid #26262c; color: #b4b4ba; font-size: 13px; padding: 0 14px;">RTX 3060 · 7,4 de 12 GB · Modelos</a>
+<div style="flex-grow: 1; overflow: hidden; padding: 28px 0; display: flex; justify-content: center;">
+<div style="width: 720px; display: flex; flex-direction: column; gap: 20px; line-height: 1.55;">
 
-<div style="position: absolute; left: 520px; top: 110px; display: flex; flex-direction: column; gap: 6px;">
-<div style="font-size: 12px; color: #9a9aa2;">Logo enviado</div>
-<div style="width: 150px; height: 150px; border-radius: 12px; background: #131316; border: 1px solid #26262c; display: flex; align-items: center; justify-content: center; font-weight: 700; letter-spacing: 0.1em;">[LOGO]</div>
-</div>
-
-<div style="position: absolute; left: 720px; top: 110px; display: flex; flex-direction: column; gap: 6px;">
-<div style="font-size: 12px; color: #9a9aa2;">3 estilos para escolher</div>
-<div style="display: flex; gap: 12px;">
-<div style="width: 210px; height: 118px; border-radius: 10px; background: radial-gradient(circle at 50% 55%, #3a4a6a, #0b0c10); border: 2px solid #46a758;"></div>
-<div style="width: 210px; height: 118px; border-radius: 10px; background: radial-gradient(circle at 50% 55%, #5a2a6a, #0b0c10); opacity: 0.55;"></div>
-<div style="width: 210px; height: 118px; border-radius: 10px; background: linear-gradient(90deg, #0b0c10, #2a5a5a 50%, #0b0c10); opacity: 0.55;"></div>
-</div>
-<div style="display: flex; gap: 12px; font-size: 11px; color: #9a9aa2;"><span style="width: 210px; color: #46a758;">Fumaça azul · escolhida</span><span style="width: 210px;">Neon roxo</span><span style="width: 210px;">Glitch</span></div>
-</div>
-
-<div style="position: absolute; left: 720px; top: 330px; display: flex; flex-direction: column; gap: 6px;">
-<div style="font-size: 12px; color: #9a9aa2;">Vinheta · 5 s · com som</div>
-<div style="width: 456px; height: 256px; border-radius: 12px; background: #131316; border: 1px solid #26262c; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;">
-<div style="font-weight: 500;">Animando… 62%</div>
-<div style="width: 50%; height: 4px; background: #26262c; border-radius: 2px;"><div style="width: 62%; height: 4px; background: #f2f2f3; border-radius: 2px;"></div></div>
-<div style="font-size: 12px; color: #9a9aa2;">Cerca de 1 min · pode continuar usando</div>
-</div>
-</div>
-
-<div style="position: absolute; left: 1200px; top: 330px; display: flex; flex-direction: column; gap: 6px;">
-<div style="font-size: 12px; color: #9a9aa2;">Som da vinheta</div>
-<div style="width: 200px; height: 64px; border-radius: 10px; background: #131316; border: 1px solid #26262c; display: flex; align-items: center; gap: 3px; padding: 0 12px; box-sizing: border-box;">
-<sc-for list="{{onda}}" as="h" hint-placeholder-count="30"><div style="width: 3px; height: {{h}}px; background: #b4b4ba; border-radius: 2px;"></div></sc-for>
-</div>
-</div>
-
-<div style="position: absolute; left: 520px; top: 640px; display: flex; flex-direction: column; gap: 6px;">
-<div style="font-size: 12px; color: #9a9aa2;">Ontem · thumbnails</div>
-<div style="display: flex; gap: 10px;">
-<div style="width: 160px; height: 90px; border-radius: 8px; background: linear-gradient(135deg,#3a2f2a,#0b0c10);"></div>
-<div style="width: 160px; height: 90px; border-radius: 8px; background: linear-gradient(135deg,#2a3340,#0b0c10);"></div>
-</div>
-</div>
-
-<section aria-label="Chat" style="position: absolute; left: 16px; top: 70px; bottom: 16px; width: 460px; background: #131316; border: 1px solid #26262c; border-radius: 16px; display: flex; flex-direction: column; box-shadow: 0 12px 40px #00000080;">
-<div style="height: 48px; border-bottom: 1px solid #26262c; display: flex; align-items: center; justify-content: space-between; padding: 0 16px;">
-<span style="font-weight: 600;">Chat</span>
-<span style="font-size: 12px; color: #9a9aa2;">Claude ▾</span>
-</div>
-<div style="flex-grow: 1; padding: 16px; display: flex; flex-direction: column; gap: 14px; line-height: 1.5; overflow: hidden;">
-
-<div style="align-self: flex-end; max-width: 320px; background: #1c1c21; border-radius: 14px; padding: 10px 14px;">quero uma vinheta pro meu canal, tô mandando o logo</div>
+<div style="align-self: flex-end; max-width: 460px; background: #1c1c21; border-radius: 16px; padding: 12px 16px;">quero uma vinheta pro meu canal, tô mandando o logo</div>
 
 <div style="display: flex; flex-direction: column; gap: 8px;">
 <div>Boa! Duas perguntas rápidas:</div>
-<div style="font-size: 13px; color: #b4b4ba;">Quanto tempo?</div>
-<div style="display: flex; gap: 6px;">
+<div style="display: flex; gap: 6px; align-items: center;"><span style="font-size: 13px; color: #b4b4ba; width: 110px;">Quanto tempo?</span>
 <button style="height: 30px; border-radius: 999px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 12px; padding: 0 12px;">3 s</button>
 <button style="height: 30px; border-radius: 999px; border: none; background: #f2f2f3; color: #08080a; font: inherit; font-size: 12px; font-weight: 600; padding: 0 12px;">5 s</button>
-<button style="height: 30px; border-radius: 999px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 12px; padding: 0 12px;">8 s</button>
-</div>
-<div style="font-size: 13px; color: #b4b4ba;">Com som?</div>
-<div style="display: flex; gap: 6px;">
+<button style="height: 30px; border-radius: 999px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 12px; padding: 0 12px;">8 s</button></div>
+<div style="display: flex; gap: 6px; align-items: center;"><span style="font-size: 13px; color: #b4b4ba; width: 110px;">Com som?</span>
 <button style="height: 30px; border-radius: 999px; border: none; background: #f2f2f3; color: #08080a; font: inherit; font-size: 12px; font-weight: 600; padding: 0 12px;">Sim</button>
-<button style="height: 30px; border-radius: 999px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 12px; padding: 0 12px;">Não</button>
+<button style="height: 30px; border-radius: 999px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 12px; padding: 0 12px;">Não</button></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px;">
+<div>Fiz 3 estilos com o seu logo. Qual combina mais com o canal?</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;">
+<div style="aspect-ratio: 16 / 9; border-radius: 10px; background: radial-gradient(circle at 50% 55%, #3a4a6a, #0b0c10); border: 2px solid #46a758;"></div>
+<div style="aspect-ratio: 16 / 9; border-radius: 10px; background: radial-gradient(circle at 50% 55%, #5a2a6a, #0b0c10);"></div>
+<div style="aspect-ratio: 16 / 9; border-radius: 10px; background: linear-gradient(90deg, #0b0c10, #2a5a5a 50%, #0b0c10);"></div>
 </div>
 </div>
 
-<div>Fiz 3 estilos com o seu logo — estão na tela. Qual combina mais com o canal?</div>
+<div style="align-self: flex-end; max-width: 460px; background: #1c1c21; border-radius: 16px; padding: 12px 16px;">a da fumaça, mas mais rápida no final</div>
 
-<div style="align-self: flex-end; max-width: 320px; background: #1c1c21; border-radius: 14px; padding: 10px 14px;">a da fumaça, mas mais rápida no final</div>
-
-<div style="display: flex; flex-direction: column; gap: 6px;">
-<div>Fechado: fumaça azul se juntando e formando o logo, com um "estalo" rápido no final e um som grave. Já está animando.</div>
-<details style="font-size: 12px; color: #9a9aa2;"><summary style="cursor: pointer;">Ver o que eu pedi para a IA de vídeo</summary><div style="margin-top: 6px; padding: 8px 10px; background: #0b0b0d; border-radius: 8px; line-height: 1.45;">Blue volumetric smoke swirling and converging into the logo, fast snap at 4.2 s, dark background, cinematic lighting…</div></details>
+<div style="display: flex; flex-direction: column; gap: 10px;">
+<div>Fechado: fumaça azul se juntando e formando o logo, com um "estalo" rápido no final e um som grave.</div>
+<div style="width: 460px; aspect-ratio: 16 / 9; border-radius: 12px; background: #131316; border: 1px solid #1f1f24; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;">
+<div style="font-weight: 500;">Animando… 62%</div>
+<div style="width: 50%; height: 4px; background: #1f1f24; border-radius: 2px;"><div style="width: 62%; height: 4px; background: #f2f2f3; border-radius: 2px;"></div></div>
+</div>
+<details style="font-size: 12px; color: #9a9aa2;"><summary style="cursor: pointer;">Ver o que eu pedi para a IA de vídeo</summary><div style="margin-top: 6px; padding: 8px 10px; background: #0e0e10; border-radius: 8px;">Blue volumetric smoke converging into the logo, fast snap at 4.2 s, dark background, cinematic lighting…</div></details>
 </div>
 
 </div>
-<div style="padding: 12px; border-top: 1px solid #26262c; display: flex; flex-direction: column; gap: 8px;">
+</div>
+
+<div style="padding: 0 0 24px; display: flex; justify-content: center;">
+<div style="width: 720px; display: flex; flex-direction: column; gap: 8px;">
 <div style="display: flex; gap: 6px; flex-wrap: wrap;">
 <button style="height: 28px; border-radius: 999px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 12px; padding: 0 10px;">Fazer versão vertical</button>
 <button style="height: 28px; border-radius: 999px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 12px; padding: 0 10px;">Trocar a cor</button>
 <button style="height: 28px; border-radius: 999px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 12px; padding: 0 10px;">Mandar pro OZ Vídeo</button>
 </div>
 <label for="pedido" style="position: absolute; left: -9999px;">Mensagem</label>
-<div style="border: 1px solid #2a2a30; border-radius: 12px; background: #0b0b0d; padding: 8px 10px; display: flex; gap: 8px; align-items: center;">
-<button aria-label="Anexar" style="width: 30px; height: 30px; border-radius: 8px; border: none; background: transparent; color: #b4b4ba; font: inherit; font-size: 16px;">+</button>
-<input id="pedido" placeholder="Fale do seu jeito…" style="flex-grow: 1; background: transparent; border: none; color: #f2f2f3; font: inherit; outline: none;">
-<button aria-label="Falar por voz" style="width: 30px; height: 30px; border-radius: 8px; border: none; background: transparent; color: #b4b4ba; font: inherit;">🎙</button>
-<button aria-label="Enviar" style="width: 32px; height: 32px; border-radius: 9px; border: none; background: #f2f2f3; color: #08080a; font: inherit; font-weight: 700;">↑</button>
+<div style="border: 1px solid #2a2a30; border-radius: 16px; background: #131316; padding: 10px 12px; display: flex; gap: 8px; align-items: center;">
+<button aria-label="Anexar" style="width: 32px; height: 32px; border-radius: 8px; border: none; background: transparent; color: #b4b4ba; font: inherit; font-size: 18px;">+</button>
+<input id="pedido" placeholder="Fale do seu jeito…" style="flex-grow: 1; background: transparent; border: none; color: #f2f2f3; font: inherit; font-size: 15px; outline: none;">
+<button aria-label="Falar por voz" style="width: 32px; height: 32px; border-radius: 8px; border: none; background: transparent; color: #b4b4ba; font: inherit;">🎙</button>
+<button aria-label="Enviar" style="width: 36px; height: 36px; border-radius: 10px; border: none; background: #f2f2f3; color: #08080a; font: inherit; font-weight: 700;">↑</button>
 </div>
 </div>
-</section>
-
-<div style="position: absolute; right: 16px; bottom: 16px; display: flex; gap: 2px; background: #131316; border: 1px solid #26262c; border-radius: 10px; padding: 4px; align-items: center;">
-<button aria-label="Diminuir zoom" style="width: 30px; height: 30px; border-radius: 7px; border: none; background: transparent; color: #b4b4ba; font: inherit;">−</button>
-<span style="font-size: 12px; color: #b4b4ba; width: 40px; text-align: center;">100%</span>
-<button aria-label="Aumentar zoom" style="width: 30px; height: 30px; border-radius: 7px; border: none; background: transparent; color: #b4b4ba; font: inherit;">+</button>
 </div>
-
+</main>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
-renderVals() {
-const onda = [8,14,22,30,18,26,38,30,20,12,24,34,40,28,16,10,22,30,26,14,8,18,28,36,24,12,8,6,10,6];
-return { onda };
-}
+renderVals() { return {}; }
 }
 </script>
 </body>

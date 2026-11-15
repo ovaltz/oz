@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Projeto em tela infinita</title>
+<title>Modo Studio</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -14,85 +14,102 @@ body{margin:0}
 a{color:#b4b4ba}a:hover{color:#f2f2f3}
 </style>
 </helmet>
-<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background-color: #08080a; background-image: radial-gradient(#26262c 1px, transparent 1px); background-size: 24px 24px; color: #f2f2f3; font-family: Inter, system-ui, sans-serif; font-size: 14px;">
+<div style="width: 1440px; height: 900px; position: relative; overflow: hidden; background-color: #08080a; background-image: radial-gradient(#26262c 1px, transparent 1px); background-size: 24px 24px; color: #f2f2f3; font-family: Inter, system-ui, sans-serif; font-size: 13px;">
 
-<div style="position: absolute; left: 16px; top: 16px; display: flex; gap: 10px; align-items: center; background: #131316; border: 1px solid #26262c; border-radius: 12px; padding: 8px 14px;">
+<div style="position: absolute; left: 16px; top: 16px; display: flex; gap: 10px; align-items: center; background: #131316; border: 1px solid #26262c; border-radius: 12px; padding: 8px 14px; font-size: 14px;">
 <a href="Inicio.dc.html" style="text-decoration: none; font-weight: 700; letter-spacing: 0.04em; color: #f2f2f3;">OZ</a>
 <span style="color: #3a3a40;">/</span>
-<span style="font-weight: 600;">Curta: O Guardião</span>
+<span style="font-weight: 600;">Studio · Curta: O Guardião</span>
 </div>
 
 <div role="toolbar" aria-label="Ferramentas" style="position: absolute; left: 50%; top: 16px; transform: translateX(-50%); display: flex; gap: 2px; background: #131316; border: 1px solid #26262c; border-radius: 12px; padding: 5px;">
 <button aria-label="Selecionar" style="width: 36px; height: 36px; border-radius: 8px; border: none; background: #26262c; color: #f2f2f3; font: inherit;">↖</button>
 <button aria-label="Mover a tela" style="width: 36px; height: 36px; border-radius: 8px; border: none; background: transparent; color: #b4b4ba; font: inherit;">✋</button>
 <button aria-label="Quadro" style="width: 36px; height: 36px; border-radius: 8px; border: none; background: transparent; color: #b4b4ba; font: inherit;">#</button>
-<button aria-label="Nota" style="width: 36px; height: 36px; border-radius: 8px; border: none; background: transparent; color: #b4b4ba; font: inherit;">T</button>
-<button aria-label="Ligar elementos" style="width: 36px; height: 36px; border-radius: 8px; border: none; background: transparent; color: #b4b4ba; font: inherit;">→</button>
-<button aria-label="Importar arquivo" style="width: 36px; height: 36px; border-radius: 8px; border: none; background: transparent; color: #b4b4ba; font: inherit;">+</button>
+<button aria-label="Texto" style="width: 36px; height: 36px; border-radius: 8px; border: none; background: transparent; color: #b4b4ba; font: inherit;">T</button>
+<button aria-label="Nota" style="width: 36px; height: 36px; border-radius: 8px; border: none; background: transparent; color: #f5b83d; font: inherit;">■</button>
+<button aria-label="Seta" style="width: 36px; height: 36px; border-radius: 8px; border: none; background: transparent; color: #b4b4ba; font: inherit;">→</button>
+<button aria-label="Subir arquivo" style="height: 36px; border-radius: 8px; border: none; background: transparent; color: #b4b4ba; font: inherit; padding: 0 10px;">↑ Subir</button>
 </div>
 
 <a href="#" style="position: absolute; right: 16px; top: 16px; text-decoration: none; height: 38px; display: flex; align-items: center; border-radius: 10px; background: #f2f2f3; color: #08080a; font-size: 13px; font-weight: 600; padding: 0 14px;">Mandar pro OZ Vídeo</a>
 
-<div style="position: absolute; left: 480px; top: 90px; width: 260px; border: 1px solid #2a2a30; border-radius: 14px; background: #0e0e10; padding: 14px; display: flex; flex-direction: column; gap: 8px;">
-<div style="font-size: 11px; color: #9a9aa2; text-transform: uppercase; letter-spacing: 0.08em;">Roteiro · aprovado</div>
-<div style="font-weight: 600;">O Guardião</div>
-<div style="color: #b4b4ba; font-size: 12px; line-height: 1.5;">1. Kael caminha na floresta de cinzas.<br>2. Close na cicatriz.<br>3. Um corvo pousa.<br>4. Kael saca a espada.<br>5. Sombra surge na névoa…</div>
-</div>
-
-<div style="position: absolute; left: 780px; top: 70px; width: 620px; height: 230px; border: 1px dashed #2f2f36; border-radius: 16px;">
-<div style="position: absolute; left: 14px; top: -11px; background: #08080a; padding: 0 8px; font-size: 12px; color: #9a9aa2;">Personagens e ambientes</div>
-<div style="position: absolute; left: 20px; top: 24px; width: 150px; display: flex; flex-direction: column; gap: 6px;">
-<div style="height: 160px; border-radius: 10px; background: linear-gradient(160deg,#4a3a5a,#141218); border: 2px solid #46a758;"></div>
-<div style="display: flex; justify-content: space-between; font-size: 12px;"><b>Kael</b><span style="color: #46a758;">Aprovado</span></div>
-</div>
-<div style="position: absolute; left: 186px; top: 34px; display: flex; flex-direction: column; gap: 8px;">
-<div style="width: 70px; height: 70px; border-radius: 8px; background: linear-gradient(160deg,#5a3a4a,#141218); opacity: 0.5;"></div>
-<div style="width: 70px; height: 70px; border-radius: 8px; background: linear-gradient(160deg,#3a3a5a,#141218); opacity: 0.5;"></div>
-</div>
-<div style="position: absolute; left: 290px; top: 24px; width: 300px; display: flex; flex-direction: column; gap: 6px;">
-<div style="height: 160px; border-radius: 10px; background: linear-gradient(160deg,#5a4a3a,#16120e); border: 2px solid #46a758;"></div>
-<div style="display: flex; justify-content: space-between; font-size: 12px;"><b>Floresta de cinzas</b><span style="color: #46a758;">Aprovado</span></div>
+<div style="position: absolute; left: 400px; top: 76px; width: 250px; height: 300px; border: 1px dashed #2f2f36; border-radius: 16px;">
+<div style="position: absolute; left: 14px; top: -10px; background: #08080a; padding: 0 8px; font-size: 12px; color: #9a9aa2;">Briefing</div>
+<div style="position: absolute; left: 14px; top: 20px; right: 14px; display: flex; flex-direction: column; gap: 10px;">
+<div style="background: #f2f2f3; color: #18181c; border-radius: 6px; padding: 12px; line-height: 1.5;"><b style="font-size: 14px;">O Guardião</b><br>Curta de 60 s para o canal. Tom sombrio, fantasia. Final em suspense.<br><span style="color: #55555c;">Entrega: 9:16 e 16:9 · 20/12</span></div>
+<div style="border: 1px solid #26262c; background: #0e0e10; border-radius: 8px; padding: 10px; display: flex; gap: 8px; align-items: center;"><span style="width: 28px; height: 34px; background: #26262c; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 9px;">PDF</span><div><div>roteiro_v3.pdf</div><div style="color: #9a9aa2; font-size: 11px;">8 cenas · lido pela IA</div></div></div>
+<div style="background: #3a3420; color: #f2e9c9; border-radius: 4px; padding: 10px; line-height: 1.45;">Cliente pediu menos sangue. Corvo é importante!</div>
 </div>
 </div>
 
-<div style="position: absolute; left: 480px; top: 360px; width: 920px; height: 380px; border: 1px dashed #2f2f36; border-radius: 16px;">
-<div style="position: absolute; left: 14px; top: -11px; background: #08080a; padding: 0 8px; font-size: 12px; color: #9a9aa2;">Cenas</div>
-<div style="position: absolute; left: 20px; top: 26px; display: grid; grid-template-columns: repeat(4, 205px); gap: 14px;">
-<sc-for list="{{cenas}}" as="c" hint-placeholder-count="8">
+<div style="position: absolute; left: 680px; top: 76px; width: 400px; height: 300px; border: 1px dashed #2f2f36; border-radius: 16px;">
+<div style="position: absolute; left: 14px; top: -10px; background: #08080a; padding: 0 8px; font-size: 12px; color: #9a9aa2;">Referências</div>
+<div style="position: absolute; left: 14px; top: 20px; right: 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;">
+<div style="height: 110px; border-radius: 6px; background: linear-gradient(160deg,#4a4a4a,#141414);"></div>
+<div style="height: 110px; border-radius: 6px; background: linear-gradient(160deg,#5a4030,#120d0a);"></div>
+<div style="height: 110px; border-radius: 6px; background: linear-gradient(160deg,#30404a,#0a0d10);"></div>
+<div style="height: 110px; border-radius: 6px; background: linear-gradient(160deg,#3a3a2a,#0f0f0a); position: relative;"><span style="position: absolute; left: 6px; bottom: 6px; font-size: 10px; background: #08080acc; padding: 2px 6px; border-radius: 4px;">▶ ref.mp4</span></div>
+<div style="height: 110px; border-radius: 6px; background: #0e0e10; border: 1px solid #26262c; padding: 8px; box-sizing: border-box; color: #b4b4ba; font-size: 11px; line-height: 1.4;">pinterest.com/…<br><span style="color: #9a9aa2;">Paleta: cinza, laranja queimado</span></div>
+<div style="height: 110px; border-radius: 6px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden;"><div style="background: #2a2a2a;"></div><div style="background: #5a4030;"></div><div style="background: #b06a30;"></div><div style="background: #101010;"></div></div>
+</div>
+</div>
+
+<div style="position: absolute; left: 1110px; top: 76px; width: 310px; height: 300px; border: 1px dashed #2f2f36; border-radius: 16px;">
+<div style="position: absolute; left: 14px; top: -10px; background: #08080a; padding: 0 8px; font-size: 12px; color: #9a9aa2;">Personagem · Kael</div>
+<div style="position: absolute; left: 14px; top: 20px; right: 14px; display: flex; gap: 10px;">
 <div style="display: flex; flex-direction: column; gap: 5px;">
-<div style="height: 115px; border-radius: 10px; background: {{c.bg}}; border: 2px solid {{c.borda}}; position: relative; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #9a9aa2;">{{c.centro}}<span style="position: absolute; left: 6px; top: 6px; font-size: 10px; background: #08080acc; padding: 2px 6px; border-radius: 5px; color: #f2f2f3;">{{c.tipo}} {{c.n}}</span></div>
+<div style="width: 130px; height: 170px; border-radius: 8px; background: linear-gradient(160deg,#6a2a2a,#141218); border: 2px solid #46a758;"></div>
+<span style="color: #46a758; font-size: 11px;">v2 · Aprovado</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<div style="font-size: 11px; color: #9a9aa2;">Histórico</div>
+<div style="display: flex; gap: 6px; align-items: center;"><div style="width: 44px; height: 56px; border-radius: 5px; background: linear-gradient(160deg,#4a3a5a,#141218); opacity: 0.6;"></div><span style="font-size: 11px; color: #9a9aa2;">v1<br>capa roxa</span></div>
+<div style="display: flex; gap: 6px; align-items: center;"><div style="width: 44px; height: 56px; border-radius: 5px; background: linear-gradient(160deg,#6a2a2a,#141218);"></div><span style="font-size: 11px; color: #b4b4ba;">v2<br>capa vermelha</span></div>
+</div>
+</div>
+<div style="position: absolute; left: 14px; right: 14px; bottom: 14px; color: #b4b4ba; font-size: 11px; line-height: 1.4;">Guardião, 30 anos, cicatriz no olho esquerdo. Referência em 6 cenas.</div>
+</div>
+
+<div style="position: absolute; left: 400px; top: 410px; width: 1020px; height: 300px; border: 1px dashed #2f2f36; border-radius: 16px;">
+<div style="position: absolute; left: 14px; top: -10px; background: #08080a; padding: 0 8px; font-size: 12px; color: #9a9aa2;">Cenas</div>
+<div style="position: absolute; left: 14px; top: 22px; display: flex; gap: 14px;">
+<sc-for list="{{cenas}}" as="c" hint-placeholder-count="5">
+<div style="width: 182px; display: flex; flex-direction: column; gap: 6px;">
+<div style="height: 102px; border-radius: 8px; background: {{c.bg}}; border: 2px solid {{c.borda}}; position: relative; display: flex; align-items: center; justify-content: center; color: #9a9aa2; font-size: 12px;">{{c.centro}}<span style="position: absolute; left: 6px; top: 6px; font-size: 10px; background: #08080acc; padding: 2px 6px; border-radius: 4px; color: #f2f2f3;">Cena {{c.n}}</span></div>
+<div style="height: 54px; border-radius: 6px; background: {{c.vbg}}; border: 1px solid #26262c; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #b4b4ba;">{{c.video}}</div>
 <div style="display: flex; justify-content: space-between; font-size: 11px;"><span style="color: #b4b4ba;">{{c.txt}}</span><span style="color: {{c.cor}};">{{c.estado}}</span></div>
 </div>
 </sc-for>
 </div>
+<div style="position: absolute; left: 14px; right: 14px; bottom: 14px; height: 40px; border-radius: 8px; background: #0e0e10; border: 1px solid #26262c; display: flex; align-items: center; gap: 10px; padding: 0 12px;">
+<span style="font-size: 11px; color: #9a9aa2; width: 120px;">Trilha · ACE-Step</span>
+<div style="flex-grow: 1; display: flex; gap: 2px; align-items: center;"><sc-for list="{{onda}}" as="h" hint-placeholder-count="80"><div style="width: 3px; height: {{h}}px; background: #77777f; border-radius: 1px;"></div></sc-for></div>
+<span style="font-size: 11px; color: #46a758;">Aprovada</span>
+</div>
 </div>
 
-<div style="position: absolute; left: 1090px; top: 300px; width: 1px; height: 60px; background: #46a75866;"></div>
-<div style="position: absolute; left: 1094px; top: 318px; font-size: 11px; color: #46a758;">referência em 8 cenas</div>
+<div style="position: absolute; left: 400px; top: 740px; width: 300px; background: #3a3420; color: #f2e9c9; border-radius: 4px; padding: 10px 12px; line-height: 1.45;">Ideia: abrir com o corvo em vez da caminhada?</div>
+<div style="position: absolute; left: 730px; top: 740px; width: 280px; border: 1px solid #26262c; background: #0e0e10; border-radius: 10px; padding: 10px 12px; display: flex; gap: 10px; align-items: center;">
+<span style="width: 30px; height: 30px; border-radius: 50%; background: #26262c; display: flex; align-items: center; justify-content: center;">▶</span><div><div>Narração · voz grave</div><div style="color: #9a9aa2; font-size: 11px;">Chatterbox · 0:42 · Aprovada</div></div></div>
 
-<div style="position: absolute; left: 1180px; top: 770px; width: 220px; background: #3a3420; color: #f2e9c9; border-radius: 4px; padding: 10px 12px; font-size: 12px; line-height: 1.45;">Nota: cena 7 precisa de mais névoa. Testar trilha mais lenta.</div>
-
-<section aria-label="Chat" style="position: absolute; left: 16px; top: 70px; bottom: 16px; width: 420px; background: #131316; border: 1px solid #26262c; border-radius: 16px; display: flex; flex-direction: column; box-shadow: 0 12px 40px #00000080;">
+<section aria-label="Chat" style="position: absolute; left: 16px; top: 70px; bottom: 16px; width: 360px; background: #131316; border: 1px solid #26262c; border-radius: 16px; display: flex; flex-direction: column; box-shadow: 0 12px 40px #00000080; font-size: 14px;">
 <div style="height: 48px; border-bottom: 1px solid #26262c; display: flex; align-items: center; justify-content: space-between; padding: 0 14px;">
-<span style="font-weight: 600;">Chat</span>
-<span style="font-size: 12px; color: #9a9aa2;">Claude · ▾ &nbsp; —</span>
+<span style="font-weight: 600;">Chat do projeto</span>
+<span style="font-size: 12px; color: #9a9aa2;">Claude ▾</span>
 </div>
-<div style="flex-grow: 1; padding: 16px; display: flex; flex-direction: column; gap: 14px; line-height: 1.5; overflow: hidden;">
-<div style="align-self: flex-end; max-width: 300px; background: #1c1c21; border-radius: 14px; padding: 10px 14px;">Gera as cenas 5 a 8 usando o Kael e a floresta.</div>
-<div>Pronto, coloquei as 4 no quadro <b>Cenas</b>, ao lado das aprovadas. A 7 tem 3 opções para você escolher.</div>
-<div style="align-self: flex-end; max-width: 300px; background: #1c1c21; border-radius: 14px; padding: 10px 14px;">Anima as cenas 1 e 2.</div>
-<div>Escrevi os prompts de movimento e já estou animando. Os vídeos vão aparecer do lado de cada imagem.</div>
-<div style="border: 1px solid #2a2a30; background: #0e0e10; border-radius: 12px; padding: 10px 12px; display: flex; gap: 10px; align-items: center;">
-<div style="width: 64px; height: 36px; border-radius: 6px; background: linear-gradient(135deg,#3a2f2a,#0b0c10); flex-shrink: 0;"></div>
-<div style="font-size: 12px; color: #b4b4ba; flex-grow: 1;">Cena 1 · animação 45%</div>
-<a href="#" style="font-size: 12px;">Ver na tela</a>
-</div>
+<div style="flex-grow: 1; padding: 14px; display: flex; flex-direction: column; gap: 12px; line-height: 1.5; overflow: hidden;">
+<div style="font-size: 12px; color: #9a9aa2; border: 1px solid #26262c; border-radius: 10px; padding: 8px 10px;">A IA enxerga tudo na tela: briefing, roteiro, referências e notas.</div>
+<div style="align-self: flex-end; max-width: 260px; background: #1c1c21; border-radius: 14px; padding: 10px 14px;">faz a cena 5 seguindo a paleta das referências</div>
+<div>Feito, usei o cinza e o laranja queimado da sua paleta e o Kael v2. Coloquei no quadro Cenas.</div>
+<div style="align-self: flex-end; max-width: 260px; background: #1c1c21; border-radius: 14px; padding: 10px 14px;">gostei. anima essa</div>
+<div>Animando a cena 5 com a névoa se movendo e a sombra aparecendo devagar.</div>
 </div>
 <div style="padding: 12px; border-top: 1px solid #26262c;">
-<div style="font-size: 11px; color: #9a9aa2; margin-bottom: 8px;">Selecionado na tela: Cena 7 · opção B</div>
-<label for="pedido-canvas" style="position: absolute; left: -9999px;">Pedido</label>
+<div style="font-size: 11px; color: #9a9aa2; margin-bottom: 8px;">Selecionado: Cena 5</div>
+<label for="pedido-studio" style="position: absolute; left: -9999px;">Mensagem</label>
 <div style="border: 1px solid #2a2a30; border-radius: 12px; background: #0b0b0d; padding: 8px 10px; display: flex; gap: 8px; align-items: center;">
-<input id="pedido-canvas" placeholder="Peça algo ou fale do que está selecionado…" style="flex-grow: 1; background: transparent; border: none; color: #f2f2f3; font: inherit; outline: none;">
+<input id="pedido-studio" placeholder="Fale do seu jeito…" style="flex-grow: 1; background: transparent; border: none; color: #f2f2f3; font: inherit; outline: none;">
 <button aria-label="Enviar" style="width: 32px; height: 32px; border-radius: 9px; border: none; background: #f2f2f3; color: #08080a; font: inherit; font-weight: 700;">↑</button>
 </div>
 </div>
@@ -100,13 +117,15 @@ a{color:#b4b4ba}a:hover{color:#f2f2f3}
 
 <div style="position: absolute; right: 16px; bottom: 16px; display: flex; gap: 8px; align-items: flex-end;">
 <div aria-label="Minimapa" style="width: 150px; height: 96px; background: #131316; border: 1px solid #26262c; border-radius: 10px; position: relative;">
-<div style="position: absolute; left: 40px; top: 12px; width: 70px; height: 24px; background: #2a2a30; border-radius: 3px;"></div>
-<div style="position: absolute; left: 28px; top: 44px; width: 100px; height: 40px; background: #2a2a30; border-radius: 3px;"></div>
-<div style="position: absolute; left: 20px; top: 8px; width: 110px; height: 80px; border: 1px solid #f2f2f3; border-radius: 3px;"></div>
+<div style="position: absolute; left: 30px; top: 12px; width: 26px; height: 30px; background: #2a2a30; border-radius: 3px;"></div>
+<div style="position: absolute; left: 60px; top: 12px; width: 40px; height: 30px; background: #2a2a30; border-radius: 3px;"></div>
+<div style="position: absolute; left: 104px; top: 12px; width: 30px; height: 30px; background: #2a2a30; border-radius: 3px;"></div>
+<div style="position: absolute; left: 30px; top: 48px; width: 104px; height: 30px; background: #2a2a30; border-radius: 3px;"></div>
+<div style="position: absolute; left: 22px; top: 6px; width: 118px; height: 82px; border: 1px solid #f2f2f3; border-radius: 3px;"></div>
 </div>
 <div style="display: flex; gap: 2px; background: #131316; border: 1px solid #26262c; border-radius: 10px; padding: 4px; align-items: center;">
 <button aria-label="Diminuir zoom" style="width: 30px; height: 30px; border-radius: 7px; border: none; background: transparent; color: #b4b4ba; font: inherit;">−</button>
-<span style="font-size: 12px; color: #b4b4ba; width: 40px; text-align: center;">75%</span>
+<span style="font-size: 12px; color: #b4b4ba; width: 40px; text-align: center;">60%</span>
 <button aria-label="Aumentar zoom" style="width: 30px; height: 30px; border-radius: 7px; border: none; background: transparent; color: #b4b4ba; font: inherit;">+</button>
 </div>
 </div>
@@ -116,22 +135,22 @@ a{color:#b4b4ba}a:hover{color:#f2f2f3}
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
 renderVals() {
-const verde = '#46a758', branco = '#f2f2f3', amarelo = '#f5b83d', cinza = '#9a9aa2';
-const bgs = ['#3a2f2a','#2f3a33','#3a3a2a','#2a3340','#33303a','#2a3a3a','#3a2f38','#2f2f3a'];
+const verde = '#46a758', branco = '#f2f2f3', amarelo = '#f5b83d';
+const bgs = ['#3a2f2a','#2f3a33','#3a3a2a','#2a3340','#3a3020'];
 const d = [
-['Imagem','Caminhada','Aprovada',verde],['Vídeo','Caminhada','Animando 45%',branco],
-['Imagem','Cicatriz','Aprovada',verde],['Imagem','Corvo','Aprovada',verde],
-['Imagem','Sombra','Aprovada',verde],['Imagem','Encarada','Gerando 30%',branco],
-['Imagem','Opção B','Escolher',amarelo],['Imagem','Vulto','Rascunho',cinza]
+['Caminhada','Aprovada',verde,'▶ Vídeo 0:04'],
+['Cicatriz','Aprovada',verde,'▶ Vídeo 0:03'],
+['Corvo','Alterada v3',amarelo,'Sem vídeo'],
+['Espada','Aprovada',verde,'▶ Vídeo 0:05'],
+['Sombra','Aprovada',verde,'Animando 40%']
 ];
-const cenas = d.map(([tipo, txt, estado, cor], i) => {
-const vazio = estado.startsWith('Gerando') || estado === 'Rascunho';
-return { n: tipo === 'Vídeo' ? 1 : (i < 2 ? 1 : i), tipo, txt, estado, cor,
-centro: vazio ? estado : (tipo === 'Vídeo' ? '▶' : ''),
-bg: vazio ? '#131316' : 'linear-gradient(135deg,' + bgs[i] + ',#0b0c10)',
-borda: estado === 'Escolher' ? amarelo : (estado === 'Aprovada' ? '#46a75899' : '#26262c') };
-});
-return { cenas };
+const cenas = d.map(([txt, estado, cor, video], i) => ({ n: i + 1, txt, estado, cor, video, centro: '',
+bg: 'linear-gradient(135deg,' + bgs[i] + ',#0b0c10)',
+borda: estado === 'Aprovada' ? '#46a75899' : amarelo,
+vbg: video.startsWith('▶') ? 'linear-gradient(90deg,' + bgs[i] + ',#0b0c10)' : '#0e0e10' }));
+const onda = [];
+for (let i = 0; i < 160; i++) onda.push(Math.round(6 + 14 * Math.abs(Math.sin(i * 0.37) * Math.cos(i * 0.11))));
+return { cenas, onda };
 }
 }
 </script>
