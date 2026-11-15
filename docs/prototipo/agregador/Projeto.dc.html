@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Modo Projeto</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#b4b4ba}a:hover{color:#f2f2f3}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; background: #08080a; color: #f2f2f3; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-direction: column;">
+
+<header style="height: 60px; border-bottom: 1px solid #1f1f24; display: flex; align-items: center; gap: 16px; padding: 0 24px;">
+<a href="Inicio.dc.html" style="text-decoration: none; font-weight: 700; letter-spacing: 0.04em; color: #f2f2f3;">OZ</a>
+<div style="font-weight: 600;">Curta: O Guardião</div>
+<nav aria-label="Etapas" style="margin-left: 24px; display: flex; gap: 4px; align-items: center;">
+<sc-for list="{{etapas}}" as="e" hint-placeholder-count="6">
+<a href="#" style="text-decoration: none; display: flex; gap: 8px; align-items: center; padding: 7px 12px; border-radius: 999px; background: {{e.bg}}; color: {{e.cor}}; font-size: 13px;"><span style="width: 18px; height: 18px; border-radius: 50%; border: 1px solid {{e.cor}}; display: flex; align-items: center; justify-content: center; font-size: 10px;">{{e.marca}}</span>{{e.nome}}</a>
+</sc-for>
+</nav>
+<a href="#" style="margin-left: auto; text-decoration: none; height: 34px; display: flex; align-items: center; border-radius: 8px; background: #f2f2f3; color: #08080a; font-size: 13px; font-weight: 600; padding: 0 14px;">Mandar pro OZ Vídeo</a>
+</header>
+
+<div style="flex-grow: 1; display: flex; min-height: 0;">
+
+<section aria-label="Conversa" style="width: 420px; border-right: 1px solid #1f1f24; display: flex; flex-direction: column; background: #0b0b0d;">
+<div style="flex-grow: 1; padding: 20px; display: flex; flex-direction: column; gap: 16px; line-height: 1.5; overflow: hidden;">
+<div style="color: #9a9aa2; font-size: 12px;">Roteiro aprovado · 8 cenas · Personagem e ambiente aprovados</div>
+<div style="align-self: flex-end; max-width: 300px; background: #1c1c21; border-radius: 14px; padding: 10px 14px;">Gera as cenas 5 a 8 e escreve os prompts de animação das que eu já aprovei.</div>
+<div>Gerando 5 a 8 com <b>Kael</b> e a <b>Floresta de cinzas</b> como referência. Escrevi os prompts de movimento das cenas 1 a 4 — dá uma olhada antes de animar.</div>
+<div style="align-self: flex-end; max-width: 300px; background: #1c1c21; border-radius: 14px; padding: 10px 14px;">Troca a capa do Kael para vermelha.</div>
+<div style="border: 1px solid #5a4a20; background: #17140b; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px;">
+<div style="font-weight: 600;">Isso muda um item aprovado</div>
+<div style="color: #c9c2ad; font-size: 13px;">Kael aparece em 4 cenas aprovadas. O que faço com elas?</div>
+<div style="display: flex; gap: 6px; flex-wrap: wrap;">
+<button style="height: 32px; border-radius: 8px; border: none; background: #f2f2f3; color: #08080a; font: inherit; font-size: 12px; font-weight: 600; padding: 0 10px;">Refazer as 4</button>
+<button style="height: 32px; border-radius: 8px; border: 1px solid #3a3a40; background: transparent; color: #f2f2f3; font: inherit; font-size: 12px; padding: 0 10px;">Só as próximas</button>
+<button style="height: 32px; border-radius: 8px; border: 1px solid #3a3a40; background: transparent; color: #f2f2f3; font: inherit; font-size: 12px; padding: 0 10px;">Cancelar</button>
+</div>
+</div>
+</div>
+<div style="padding: 16px; border-top: 1px solid #1f1f24;">
+<label for="pedido-proj" style="position: absolute; left: -9999px;">Pedido</label>
+<div style="border: 1px solid #2a2a30; border-radius: 14px; background: #131316; padding: 10px 12px; display: flex; gap: 8px; align-items: center;">
+<input id="pedido-proj" placeholder="Peça algo para o projeto…" style="flex-grow: 1; background: transparent; border: none; color: #f2f2f3; font: inherit; outline: none;">
+<button aria-label="Enviar" style="width: 32px; height: 32px; border-radius: 9px; border: none; background: #f2f2f3; color: #08080a; font: inherit; font-weight: 700;">↑</button>
+</div>
+</div>
+</section>
+
+<section aria-label="Quadro do projeto" style="flex-grow: 1; padding: 24px 28px; display: flex; flex-direction: column; gap: 22px; min-width: 0; overflow: hidden;">
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;">
+<div style="border: 1px solid #1f1f24; border-radius: 14px; background: #0e0e10; padding: 14px; display: flex; gap: 14px;">
+<div style="width: 96px; height: 120px; border-radius: 10px; background: linear-gradient(160deg,#4a3a5a,#141218); flex-shrink: 0;"></div>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;">
+<div style="font-size: 11px; color: #9a9aa2; text-transform: uppercase; letter-spacing: 0.08em;">Personagem</div>
+<div style="font-weight: 600; font-size: 16px;">Kael</div>
+<div style="color: #b4b4ba; font-size: 13px; line-height: 1.45;">Guardião, 30 anos, capa longa, cicatriz no olho esquerdo, armadura escura.</div>
+<div style="display: flex; gap: 6px; align-items: center; font-size: 12px; color: #46a758;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #46a758;"></span>Aprovado · referência travada</div>
+</div>
+</div>
+<div style="border: 1px solid #1f1f24; border-radius: 14px; background: #0e0e10; padding: 14px; display: flex; gap: 14px;">
+<div style="width: 160px; height: 120px; border-radius: 10px; background: linear-gradient(160deg,#5a4a3a,#16120e); flex-shrink: 0;"></div>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;">
+<div style="font-size: 11px; color: #9a9aa2; text-transform: uppercase; letter-spacing: 0.08em;">Ambiente</div>
+<div style="font-weight: 600; font-size: 16px;">Floresta de cinzas</div>
+<div style="color: #b4b4ba; font-size: 13px; line-height: 1.45;">Árvores queimadas, névoa baixa, luz alaranjada de fim de tarde.</div>
+<div style="display: flex; gap: 6px; align-items: center; font-size: 12px; color: #46a758;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #46a758;"></span>Aprovado · referência travada</div>
+</div>
+</div>
+</div>
+
+<div style="display: flex; justify-content: space-between; align-items: baseline;">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600;">Cenas</h2>
+<div style="display: flex; gap: 6px;">
+<button style="height: 32px; border-radius: 8px; border: 1px solid #2a2a30; background: transparent; color: #b4b4ba; font: inherit; font-size: 12px; padding: 0 10px;">Ver roteiro</button>
+<button style="height: 32px; border-radius: 8px; border: none; background: #f2f2f3; color: #08080a; font: inherit; font-size: 12px; font-weight: 600; padding: 0 10px;">Animar aprovadas (4)</button>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;">
+<sc-for list="{{cenas}}" as="c" hint-placeholder-count="8">
+<div style="border: 1px solid {{c.borda}}; border-radius: 12px; background: #0e0e10; overflow: hidden; display: flex; flex-direction: column;">
+<div style="aspect-ratio: 16 / 9; background: {{c.bg}}; position: relative; display: flex; align-items: center; justify-content: center; color: #9a9aa2; font-size: 12px;">{{c.centro}}<span style="position: absolute; left: 8px; top: 8px; font-size: 11px; background: #08080acc; padding: 2px 7px; border-radius: 6px; color: #f2f2f3;">Cena {{c.n}}</span></div>
+<div style="padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;">
+<div style="font-size: 13px; line-height: 1.4;">{{c.txt}}</div>
+<div style="display: flex; gap: 6px; align-items: center; font-size: 11px; color: {{c.cor}};"><span style="width: 7px; height: 7px; border-radius: 50%; background: {{c.cor}};"></span>{{c.estado}}</div>
+<div style="font-size: 11px; color: #9a9aa2; line-height: 1.4;">{{c.prompt}}</div>
+</div>
+</div>
+</sc-for>
+</div>
+
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const et = [['Roteiro','f'],['Personagens','f'],['Ambientes','f'],['Cenas','a'],['Animação','p'],['Som','p']];
+const etapas = et.map(([nome, s], i) => ({ nome, marca: s === 'f' ? '✓' : String(i + 1), bg: s === 'a' ? '#1c1c21' : 'transparent', cor: s === 'p' ? '#77777f' : '#f2f2f3' }));
+const verde = '#46a758', cinza = '#9a9aa2', branco = '#f2f2f3';
+const bgs = ['#3a2f2a','#2f3a33','#3a3a2a','#2a3340','#33303a','#2a3a3a','#3a2f38','#2f2f3a'];
+const dados = [
+['Kael caminha entre as árvores queimadas.', 'Aprovada', verde, 'Movimento: câmera acompanha de lado, névoa passando'],
+['Close no olho com cicatriz.', 'Aprovada', verde, 'Movimento: zoom lento, piscada'],
+['Um corvo pousa no galho.', 'Aprovada', verde, 'Movimento: corvo pousa, cinzas caem'],
+['Kael saca a espada.', 'Aprovada', verde, 'Movimento: espada sai da bainha, brilho na lâmina'],
+['Sombra surge na névoa.', 'Gerando 70%', branco, ''],
+['Kael encara a sombra.', 'Gerando 30%', branco, ''],
+['Escolha entre 3 opções', 'Para aprovar', '#f5b83d', ''],
+['O vulto desaparece.', 'Rascunho', cinza, '']
+];
+const cenas = dados.map(([txt, estado, cor, prompt], i) => ({
+n: i + 1, txt, estado, cor, prompt,
+centro: estado.startsWith('Gerando') ? estado : (estado === 'Rascunho' ? 'Ainda não gerada' : ''),
+bg: estado.startsWith('Gerando') || estado === 'Rascunho' ? '#131316' : 'linear-gradient(135deg,' + bgs[i] + ',#0b0c10)',
+borda: estado === 'Para aprovar' ? '#5a4a20' : '#1f1f24'
+}));
+return { etapas, cenas };
+}
+}
+</script>
+</body>
+</html>
