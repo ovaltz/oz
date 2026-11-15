@@ -182,7 +182,11 @@ fn esticar_motion_pelo_comeco(s: &mut Session, clipe: ClipId, delta: Tick) -> Op
             s.execute("timeline.trim", json!({"clip": clipe.0, "edge": "out", "mode": "regular", "delta": ganho.min(-delta.0)}))?;
             Ok(())
         })
-        .map_err(|e| e.to_string())
+        .map_err(|e| {
+            // nada mudou na timeline: o motion novo não serve para nada
+            let _ = std::fs::remove_file(&novo);
+            e.to_string()
+        })
         .map(|_| {
             let _ = dur;
         }),

@@ -227,7 +227,7 @@ pub fn baixar_ffmpeg() -> Result<PathBuf, String> {
     // descompacta pelo PowerShell (já vem no Windows) e acha o ffmpeg.exe lá dentro
     let destino = pasta.join("zip");
     let ok = esconder(Command::new("powershell"))
-        .args(["-NoProfile", "-Command", &format!("Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force", zip.display(), destino.display())])
+        .args(["-NoProfile", "-Command", &format!("Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force", aspas(&zip), aspas(&destino))])
         .status()
         .map_err(|e| e.to_string())?
         .success();
@@ -240,6 +240,11 @@ pub fn baixar_ffmpeg() -> Result<PathBuf, String> {
     let _ = std::fs::remove_file(&zip);
     let _ = std::fs::remove_dir_all(&destino);
     Ok(final_)
+}
+
+/// Caminho dentro de aspas simples do PowerShell (apóstrofo vira dois).
+fn aspas(p: &Path) -> String {
+    p.display().to_string().replace('\'', "''")
 }
 
 fn achar_em(dir: &Path, nome: &str) -> Option<PathBuf> {
@@ -372,7 +377,8 @@ impl Fila {
                 };
                 marcar(Estado::Convertendo(0.0));
                 avisar();
-                let r = rodar(&ffmpeg, &t, &saida, &rodando, &|p| {
+                let foi_cancelado = || trabalhos.lock().ok().and_then(|v| v.iter().find(|x| x.id == t.id).map(|x| x.estado == Estado::Cancelado)).unwrap_or(false);
+                let r = rodar(&ffmpeg, &t, &saida, &rodando, &foi_cancelado, &|p| {
                     marcar(Estado::Convertendo(p));
                     avisar();
                 });
@@ -399,13 +405,19 @@ impl Fila {
 }
 
 /// Converte um arquivo, avisando o progresso (0 a 1).
-fn rodar(ffmpeg: &Path, t: &Trabalho, saida: &Path, rodando: &Arc<Mutex<Option<(u64, Child)>>>, progresso: &dyn Fn(f32)) -> Result<(), String> {
+fn rodar(ffmpeg: &Path, t: &Trabalho, saida: &Path, rodando: &Arc<Mutex<Option<(u64, Child)>>>, cancelado: &dyn Fn() -> bool, progresso: &dyn Fn(f32)) -> Result<(), String> {
     let args = argumentos(&t.entrada, saida, t.destino, t.qualidade, t.tamanho);
     let mut filho = esconder(Command::new(ffmpeg)).args(&args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("Não consegui abrir o ffmpeg: {e}"))?;
     let out = filho.stdout.take();
     let err = filho.stderr.take();
     if let Ok(mut r) = rodando.lock() {
         *r = Some((t.id, filho));
+        // cancelado no instante entre marcar e abrir o ffmpeg: para já
+        if cancelado()
+            && let Some((_, c)) = r.as_mut()
+        {
+            let _ = c.kill();
+        }
     }
     // a duração vem no começo do stderr; o resto do stderr guarda a última linha (o erro)
     let duracao = Arc::new(Mutex::new(0.0f64));

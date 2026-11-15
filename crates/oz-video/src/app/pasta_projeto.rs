@@ -71,8 +71,10 @@ fn copiar_para(origem: &Path, pasta: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let nome = origem.file_name().ok_or("arquivo sem nome")?;
     let alvo = dir.join(nome);
-    let tam = std::fs::metadata(origem).map_err(|e| e.to_string())?.len();
-    if alvo.exists() && std::fs::metadata(&alvo).is_ok_and(|m| m.len() == tam) {
+    // mesmo arquivo = mesmo tamanho e mesma data de modificação (a cópia do Windows mantém a data)
+    let meta = std::fs::metadata(origem).map_err(|e| e.to_string())?;
+    let igual = |m: &std::fs::Metadata| m.len() == meta.len() && m.modified().ok() == meta.modified().ok();
+    if std::fs::metadata(&alvo).is_ok_and(|m| igual(&m)) {
         return Ok(alvo);
     }
     let alvo = projeto::livre(&alvo);
@@ -154,10 +156,11 @@ impl OzVideo {
             self.organizador.faltam = self.organizador.faltam.saturating_sub(1);
             match r {
                 Ok(novo) => {
-                    let n = self.sessao.history.undo.len();
+                    // trocar o arquivo pela cópia não é um passo do Ctrl+Z nem apaga o Ctrl+Y
+                    let (desfazer, refazer) = (self.sessao.history.undo.clone(), self.sessao.history.redo.clone());
                     if self.sessao.execute("media.replaceFootage", json!({"item": item.0, "path": novo.to_string_lossy()})).is_ok() {
-                        // trocar o arquivo pela cópia não é um passo do Ctrl+Z
-                        self.sessao.history.undo.truncate(n);
+                        self.sessao.history.undo = desfazer;
+                        self.sessao.history.redo = refazer;
                     }
                 }
                 Err(e) => self.aviso = Some(format!("Não consegui copiar um arquivo para a pasta do projeto: {e}")),

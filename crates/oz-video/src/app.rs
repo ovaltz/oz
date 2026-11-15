@@ -8145,6 +8145,8 @@ enum EstadoIa {
 
 struct JanelaIa {
     roteiro: String,
+    /// Modelo escolhido (ver `estilos_ia`).
+    estilo: &'static str,
     modo: ModoIa,
     /// Chave sendo digitada (a salva fica em disco, nunca na tela).
     chave_nova: String,
@@ -8160,7 +8162,7 @@ impl OzVideo {
             let tem_chave = ia::chave_salva().is_some();
             // sem chave, o caminho do site (funciona com a conta grátis)
             let modo = if tem_chave { ModoIa::Chave } else { ModoIa::Site };
-            self.ia = Some(JanelaIa { roteiro: String::new(), modo, chave_nova: String::new(), tem_chave, resposta: String::new(), copiado: false, estado: EstadoIa::Parada });
+            self.ia = Some(JanelaIa { estilo: "padrao", roteiro: String::new(), modo, chave_nova: String::new(), tem_chave, resposta: String::new(), copiado: false, estado: EstadoIa::Parada });
         }
     }
 
@@ -8208,6 +8210,23 @@ impl OzVideo {
                 });
             });
             ui.label(egui::RichText::new("Cole o roteiro. O Claude monta as cenas com as mídias do projeto, os textos, tarjas, legenda e música. Tudo fica editável, e um Ctrl+Z desfaz a montagem.").small().color(TEXTO_FRACO));
+            ui.add_space(10.0);
+            rotulo(ui, "MODELO");
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                for e in crate::estilos_ia::ESTILOS.iter() {
+                    if aba(ui, e.nome, j.estilo == e.id).on_hover_text(e.dica).clicked() && !pedindo {
+                        // campo vazio ou com o exemplo de outro modelo: põe o exemplo deste
+                        let era_exemplo = j.roteiro.trim().is_empty() || crate::estilos_ia::ESTILOS.iter().any(|x| !x.exemplo.is_empty() && x.exemplo == j.roteiro);
+                        j.estilo = e.id;
+                        if era_exemplo {
+                            j.roteiro = e.exemplo.to_string();
+                        }
+                    }
+                }
+            });
+            ui.label(egui::RichText::new(crate::estilos_ia::estilo(j.estilo).dica).small().color(TEXTO_FRACO));
             ui.add_space(10.0);
             rotulo(ui, "ROTEIRO");
             ui.add_space(4.0);
@@ -8261,7 +8280,7 @@ impl OzVideo {
                     ui.horizontal(|ui| {
                         if ui.add_enabled(roteiro_ok, egui::Button::new("Copiar pedido")).clicked() {
                             let lista = ia::midias(&self.sessao);
-                            ui.ctx().copy_text(ia::pedido_para_o_site(&j.roteiro, &lista, self.formato_atual()));
+                            ui.ctx().copy_text(ia::pedido_para_o_site(&crate::estilos_ia::com_estilo(j.estilo, &j.roteiro), &lista, self.formato_atual()));
                             j.copiado = true;
                         }
                         if ui.button("Abrir claude.ai").clicked() {
@@ -8311,7 +8330,7 @@ impl OzVideo {
             return;
         }
         if pedir_api && let Some(chave) = ia::chave_salva() {
-            let (roteiro, lista, formato) = (j.roteiro.clone(), ia::midias(&self.sessao), self.formato_atual());
+            let (roteiro, lista, formato) = (crate::estilos_ia::com_estilo(j.estilo, &j.roteiro), ia::midias(&self.sessao), self.formato_atual());
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
                 let _ = tx.send(ia::pedir_ao_claude(&chave, &roteiro, &lista, formato));

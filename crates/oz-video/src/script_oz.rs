@@ -23,14 +23,16 @@ pub struct Script {
     pub passos: Vec<Passo>,
 }
 
-/// Comandos que um script não pode usar: arquivos (abrir, salvar, apagar, exportar), janelas,
-/// preferências e o sistema.
-const BLOQUEADOS: [&str; 10] = ["file.", "app.", "prefs.", "settings.", "window.", "workspace.", "audioHardware.", "help.", "journal.", "script."];
-/// Exceções liberadas dentro de `file.`: importar mídia.
+/// Só edição do projeto: grupos de comandos que mexem na timeline, nos clipes e nos efeitos.
+/// Nada que grave arquivos (exportar, proxies, salvar), mude preferências ou janelas.
+const PERMITIDOS: [&str; 10] = ["timeline.", "clip.", "markers.", "effects.", "sequence.", "edit.", "track.", "transitions.", "keyframes.", "lumetri."];
+/// Exceções liberadas fora dos grupos: importar mídia.
 const LIBERADOS: [&str; 2] = ["file.import", "file.importAaf"];
+/// Mesmo dentro dos grupos: nada que grave arquivo ou exporte.
+const BLOQUEADOS: [&str; 4] = ["export", "render", "proxy", "Proxies"];
 
 pub fn permitido(id: &str) -> bool {
-    LIBERADOS.contains(&id) || !BLOQUEADOS.iter().any(|b| id.starts_with(b))
+    LIBERADOS.contains(&id) || (PERMITIDOS.iter().any(|p| id.starts_with(p)) && !BLOQUEADOS.iter().any(|b| id.contains(b)))
 }
 
 /// Acha o script dentro de um texto colado (com ou sem ```json e texto em volta). Aceita também
@@ -48,6 +50,9 @@ pub fn ler(texto: &str) -> Result<Script, String> {
     };
     if candidato.starts_with('[') {
         let passos: Vec<Passo> = serde_json::from_str(&candidato).map_err(|e| format!("O script veio com um erro: {e}"))?;
+        if passos.is_empty() {
+            return Err("O script não tem passos.".into());
+        }
         return Ok(Script { resumo: None, passos });
     }
     let s: Script = serde_json::from_str(&candidato).map_err(|e| format!("O script veio com um erro: {e}"))?;

@@ -11,6 +11,7 @@ mod cortes;
 mod cortes_fluxo;
 mod edicao;
 mod encoder;
+mod estilos_ia;
 mod script_oz;
 mod exportar;
 mod formatos;
