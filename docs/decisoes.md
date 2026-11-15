@@ -25,6 +25,7 @@ Decisão de produto é do dono; a IA registra.
 - **Passagem de bastão com qualidade:** toda troca de IA deixa registro completo para a próxima continuar no mesmo nível (ver "Memória do projeto" em `docs/ideias/agregador-de-ia.md`).
 - **Bloco do meio alterado → os seguintes ficam marcados "desatualizado", nada é refeito sozinho nem cobrado.** O bloco antigo continua lá, utilizável, como histórico do que deu errado; refazer só se a pessoa pedir. · Às vezes o desatualizado ainda serve para alguma coisa.
 - **Blocos são opcionais.** O chat pode fazer tudo e criar os blocos sozinho; quem quiser enxerga e mexe no fluxo.
+- **Conexões via MCP, começando pelo Magnific.** A pessoa conecta a conta dela (login OAuth); o serviço vira mais um motor ao lado dos locais, com estrelas e custo em créditos mostrado antes de gerar. O gasto é da conta da pessoa; o app nunca gasta crédito sem avisar. Outros serviços com MCP entram pela mesma porta.
 - **Chat é chat de verdade, sem escrever prompt.** A pessoa fala do jeito dela; a IA pergunta com opções clicáveis, escreve o prompt sozinha e mostra o prompt só se a pessoa quiser ver.
 - **Integração futura com o OZ Vídeo:** pedir dentro do OZ Vídeo, gerar no app novo e o resultado entrar direto na timeline.
 
