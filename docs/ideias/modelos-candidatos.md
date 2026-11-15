@@ -53,3 +53,11 @@ Regra técnica: cérebro local e gerador não cabem juntos em 12 GB. O app desca
 | Vetorização clássica (ex.: VTracer) | 🟢 | Imagem → SVG; não é IA, roda em qualquer PC |
 | Caminho "imagem → vetor": Z-Image + vetorização | 🟢 | Texto → SVG passando por imagem |
 | OmniSVG 1.1 4B (~16 GB) | 🔴 | Texto → SVG direto, Apache 2.0 |
+
+## Estrelas de qualidade (proposta da IA)
+Régua: ⭐⭐⭐⭐⭐ = empata com a referência paga do tipo (ElevenLabs, Suno, Midjourney, Kling/Veo).
+- 5: empata ou ganha · 4: perto, defeitos raros · 3: bom para uso casual
+- 2: defeitos visíveis · 1: só teste · 0: não serve (não entra na loja)
+Nota = ranking cego (Artificial Analysis) + nosso banco de testes; o dono dá a palavra final.
+Cartão mostra lado a lado: estrelas (qualidade) + selo (roda na sua máquina?) + tamanho + licença.
+Nota é por tipo de tarefa: um modelo pode ser 5 em retrato e 3 em texto na imagem.

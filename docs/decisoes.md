@@ -12,6 +12,8 @@ Decisão de produto é do dono; a IA registra.
 - **Todos os tipos já na primeira versão** (imagem, vídeo, áudio, texto e vetor).
 - **Começa com poucos modelos bons por tipo (2 ou 3)**, com o app já desenhado para todos. · Sai mais rápido e sem bugs; outros modelos entram depois. Os primeiros saem dos que o dono já baixou.
 - **Loja de modelos com download de um clique** e aviso de compatibilidade com a máquina (memória, placa de vídeo); dá para baixar mesmo com aviso.
+- **Todo modelo aprovado fica disponível para baixar**, mesmo os pesados; o selo 🟢🟡🔴 só avisa.
+- **Nota de qualidade de 0 a 5 estrelas em cada modelo**, para a pessoa escolher entre qualidade e peso. · Junto do selo de compatibilidade, a pessoa decide sabendo o que ganha e o que custa.
 - **Integração futura com o OZ Vídeo:** pedir dentro do OZ Vídeo, gerar no app novo e o resultado entrar direto na timeline.
 
 ### Como a IA propõe resolver (o dono pode mudar)
