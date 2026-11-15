@@ -689,26 +689,97 @@ pub fn tirar_transicao(s: &mut Session, clipe: ClipId, entrada: bool) -> Resulta
     exec(s, "sequence.removeTransition", json!({"transitions": [id.0]}))
 }
 
-/// Fade do áudio na borda do clipe (`entrada` = começo). `None` tira; com outro clipe encostado,
-/// vira uma transição entre os dois (constant power).
+/// Volume do silêncio no começo/fim do fade (dB).
+const SILENCIO_DB: f64 = -96.0;
+
+/// Os keyframes do volume do clipe: (tempo no clipe, dB), e a duração do clipe.
+fn keys_de_volume(s: &Session, clipe: ClipId) -> Option<(Vec<(i64, f64)>, i64, f64)> {
+    let (_, it) = s.active_sequence()?.find_item(clipe)?;
+    let dur = (it.end() - it.start).0;
+    let p = it.effect("volume").and_then(|e| e.params.get("level"));
+    // keyframes ficam no tempo da mídia (a partir do source_in): convertidos para o tempo do clipe
+    let vel = if it.speed.abs() > 1e-9 { it.speed.abs() } else { 1.0 };
+    let ks = p.map(|p| p.keyframes.iter().map(|k| (((k.time.0 - it.source_in.0) as f64 / vel).round() as i64, k.value.as_f64().unwrap_or(0.0))).collect()).unwrap_or_default();
+    let estatico = p.map_or(0.0, |p| p.value.as_f64().unwrap_or(0.0));
+    Some((ks, dur, estatico))
+}
+
+/// Os fades de rampa (entrada, saída) em ticks, se os keyframes forem só os do fade; `None` se
+/// o volume tiver outra animação (abaixar na fala, keyframes à mão).
+fn rampas(ks: &[(i64, f64)], dur: i64) -> Option<(i64, i64, f64)> {
+    if ks.is_empty() {
+        return Some((0, 0, f64::NAN));
+    }
+    let silencio = |v: f64| v <= SILENCIO_DB + 1.0;
+    let n = ks.len();
+    let fi = if n >= 2 && ks[0].0 == 0 && silencio(ks[0].1) && !silencio(ks[1].1) { ks[1].0 } else { 0 };
+    let fo = if n >= 2 && (ks[n - 1].0 - dur).abs() <= 2 && silencio(ks[n - 1].1) && !silencio(ks[n - 2].1) { dur - ks[n - 2].0 } else { 0 };
+    let esperado = if fi > 0 { 2 } else { 0 } + if fo > 0 { 2 } else { 0 };
+    let base = if fi > 0 { ks[1].1 } else { ks[n.saturating_sub(2)].1 };
+    (esperado == n).then_some((fi, fo, base))
+}
+
+/// Fade do áudio na borda do clipe (`entrada` = começo), como rampa no volume do PRÓPRIO clipe:
+/// o vizinho encostado não muda. `None` tira. Clipe com outra animação de volume (abaixar na
+/// fala) cai na transição de áudio de antes.
 pub fn fade_audio(s: &mut Session, clipe: ClipId, entrada: bool, segundos: Option<f64>) -> Resultado {
     let antiga = transicao_do_clipe(s, clipe, entrada).map(|t| t.0);
     let fps = s.active_sequence().map_or(30.0, |q| q.settings.frame_rate.num as f64 / q.settings.frame_rate.den.max(1) as f64);
+    let Some((ks, dur, estatico)) = keys_de_volume(s, clipe) else { return Err("clipe não encontrado".into()) };
+    let Some((fi, fo, base)) = rampas(&ks, dur) else {
+        // volume com outra animação: mantém o jeito antigo (transição de áudio)
+        return s
+            .edit_group("Fade de áudio", |s| {
+                if let Some(id) = antiga {
+                    s.execute("sequence.removeTransition", json!({"transitions": [id.0]}))?;
+                }
+                if let Some(seg) = segundos {
+                    let quadros = (seg * fps).round().max(2.0) as i64;
+                    s.execute("sequence.applyAudioTransition", json!({"clip": clipe.0, "edge": if entrada { "in" } else { "out" }, "effect": "constant_power", "frames": quadros}))?;
+                }
+                Ok(())
+            })
+            .map_err(|e| e.to_string());
+    };
+    let base = if base.is_nan() { estatico } else { base };
+    let novo = segundos.map_or(0, |seg| crate::regua::tick(seg).0.clamp(0, dur / 2));
+    let (fi, fo) = if entrada { (novo, fo) } else { (fi, novo) };
+    let inicio = s.active_sequence().and_then(|q| q.find_item(clipe)).map_or(0, |(_, it)| it.start.0);
     s.edit_group("Fade de áudio", |s| {
         if let Some(id) = antiga {
             s.execute("sequence.removeTransition", json!({"transitions": [id.0]}))?;
         }
-        if let Some(seg) = segundos {
-            let quadros = (seg * fps).round().max(2.0) as i64;
-            s.execute("sequence.applyAudioTransition", json!({"clip": clipe.0, "edge": if entrada { "in" } else { "out" }, "effect": "constant_power", "frames": quadros}))?;
+        if !ks.is_empty() {
+            s.execute("effects.toggleAnimation", json!({"clip": clipe.0, "effect": "volume", "param": "level", "mask": null}))?;
+        }
+        s.execute("effects.setParam", json!({"clip": clipe.0, "effect": "volume", "param": "level", "value": base, "mask": null}))?;
+        let mut pontos: Vec<(i64, f64)> = Vec::new();
+        if fi > 0 {
+            pontos.push((0, SILENCIO_DB));
+            pontos.push((fi, base));
+        }
+        if fo > 0 {
+            pontos.push((dur - fo, base));
+            pontos.push((dur, SILENCIO_DB));
+        }
+        for (t, v) in pontos {
+            s.execute("effects.setParam", json!({"clip": clipe.0, "effect": "volume", "param": "level", "value": v, "time": inicio + t, "keyframe": true, "mask": null}))?;
         }
         Ok(())
     })
     .map_err(|e| e.to_string())
 }
 
-/// Duração (s) do fade na borda do clipe, se houver.
+/// Duração (s) do fade na borda do clipe, se houver (rampa no volume ou transição antiga).
 pub fn fade_do_clipe(s: &Session, clipe: ClipId, entrada: bool) -> Option<f64> {
+    if let Some((ks, dur, _)) = keys_de_volume(s, clipe)
+        && let Some((fi, fo, _)) = rampas(&ks, dur)
+    {
+        let t = if entrada { fi } else { fo };
+        if t > 0 {
+            return Some(crate::regua::seg(Tick(t)));
+        }
+    }
     let fps = s.active_sequence().map(|q| q.settings.frame_rate.num as f64 / q.settings.frame_rate.den.max(1) as f64)?;
     transicao_do_clipe(s, clipe, entrada).map(|(_, _, q)| q as f64 / fps)
 }
@@ -979,6 +1050,32 @@ mod tests_fade_marcadores {
         for c in CorMarcador::TODAS {
             assert_eq!(CorMarcador::de_etiqueta(c.etiqueta()), c, "a cor vai e volta");
         }
+    }
+
+    #[test]
+    fn fade_mexe_so_no_proprio_clipe_mesmo_com_vizinho_encostado() {
+        let mut s = oz_motor::nova_sessao();
+        s.execute("file.openDemoProject", json!({})).unwrap();
+        let q = s.active_sequence().unwrap();
+        let (a, b) = q
+            .audio_tracks
+            .iter()
+            .find_map(|t| t.items.windows(2).find(|w| w[0].end() == w[1].start).map(|w| (w[0].id, w[1].id)))
+            .expect("dois áudios encostados no exemplo");
+        let transicoes = |s: &Session| s.active_sequence().unwrap().all_tracks().map(|t| t.transitions.len()).sum::<usize>();
+        let antes = transicoes(&s);
+        let keys_a = keys_de_volume(&s, a).unwrap().0;
+        fade_audio(&mut s, b, true, Some(1.0)).unwrap();
+        assert!(transicoes(&s) <= antes, "nenhuma transição nova");
+        assert!(transicao_do_clipe(&s, b, true).is_none(), "sem transição entre os dois");
+        assert_eq!(keys_de_volume(&s, a).unwrap().0, keys_a, "o vizinho não muda");
+        assert!((fade_do_clipe(&s, b, true).unwrap() - 1.0).abs() < 0.05);
+        fade_audio(&mut s, b, false, Some(0.5)).unwrap();
+        assert!((fade_do_clipe(&s, b, true).unwrap() - 1.0).abs() < 0.05, "a entrada fica");
+        assert!((fade_do_clipe(&s, b, false).unwrap() - 0.5).abs() < 0.05);
+        fade_audio(&mut s, b, true, None).unwrap();
+        assert!(fade_do_clipe(&s, b, true).is_none());
+        assert!((fade_do_clipe(&s, b, false).unwrap() - 0.5).abs() < 0.05, "a saída fica");
     }
 
     #[test]

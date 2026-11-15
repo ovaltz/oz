@@ -1,7 +1,7 @@
 # Anotações do dono testando a 0.1.11
 
 ## Áudio
-- [ ] **Fade de entrada/saída mexe no áudio vizinho.** Com outro clipe encostado, o fade vira uma transição entre os dois (crossfade, `edicao::fade_audio` → `sequence.applyAudioTransition`), então o clipe de antes também abaixa. O dono quer ajustar só um clipe. **Caminho:** fazer o fade como rampa no volume do próprio clipe (keyframes do efeito `volume`/`level` no começo e no fim), sem transição; deixar o crossfade só como opção à parte (ex.: transição de áudio na aba Transições ou chave "Misturar com o vizinho").
+- [x] **Fade de entrada/saída mexe no áudio vizinho.** **Feito:** o fade virou rampa no volume do próprio clipe (keyframes do `volume/level`); o vizinho não muda. Clipe com o volume já animado (abaixar na fala) continua com a transição antiga. Ressalva: aparar o clipe depois não leva a rampa da saída junto (refazer o fade). Com outro clipe encostado, o fade vira uma transição entre os dois (crossfade, `edicao::fade_audio` → `sequence.applyAudioTransition`), então o clipe de antes também abaixa. O dono quer ajustar só um clipe. **Caminho:** fazer o fade como rampa no volume do próprio clipe (keyframes do efeito `volume`/`level` no começo e no fim), sem transição; deixar o crossfade só como opção à parte (ex.: transição de áudio na aba Transições ou chave "Misturar com o vizinho").
 
 ## Timeline
 - [ ] **Miniatura no clipe** (como no CapCut): imagem do conteúdo dentro do clipe na timeline (vídeo em tiras de quadros, imagem, e quadro do motion), porque o nome do arquivo nem sempre diz o que é. Hoje o clipe mostra só o nome cortado (print do dono).
