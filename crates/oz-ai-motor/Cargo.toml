@@ -20,6 +20,8 @@ sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 ureq = { version = "3.5", default-features = false, features = ["native-tls"] }
 # Chave de API guardada no Gerenciador de Credenciais do Windows.
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
+# Para o servidor do Ollama não herdar a saída do terminal (ver cerebro_local::garantir_ligado).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
 
 [target.'cfg(not(windows))'.dependencies]
 ureq = { version = "3.5", default-features = false, features = ["rustls", "platform-verifier"] }

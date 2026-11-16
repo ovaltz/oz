@@ -82,6 +82,7 @@ pub fn garantir_ligado(endereco: &str) -> bool {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     crate::comfy::esconder_janela(&mut cmd);
+    nao_herdar_terminal();
     if cmd.spawn().is_err() {
         return false;
     }
@@ -93,6 +94,26 @@ pub fn garantir_ligado(endereco: &str) -> bool {
         std::thread::sleep(Duration::from_millis(500));
     }
     false
+}
+
+/// O `ollama serve` fica rodando depois que o `oz-ai` termina. No Windows, um processo novo herda
+/// as saídas "herdáveis" do terminal; se a saída do `oz-ai` for um cano (`| Out-String`), o cano
+/// nunca fecha e o comando parece travar (relatório do PC, 2026-11-16). Marca as saídas padrão
+/// deste processo como não herdáveis antes de ligar o servidor.
+fn nao_herdar_terminal() {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+        use windows_sys::Win32::System::Console::{
+            GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+        };
+        for qual in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+            let h = GetStdHandle(qual);
+            if !h.is_null() {
+                SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0);
+            }
+        }
+    }
 }
 
 /// Converte as ferramentas do formato da Anthropic para o do Ollama (função com `parameters`).
