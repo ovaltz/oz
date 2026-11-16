@@ -17,6 +17,7 @@ import {
 import { BlocoOZ } from "./blocos";
 import { Chat } from "./Chat";
 import { aplicarEvento, type ItemFila } from "./motor";
+import { Loja } from "./Loja";
 import { PainelMotor, type FaseComfy } from "./PainelMotor";
 import {
   dentroDoApp,
@@ -44,6 +45,7 @@ function Tela() {
   const [detalheFase, setDetalheFase] = useState("");
   const [fila, setFila] = useState<ItemFila[]>([]);
   const [painelAberto, setPainelAberto] = useState(false);
+  const [lojaAberta, setLojaAberta] = useState(false);
   const { screenToFlowPosition } = useReactFlow();
 
   const ligar = useCallback(() => {
@@ -182,6 +184,7 @@ function Tela() {
 
       <div className="flutuante ferramentas" role="toolbar" aria-label="Ferramentas">
         <button onClick={adicionarNota}>Nota</button>
+        <button onClick={() => setLojaAberta(true)}>Modelos</button>
         <label className="botao">
           Subir arquivo
           <input
@@ -221,6 +224,8 @@ function Tela() {
           <div className="fraco">ou use “Subir arquivo”. Ligue um bloco ao outro para dar contexto.</div>
         </div>
       )}
+
+      {lojaAberta && <Loja fila={fila} aoFechar={() => setLojaAberta(false)} />}
 
       <Chat resumoDaTela={() => resumoDaTela(blocos, ligacoes)} />
     </div>

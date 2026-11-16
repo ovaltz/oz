@@ -3,7 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use oz_ai_motor::{
-    aria2, cerebro, cofre, comfy, comfy_api, config::Config, download, maquina, memoria,
+    aria2, cerebro, cofre, comfy, comfy_api, config::Config, download, loja, maquina, memoria,
     pasta_modelos, tela,
 };
 use serde::Serialize;
@@ -262,6 +262,15 @@ fn aria2_estado(app: AppHandle) -> EstadoAria2 {
     }
 }
 
+/// O aria2c a usar; sem nenhum no computador, instala a versão oficial (conferida) antes.
+fn aria2_para_uso(lugares: &aria2::Lugares, dados: Option<&Path>) -> Result<PathBuf, String> {
+    if let Some((p, _)) = aria2::localizar(lugares) {
+        return Ok(p);
+    }
+    let dados = dados.ok_or("sem pasta de dados do app")?;
+    aria2::instalar(dados).map_err(|e| format!("Não consegui instalar o aria2: {e}"))
+}
+
 /// Começa um download em segundo plano; o andamento chega à tela pelo evento "download".
 #[tauri::command]
 fn download_iniciar(
@@ -294,20 +303,12 @@ fn download_iniciar(
                 },
             );
         };
-        // Sem aria2c no computador: instala a versão oficial (conferida) antes de baixar.
-        let aria2c = match aria2::localizar(&lugares) {
-            Some((p, _)) => p,
-            None => match dados
-                .ok_or_else(|| "sem pasta de dados do app".to_string())
-                .and_then(|d| aria2::instalar(&d))
-            {
-                Ok(p) => p,
-                Err(motivo) => {
-                    let motivo = format!("Não consegui instalar o aria2: {motivo}");
-                    enviar(None, Some(download::Fim::Falhou { motivo }));
-                    return;
-                }
-            },
+        let aria2c = match aria2_para_uso(&lugares, dados.as_deref()) {
+            Ok(p) => p,
+            Err(motivo) => {
+                enviar(None, Some(download::Fim::Falhou { motivo }));
+                return;
+            }
         };
         let fim = download::baixar(&aria2c, &url, &pasta, &nome, |p| enviar(Some(p), None));
         enviar(None, Some(fim));
@@ -525,6 +526,81 @@ async fn arquivo_guardar(
         .map_err(|e| e.to_string())?
 }
 
+// ---------- Loja de modelos ----------
+
+#[derive(Serialize)]
+struct ItemLoja {
+    pacote: loja::Pacote,
+    tamanho_mb: u64,
+    situacao: loja::NaMaquina,
+}
+
+#[tauri::command]
+async fn loja_listar(app: AppHandle) -> Result<Vec<ItemLoja>, String> {
+    let pasta = pasta_modelos_atual(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let m = maquina::detectar();
+        loja::situacao(&pasta, &m)
+            .into_iter()
+            .map(|(p, s)| ItemLoja {
+                tamanho_mb: p.tamanho_mb(),
+                pacote: p,
+                situacao: s,
+            })
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Baixa, um por vez, os arquivos que faltam de um pacote da Loja. Cada arquivo aparece na fila
+/// de downloads (evento "download") e cai direto na subpasta certa.
+#[tauri::command]
+fn loja_instalar(app: AppHandle, id: String) -> Result<(), String> {
+    let pasta = pasta_modelos_atual(&app)?;
+    let pacote = loja::catalogo()
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or("Pacote não encontrado.")?;
+    let c = ler_config(&app);
+    let lugares = lugares_aria2(&app, &c);
+    let dados = pasta_dados(&app);
+    std::thread::spawn(move || {
+        let presentes = pasta_modelos::ler(&pasta).unwrap_or_default();
+        let faltam = loja::na_maquina(&pacote, &maquina::detectar(), &presentes).faltam;
+        for a in faltam {
+            let id_arq = format!("{}:{}", pacote.id, a.nome);
+            let enviar = |progresso, fim| {
+                let _ = app.emit(
+                    "download",
+                    EventoDownload {
+                        id: id_arq.clone(),
+                        nome: a.nome.clone(),
+                        progresso,
+                        fim,
+                    },
+                );
+            };
+            let aria2c = match aria2_para_uso(&lugares, dados.as_deref()) {
+                Ok(p) => p,
+                Err(motivo) => {
+                    enviar(None, Some(download::Fim::Falhou { motivo }));
+                    return;
+                }
+            };
+            let fim = download::baixar(&aria2c, &a.url, &pasta.join(&a.pasta), &a.nome, |p| {
+                enviar(Some(p), None)
+            });
+            let falhou = matches!(fim, download::Fim::Falhou { .. });
+            enviar(None, Some(fim));
+            if falhou {
+                return;
+            }
+        }
+    });
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         // Só uma cópia do app aberta: abrir de novo traz a janela que já existe para a frente
@@ -555,7 +631,9 @@ fn main() {
             chat_enviar,
             tela_ler,
             tela_salvar,
-            arquivo_guardar
+            arquivo_guardar,
+            loja_listar,
+            loja_instalar
         ])
         .build(tauri::generate_context!())
         .expect("não consegui abrir o OZ AI Studio")

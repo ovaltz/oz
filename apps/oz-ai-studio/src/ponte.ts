@@ -234,3 +234,56 @@ export async function urlDoArquivo(pastaProjeto: string, relativo: string): Prom
   const { convertFileSrc } = await import("@tauri-apps/api/core");
   return convertFileSrc(`${pastaProjeto}\\${relativo.replaceAll("/", "\\")}`);
 }
+
+// ---------- Loja de modelos ----------
+
+export type Selo = "verde" | "amarelo" | "vermelho";
+
+export interface ArquivoLoja {
+  url: string;
+  pasta: string;
+  nome: string;
+  tamanho_mb: number;
+}
+
+export interface Pacote {
+  id: string;
+  nome: string;
+  tipo: string;
+  descricao: string;
+  estrelas: number;
+  estrelas_medidas: boolean;
+  licenca: string;
+  uso_comercial: boolean | null;
+  alternativa?: string | null;
+  arquivos: ArquivoLoja[];
+}
+
+export interface ItemLoja {
+  pacote: Pacote;
+  tamanho_mb: number;
+  situacao: { selo: Selo; faltam: ArquivoLoja[]; faltam_mb: number; instalado: boolean };
+}
+
+const ex = (id: string, nome: string, tipo: string, estrelas: number, selo: Selo, mb: number, instalado = false, alternativa?: string): ItemLoja => ({
+  pacote: { id, nome, tipo, descricao: "Exemplo do modo navegador.", estrelas, estrelas_medidas: false, licenca: "Apache-2.0", uso_comercial: true, alternativa, arquivos: [] },
+  tamanho_mb: mb,
+  situacao: { selo, faltam: [], faltam_mb: instalado ? 0 : mb, instalado },
+});
+const EXEMPLO_LOJA: ItemLoja[] = [
+  ex("z-image-turbo", "Z-Image Turbo", "imagem", 4, "verde", 11605),
+  ex("flux2-klein-4b", "FLUX.2 Klein 4B", "imagem", 3, "verde", 15385),
+  ex("wan22-5b", "Wan 2.2 5B", "video", 3, "verde", 17304),
+  ex("minimax-h3", "MiniMax H3", "video", 5, "vermelho", 53293, true, "wan22-5b"),
+  ex("ace-step-15", "ACE-Step 1.5 Turbo", "musica", 4, "verde", 9561),
+];
+
+export async function listarLoja(): Promise<ItemLoja[]> {
+  if (!dentroDoApp()) return EXEMPLO_LOJA;
+  return chamar<ItemLoja[]>("loja_listar");
+}
+
+export async function instalarDaLoja(id: string): Promise<void> {
+  if (!dentroDoApp()) return;
+  return chamar<void>("loja_instalar", { id });
+}

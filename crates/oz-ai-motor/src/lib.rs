@@ -8,6 +8,7 @@
 //! - [`cofre`]: guarda a chave de API no cofre do Windows;
 //! - [`memoria`]: a memória do projeto (`projeto.md`) e o histórico (`conversa.md`);
 //! - [`tela`]: guarda a tela infinita do projeto (`tela.json`) e os arquivos soltos nela;
+//! - [`loja`]: catálogo curado de modelos (estrelas, selo, licença, arquivos) e o que falta baixar;
 //! - [`aria2`]: acha o aria2c (do OZ Downloader, do sistema ou do app) e instala se faltar;
 //! - [`download`]: downloads rápidos com o aria2c (vários pedaços ao mesmo tempo, retomada);
 //! - [`comfy`]: achar o ComfyUI já instalado e ligá-lo escondido, usando a nossa pasta de modelos;
@@ -21,6 +22,7 @@ pub mod comfy;
 pub mod comfy_api;
 pub mod config;
 pub mod download;
+pub mod loja;
 pub mod maquina;
 pub mod memoria;
 pub mod pasta_modelos;

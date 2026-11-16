@@ -22,6 +22,7 @@
   `docs/testes/oz-ai-studio-fase2.md`.
 - **Testes no PC do dono (15–16/11), em dupla com o Claude do PC** (`docs/testes/relatorios/`): ComfyUI portátil v0.45.0 em `C:\OZ AI Studio\ComfyUI_windows_portable`, modelos em `C:\OZ AI Studio\Modelos` (organizados pelo app), Comfy Desktop removido; fase 2 passou; BUG-0016 e BUG-0017 corrigidos, falta o dono conferir. Verificação automática de hora em hora puxa os relatórios do PC.
 - **Fase 3 (cérebro do chat) pronta, falta testar no PC com chave de API:** Claude Opus/Sonnet/Haiku 5.5 por chave de API (guardada no cofre do Windows), seletor de modelo no próprio chat (troca na hora), resposta aos poucos, o chat lê o que está na tela (notas, textos, nomes, ligações), memória `projeto.md` (8 seções, atualizada pelo Haiku a cada resposta) e `conversa.md`, em `Documentos\OZ AI Studio\Projetos\Novo projeto`. Roteiro: `docs/testes/oz-ai-studio-fase3.md`. Motor: 56 testes; tela: 23.
+- **Tela salva no projeto** (`tela.json` + cópias em `arquivos/`) e **Loja de modelos** (botão Modelos: busca, filtros, estrelas, selo, baixar com um clique, aviso de modelo pesado com sugestão). Falta testar no PC. Motor: 63 testes; tela: 29.
 - Próximos marcos: (4) primeiro motor (voz)
   + bancada de testes com estrelas. Pendente: termos da Anthropic sobre assinatura Pro/Max.
 - Nome provisório: OZ AI Studio.

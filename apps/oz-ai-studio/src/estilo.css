@@ -167,3 +167,32 @@ button, input, textarea { font: inherit; color: inherit; }
 .chat-chave input { height: 36px; background: var(--campo); border: 1px solid #2a2a30 !important; border-radius: 8px; padding: 0 10px; }
 .chat-chave button { width: auto !important; height: 36px !important; justify-self: start; padding: 0 14px; }
 .chat form button:disabled { opacity: 0.4; cursor: default; }
+
+/* Loja de modelos */
+.loja-fundo { position: absolute; inset: 0; z-index: 20; background: #000000a6; display: grid; place-items: center; }
+.loja {
+  position: relative; width: min(1040px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow-y: auto;
+  background: var(--painel); border: 1px solid var(--borda); border-radius: 18px; padding: 24px; display: grid; gap: 16px;
+  box-shadow: 0 20px 60px #000000a0;
+}
+.loja header { display: flex; justify-content: space-between; align-items: flex-start; }
+.loja h2 { margin: 0 0 4px; font-size: 22px; font-weight: 600; }
+.loja-filtros { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.loja-filtros input { height: 36px; width: 240px; background: var(--campo); border: 1px solid #2a2a30; border-radius: 8px; padding: 0 10px; outline: none; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips button { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid #2a2a30; background: transparent; color: var(--fraco); cursor: pointer; }
+.chips button.ativo { background: var(--texto); color: var(--fundo); border-color: var(--texto); font-weight: 600; }
+.loja-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.cartao-modelo { background: var(--campo); border: 1px solid #1f1f24; border-radius: 14px; padding: 14px; display: grid; gap: 8px; align-content: start; }
+.cartao-modelo button, .aviso-pesado button {
+  height: 36px; border-radius: 8px; border: 1px solid #2a2a30; background: transparent; cursor: pointer; padding: 0 14px;
+}
+.cartao-modelo button.primario, .aviso-pesado button.primario { background: var(--texto); color: var(--fundo); border: 0; font-weight: 600; }
+.cartao-modelo button:disabled { opacity: 0.6; cursor: default; }
+.aviso-pesado {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100% - 32px));
+  background: #18181c; border: 1px solid #3a3a40; border-radius: 16px; padding: 22px; display: grid; gap: 12px;
+  box-shadow: 0 16px 40px #000000c0;
+}
+.sugestao { border: 1px solid #2a2a30; border-radius: 12px; padding: 12px; display: grid; gap: 4px; background: var(--campo); }
+.aviso-pesado .linha { justify-content: flex-end; flex-wrap: wrap; }

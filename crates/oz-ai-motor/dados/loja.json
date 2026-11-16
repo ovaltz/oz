@@ -1,0 +1,86 @@
+{
+  "versao": 1,
+  "pacotes": [
+    {
+      "id": "z-image-turbo",
+      "nome": "Z-Image Turbo",
+      "tipo": "imagem",
+      "descricao": "Imagens bonitas e rápidas (8 passos). Ótimo para começar.",
+      "estrelas": 4,
+      "estrelas_medidas": false,
+      "licenca": "Apache-2.0",
+      "uso_comercial": true,
+      "requisitos": { "vram_mb": 8192, "ram_mb": 16384 },
+      "arquivos": [
+        { "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors", "pasta": "diffusion_models", "nome": "z_image_turbo_int8_convrot.safetensors", "tamanho_mb": 5914 },
+        { "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors", "pasta": "text_encoders", "nome": "qwen_3_4b_fp8_mixed.safetensors", "tamanho_mb": 5371 },
+        { "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors", "pasta": "vae", "nome": "ae.safetensors", "tamanho_mb": 320 }
+      ]
+    },
+    {
+      "id": "flux2-klein-4b",
+      "nome": "FLUX.2 Klein 4B",
+      "tipo": "imagem",
+      "descricao": "Imagem e edição de imagem, leve e rápido (4 passos).",
+      "estrelas": 3,
+      "estrelas_medidas": false,
+      "licenca": "Apache-2.0",
+      "uso_comercial": true,
+      "requisitos": { "vram_mb": 10240, "ram_mb": 16384 },
+      "arquivos": [
+        { "url": "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/resolve/main/split_files/diffusion_models/flux-2-klein-4b.safetensors", "pasta": "diffusion_models", "nome": "flux-2-klein-4b.safetensors", "tamanho_mb": 7392 },
+        { "url": "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/resolve/main/split_files/text_encoders/qwen_3_4b.safetensors", "pasta": "text_encoders", "nome": "qwen_3_4b.safetensors", "tamanho_mb": 7672 },
+        { "url": "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/resolve/main/split_files/vae/flux2-vae.safetensors", "pasta": "vae", "nome": "flux2-vae.safetensors", "tamanho_mb": 321 }
+      ]
+    },
+    {
+      "id": "wan22-5b",
+      "nome": "Wan 2.2 5B",
+      "tipo": "video",
+      "descricao": "Vídeo a partir de texto ou de uma imagem. O mais indicado para placas de 12 GB.",
+      "estrelas": 3,
+      "estrelas_medidas": false,
+      "licenca": "Apache-2.0",
+      "uso_comercial": true,
+      "requisitos": { "vram_mb": 11264, "ram_mb": 16384 },
+      "arquivos": [
+        { "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors", "pasta": "diffusion_models", "nome": "wan2.2_ti2v_5B_fp16.safetensors", "tamanho_mb": 9536 },
+        { "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors", "pasta": "text_encoders", "nome": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "tamanho_mb": 6424 },
+        { "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors", "pasta": "vae", "nome": "wan2.2_vae.safetensors", "tamanho_mb": 1344 }
+      ]
+    },
+    {
+      "id": "minimax-h3",
+      "nome": "MiniMax H3",
+      "tipo": "video",
+      "descricao": "Vídeo com áudio junto, do quadro inicial ao final. O melhor modelo aberto de vídeo hoje, mas muito pesado.",
+      "estrelas": 5,
+      "estrelas_medidas": false,
+      "licenca": "Própria (ler antes de uso comercial)",
+      "uso_comercial": null,
+      "alternativa": "wan22-5b",
+      "requisitos": { "vram_mb": 24576, "ram_mb": 32768 },
+      "arquivos": [
+        { "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors", "pasta": "diffusion_models", "nome": "minimax_h3_fl2va_pruned_int8_convrot.safetensors", "tamanho_mb": 19999 },
+        { "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors", "pasta": "loras", "nome": "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors", "tamanho_mb": 1866 },
+        { "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "pasta": "text_encoders", "nome": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "tamanho_mb": 25884 },
+        { "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_audio_vae_fp32.safetensors", "pasta": "vae", "nome": "minimax_h3_audio_vae_fp32.safetensors", "tamanho_mb": 577 },
+        { "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_video_vae_fp16.safetensors", "pasta": "vae", "nome": "minimax_h3_video_vae_fp16.safetensors", "tamanho_mb": 4967 }
+      ]
+    },
+    {
+      "id": "ace-step-15",
+      "nome": "ACE-Step 1.5 Turbo",
+      "tipo": "musica",
+      "descricao": "Música com voz cantada a partir de letra e estilo, até alguns minutos.",
+      "estrelas": 4,
+      "estrelas_medidas": false,
+      "licenca": "Apache-2.0",
+      "uso_comercial": true,
+      "requisitos": { "vram_mb": 8192, "ram_mb": 16384 },
+      "arquivos": [
+        { "url": "https://huggingface.co/Comfy-Org/ACE-Step-1.5/resolve/main/checkpoints/ace_step_1.5_turbo_aio.safetensors", "pasta": "checkpoints", "nome": "ace_step_1.5_turbo_aio.safetensors", "tamanho_mb": 9561 }
+      ]
+    }
+  ]
+}
