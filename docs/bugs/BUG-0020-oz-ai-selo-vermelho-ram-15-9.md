@@ -1,6 +1,6 @@
 ﻿# BUG-0020 — OZ AI Studio: selo "Pesado demais" para tudo na 3060 com 16 GB
 
-- **Status:** corrigido (falta conferir no PC)
+- **Status:** corrigido e conferido no PC (2026-11-16)
 - **Aberto em:** 2026-11-16 · por: PC
 - **Corrigido em:** 2026-11-16 · por: sessão da nuvem
 - **Módulo:** outro (oz-ai-motor, selo)

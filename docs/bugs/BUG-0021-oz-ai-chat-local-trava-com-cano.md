@@ -1,6 +1,6 @@
 # BUG-0021 — OZ AI Studio: `oz-ai chat local` parece travar com a saída num cano
 
-- **Status:** corrigido (falta conferir no PC)
+- **Status:** corrigido e conferido no PC (2026-11-16)
 - **Aberto em:** 2026-11-16 · por: PC (relatório `2026-11-16-0500-pc.md`)
 - **Corrigido em:** 2026-11-16 · por: sessão da nuvem
 - **Módulo:** motor (oz-ai-motor, cerebro_local) — só pela linha de comando

@@ -1,6 +1,6 @@
 # BUG-0018 — OZ AI Studio: tela não abre no Windows (`chat.ts` × `Chat.tsx`)
 
-- **Status:** corrigido (falta conferir no PC)
+- **Status:** corrigido e conferido no PC (2026-11-16)
 - **Aberto em:** 2026-11-15 · por: PC (teste do marco 3)
 - **Corrigido em:** 2026-11-16 · por: sessão da nuvem
 - **Módulo:** interface (OZ AI Studio)
