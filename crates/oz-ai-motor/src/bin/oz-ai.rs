@@ -191,6 +191,7 @@ fn achar_ou_instalar_aria2(dados: Option<&Path>) -> ExitCode {
 
 fn chat(modelo: &str, mensagem: &str) -> ExitCode {
     if let Some(local) = modelo.strip_prefix("local:") {
+        oz_ai_motor::cerebro_local::garantir_ligado(oz_ai_motor::cerebro_local::ENDERECO_PADRAO);
         let msgs = [cerebro::Mensagem {
             papel: cerebro::Papel::Pessoa,
             texto: mensagem.to_string(),
