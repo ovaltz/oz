@@ -1,0 +1,484 @@
+//! O cérebro do chat: conversa com o Claude pela API da Anthropic (HTTP direto; não há SDK
+//! oficial para Rust). A resposta chega aos poucos (streaming), para a tela mostrar enquanto o
+//! Claude escreve.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader};
+
+pub const URL: &str = "https://api.anthropic.com/v1/messages";
+pub const VERSAO_API: &str = "2026-10-21";
+/// Se o Claude recusar por política, a própria API tenta de novo num modelo adequado.
+pub const BETA_FALLBACK: &str = "server-side-fallback-2026-07-01";
+
+/// Modelos que a pessoa escolhe no seletor do chat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Modelo {
+    Opus,
+    Sonnet,
+    Haiku,
+}
+
+impl Modelo {
+    pub const TODOS: [Modelo; 3] = [Modelo::Opus, Modelo::Sonnet, Modelo::Haiku];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Modelo::Opus => "claude-opus-5-5",
+            Modelo::Sonnet => "claude-sonnet-5-5",
+            Modelo::Haiku => "claude-haiku-5-5",
+        }
+    }
+
+    pub fn nome(self) -> &'static str {
+        match self {
+            Modelo::Opus => "Claude Opus 5.5",
+            Modelo::Sonnet => "Claude Sonnet 5.5",
+            Modelo::Haiku => "Claude Haiku 5.5",
+        }
+    }
+
+    /// Frase curta para o seletor.
+    pub fn descricao(self) -> &'static str {
+        match self {
+            Modelo::Opus => "O mais capaz. Melhor para criar e planejar.",
+            Modelo::Sonnet => "Rápido e esperto. Bom para o dia a dia.",
+            Modelo::Haiku => "O mais rápido e barato. Bom para pedidos simples.",
+        }
+    }
+
+    /// Esforço de raciocínio para conversa: o padrão do Opus (médio); baixo nos outros.
+    fn esforco(self) -> &'static str {
+        match self {
+            Modelo::Opus => "medium",
+            Modelo::Sonnet | Modelo::Haiku => "low",
+        }
+    }
+
+    /// O Haiku não tem a troca automática em caso de recusa.
+    fn tem_fallback(self) -> bool {
+        !matches!(self, Modelo::Haiku)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Papel {
+    Pessoa,
+    Ia,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mensagem {
+    pub papel: Papel,
+    pub texto: String,
+}
+
+/// Monta o corpo do pedido à API.
+pub fn montar_pedido(modelo: Modelo, sistema: &str, mensagens: &[Mensagem], stream: bool) -> Value {
+    let msgs: Vec<Value> = mensagens
+        .iter()
+        .filter(|m| !m.texto.trim().is_empty())
+        .map(|m| {
+            json!({
+                "role": match m.papel { Papel::Pessoa => "user", Papel::Ia => "assistant" },
+                "content": m.texto,
+            })
+        })
+        .collect();
+    let mut pedido = json!({
+        "model": modelo.id(),
+        "max_tokens": if stream { 32000 } else { 8000 },
+        "system": sistema,
+        "messages": msgs,
+        "output_config": { "effort": modelo.esforco() },
+    });
+    if stream {
+        pedido["stream"] = json!(true);
+    }
+    if modelo.tem_fallback() {
+        pedido["fallbacks"] = json!("default");
+    }
+    pedido
+}
+
+/// O que vem de cada evento do streaming que interessa à tela.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Evento {
+    /// Modelo que de fato respondeu (pode ser outro, se houve troca por recusa).
+    Inicio {
+        modelo: String,
+    },
+    Texto(String),
+    Fim {
+        motivo: String,
+    },
+    Erro(String),
+}
+
+/// Lê o streaming (SSE) linha a linha. Só as linhas `data:` importam.
+pub fn ler_linha_sse(linha: &str) -> Option<Evento> {
+    let dados = linha.strip_prefix("data:")?.trim();
+    let v: Value = serde_json::from_str(dados).ok()?;
+    match v["type"].as_str()? {
+        "message_start" => Some(Evento::Inicio {
+            modelo: v["message"]["model"].as_str().unwrap_or("").to_string(),
+        }),
+        "content_block_delta" if v["delta"]["type"] == "text_delta" => Some(Evento::Texto(
+            v["delta"]["text"].as_str().unwrap_or("").to_string(),
+        )),
+        "message_delta" => v["delta"]["stop_reason"].as_str().map(|m| Evento::Fim {
+            motivo: m.to_string(),
+        }),
+        "error" => Some(Evento::Erro(texto_erro(&v))),
+        _ => None,
+    }
+}
+
+fn texto_erro(v: &Value) -> String {
+    let tipo = v["error"]["type"].as_str().unwrap_or("");
+    let msg = v["error"]["message"]
+        .as_str()
+        .unwrap_or("erro desconhecido");
+    match tipo {
+        "overloaded_error" => {
+            "O Claude está sobrecarregado agora. Tente de novo em instantes ou troque de modelo."
+                .into()
+        }
+        _ => format!("Erro do Claude: {msg}"),
+    }
+}
+
+/// Explica em português um erro HTTP da API.
+pub fn explicar_status(status: u16, corpo: &str) -> String {
+    let msg = serde_json::from_str::<Value>(corpo)
+        .ok()
+        .and_then(|v| v["error"]["message"].as_str().map(str::to_string))
+        .unwrap_or_default();
+    match status {
+        401 => "A chave de API não foi aceita. Confira se copiou inteira ou gere outra no console da Anthropic.".into(),
+        403 => "Esta chave não tem permissão para esse modelo.".into(),
+        429 => "Limite de uso atingido nessa conta. Espere um pouco ou troque de modelo.".into(),
+        529 => "O Claude está sobrecarregado agora. Tente de novo em instantes.".into(),
+        400 if msg.contains("credit") => "Sem créditos na conta da API. Adicione créditos no console da Anthropic.".into(),
+        _ => format!("Erro {status} da API{}", if msg.is_empty() { String::new() } else { format!(": {msg}") }),
+    }
+}
+
+/// Resultado de uma resposta completa.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Resposta {
+    pub texto: String,
+    pub modelo: String,
+    pub motivo: String,
+}
+
+fn agente() -> ureq::Agent {
+    let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier);
+    #[cfg(windows)]
+    let tls = tls.provider(ureq::tls::TlsProvider::NativeTls);
+    ureq::Agent::config_builder()
+        .tls_config(tls.build())
+        .http_status_as_error(false)
+        .timeout_global(Some(std::time::Duration::from_secs(600)))
+        .build()
+        .into()
+}
+
+/// Envia o pedido e lê a resposta aos poucos, chamando `ao_texto` a cada pedaço de texto.
+/// Bloqueia até terminar: chamar fora da thread da tela.
+pub fn conversar(
+    url: &str,
+    chave: &str,
+    pedido: &Value,
+    mut ao_texto: impl FnMut(&str),
+) -> Result<Resposta, String> {
+    let mut req = agente()
+        .post(url)
+        .header("x-api-key", chave)
+        .header("anthropic-version", VERSAO_API)
+        .header("content-type", "application/json");
+    if pedido.get("fallbacks").is_some() {
+        req = req.header("anthropic-beta", BETA_FALLBACK);
+    }
+    let resposta = req
+        .send(pedido.to_string())
+        .map_err(|e| format!("Sem conexão com a Anthropic: {e}"))?;
+    let status = resposta.status().as_u16();
+    let mut corpo = resposta.into_body();
+    if status != 200 {
+        let texto = corpo.read_to_string().unwrap_or_default();
+        return Err(explicar_status(status, &texto));
+    }
+    let mut final_ = Resposta {
+        texto: String::new(),
+        modelo: String::new(),
+        motivo: String::new(),
+    };
+    for linha in BufReader::new(corpo.as_reader()).lines() {
+        let linha = linha.map_err(|e| format!("A conexão caiu no meio da resposta: {e}"))?;
+        match ler_linha_sse(&linha) {
+            Some(Evento::Inicio { modelo }) => final_.modelo = modelo,
+            Some(Evento::Texto(t)) => {
+                ao_texto(&t);
+                final_.texto.push_str(&t);
+            }
+            Some(Evento::Fim { motivo }) => final_.motivo = motivo,
+            Some(Evento::Erro(e)) => return Err(e),
+            None => {}
+        }
+    }
+    if final_.motivo == "refusal" && final_.texto.trim().is_empty() {
+        final_.texto = "Não posso ajudar com esse pedido.".into();
+    }
+    Ok(final_)
+}
+
+/// Pedido simples, sem streaming, devolvendo o texto (usado para atualizar a memória).
+pub fn perguntar(url: &str, chave: &str, pedido: &Value) -> Result<String, String> {
+    let mut req = agente()
+        .post(url)
+        .header("x-api-key", chave)
+        .header("anthropic-version", VERSAO_API)
+        .header("content-type", "application/json");
+    if pedido.get("fallbacks").is_some() {
+        req = req.header("anthropic-beta", BETA_FALLBACK);
+    }
+    let resposta = req.send(pedido.to_string()).map_err(|e| e.to_string())?;
+    let status = resposta.status().as_u16();
+    let texto = resposta
+        .into_body()
+        .read_to_string()
+        .map_err(|e| e.to_string())?;
+    if status != 200 {
+        return Err(explicar_status(status, &texto));
+    }
+    let v: Value = serde_json::from_str(&texto).map_err(|e| e.to_string())?;
+    if v["stop_reason"] == "refusal" {
+        return Err("recusado".into());
+    }
+    Ok(v["content"]
+        .as_array()
+        .map(|blocos| {
+            blocos
+                .iter()
+                .filter(|b| b["type"] == "text")
+                .filter_map(|b| b["text"].as_str())
+                .collect::<Vec<_>>()
+                .join("")
+        })
+        .unwrap_or_default())
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    fn msgs() -> Vec<Mensagem> {
+        vec![
+            Mensagem {
+                papel: Papel::Pessoa,
+                texto: "oi".into(),
+            },
+            Mensagem {
+                papel: Papel::Ia,
+                texto: "  ".into(),
+            },
+            Mensagem {
+                papel: Papel::Ia,
+                texto: "olá!".into(),
+            },
+            Mensagem {
+                papel: Papel::Pessoa,
+                texto: "faz uma vinheta".into(),
+            },
+        ]
+    }
+
+    #[test]
+    fn pedido_do_opus() {
+        let p = montar_pedido(Modelo::Opus, "sistema", &msgs(), true);
+        assert_eq!(p["model"], "claude-opus-5-5");
+        assert_eq!(p["stream"], true);
+        assert_eq!(p["fallbacks"], "default");
+        assert_eq!(p["output_config"]["effort"], "medium");
+        assert_eq!(p["system"], "sistema");
+        assert!(
+            p.get("thinking").is_none(),
+            "Opus 5.5 recusa thinking desligado; omitir"
+        );
+        assert!(
+            p.get("temperature").is_none(),
+            "removido na versão 2026-10-21"
+        );
+        let m = p["messages"].as_array().unwrap();
+        assert_eq!(m.len(), 3, "mensagem vazia sai");
+        assert_eq!(m[0]["role"], "user");
+        assert_eq!(m[1]["role"], "assistant");
+    }
+
+    #[test]
+    fn haiku_sem_fallback_e_sem_stream() {
+        let p = montar_pedido(Modelo::Haiku, "s", &msgs(), false);
+        assert_eq!(p["model"], "claude-haiku-5-5");
+        assert!(p.get("fallbacks").is_none());
+        assert!(p.get("stream").is_none());
+        assert_eq!(p["output_config"]["effort"], "low");
+    }
+
+    #[test]
+    fn le_o_streaming() {
+        assert_eq!(
+            ler_linha_sse(
+                r#"data: {"type":"message_start","message":{"model":"claude-opus-5-5"}}"#
+            ),
+            Some(Evento::Inicio {
+                modelo: "claude-opus-5-5".into()
+            })
+        );
+        assert_eq!(
+            ler_linha_sse(
+                r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Olá"}}"#
+            ),
+            Some(Evento::Texto("Olá".into()))
+        );
+        assert_eq!(
+            ler_linha_sse(
+                r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}}"#
+            ),
+            None,
+            "o raciocínio não aparece no chat"
+        );
+        assert_eq!(
+            ler_linha_sse(r#"data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}"#),
+            Some(Evento::Fim {
+                motivo: "end_turn".into()
+            })
+        );
+        assert!(matches!(
+            ler_linha_sse(r#"data: {"type":"error","error":{"type":"overloaded_error","message":"x"}}"#),
+            Some(Evento::Erro(e)) if e.contains("sobrecarregado")
+        ));
+        assert_eq!(ler_linha_sse("event: ping"), None);
+        assert_eq!(ler_linha_sse("data: lixo"), None);
+    }
+
+    #[test]
+    fn explica_erros_em_portugues() {
+        assert!(explicar_status(401, "").contains("chave"));
+        assert!(explicar_status(429, "").contains("Limite"));
+        assert!(
+            explicar_status(
+                400,
+                r#"{"error":{"message":"Your credit balance is too low"}}"#
+            )
+            .contains("créditos")
+        );
+        assert_eq!(
+            explicar_status(500, r#"{"error":{"message":"falhou"}}"#),
+            "Erro 500 da API: falhou"
+        );
+    }
+
+    /// Servidor de mentira que responde uma vez com `status` e `corpo`, e devolve o pedido recebido.
+    fn servidor(status: u16, corpo: &'static str) -> (String, std::thread::JoinHandle<String>) {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v1/messages", l.local_addr().unwrap());
+        let h = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let mut recebido = Vec::new();
+            let mut buf = [0u8; 65536];
+            loop {
+                let n = s.read(&mut buf).unwrap();
+                recebido.extend_from_slice(&buf[..n]);
+                let t = String::from_utf8_lossy(&recebido);
+                if let Some(fim) = t.find("\r\n\r\n") {
+                    let tam: usize = t
+                        .lines()
+                        .find_map(|l| {
+                            l.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse().unwrap())
+                        })
+                        .unwrap_or(0);
+                    if recebido.len() >= fim + 4 + tam {
+                        break;
+                    }
+                }
+            }
+            let r = format!(
+                "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
+                corpo.len()
+            );
+            s.write_all(r.as_bytes()).unwrap();
+            String::from_utf8_lossy(&recebido).into_owned()
+        });
+        (url, h)
+    }
+
+    #[test]
+    fn conversa_completa_com_streaming() {
+        let sse = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-opus-5-5\"}}\n\n\
+                   event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Oi, \"}}\n\n\
+                   event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Valter!\"}}\n\n\
+                   event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n";
+        let (url, h) = servidor(200, sse);
+        let mut pedacos = Vec::new();
+        let r = conversar(
+            &url,
+            "sk-ant-teste",
+            &montar_pedido(Modelo::Opus, "s", &msgs(), true),
+            |t| pedacos.push(t.to_string()),
+        )
+        .unwrap();
+        assert_eq!(pedacos, vec!["Oi, ", "Valter!"]);
+        assert_eq!(
+            r,
+            Resposta {
+                texto: "Oi, Valter!".into(),
+                modelo: "claude-opus-5-5".into(),
+                motivo: "end_turn".into()
+            }
+        );
+        let pedido = h.join().unwrap().to_ascii_lowercase();
+        assert!(pedido.contains("x-api-key: sk-ant-teste"));
+        assert!(pedido.contains("anthropic-version: 2026-10-21"));
+        assert!(pedido.contains("anthropic-beta: server-side-fallback-2026-07-01"));
+    }
+
+    #[test]
+    fn chave_recusada_vira_mensagem_clara() {
+        let (url, _h) = servidor(
+            401,
+            r#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#,
+        );
+        let e = conversar(
+            &url,
+            "sk-ant-ruim",
+            &montar_pedido(Modelo::Haiku, "s", &msgs(), true),
+            |_| {},
+        )
+        .unwrap_err();
+        assert!(e.contains("chave"), "{e}");
+    }
+
+    #[test]
+    fn perguntar_junta_os_textos() {
+        let (url, _h) = servidor(
+            200,
+            r##"{"content":[{"type":"thinking","thinking":""},{"type":"text","text":"# Memória"}],"stop_reason":"end_turn"}"##,
+        );
+        assert_eq!(
+            perguntar(
+                &url,
+                "k",
+                &montar_pedido(Modelo::Haiku, "s", &msgs(), false)
+            )
+            .unwrap(),
+            "# Memória"
+        );
+    }
+}

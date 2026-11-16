@@ -4,6 +4,9 @@
 //! - [`maquina`]: placa de vídeo e memória do computador;
 //! - [`selo`]: o selo 🟢🟡🔴 de um modelo nessa máquina;
 //! - [`pasta_modelos`]: a pasta fácil onde ficam os modelos (baixados pelo app ou colocados à mão);
+//! - [`cerebro`]: conversa com o Claude (API da Anthropic), com resposta chegando aos poucos;
+//! - [`cofre`]: guarda a chave de API no cofre do Windows;
+//! - [`memoria`]: a memória do projeto (`projeto.md`) e o histórico (`conversa.md`);
 //! - [`aria2`]: acha o aria2c (do OZ Downloader, do sistema ou do app) e instala se faltar;
 //! - [`download`]: downloads rápidos com o aria2c (vários pedaços ao mesmo tempo, retomada);
 //! - [`comfy`]: achar o ComfyUI já instalado e ligá-lo escondido, usando a nossa pasta de modelos;
@@ -11,10 +14,13 @@
 //! - [`config`]: as escolhas da pessoa (pasta do ComfyUI, pasta de modelos), salvas em arquivo.
 
 pub mod aria2;
+pub mod cerebro;
+pub mod cofre;
 pub mod comfy;
 pub mod comfy_api;
 pub mod config;
 pub mod download;
 pub mod maquina;
+pub mod memoria;
 pub mod pasta_modelos;
 pub mod selo;
