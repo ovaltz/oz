@@ -1061,6 +1061,9 @@ fn loja_instalar(app: AppHandle, id: String) -> Result<(), String> {
     if pacote.instalador.as_deref() == Some("chatterbox") {
         let pastas = voz::Pastas::em(&dados_ou_erro(&app)?);
         let id_fila = format!("{}:instalacao", pacote.id);
+        let modelos_voz = pasta.join("voz");
+        let lugares = lugares_aria2(&app, &ler_config(&app));
+        let dados = pasta_dados(&app);
         std::thread::spawn(move || {
             let enviar = |porcento: u8, etapa: Option<String>, fim: Option<download::Fim>| {
                 let progresso = Some(download::Progresso {
@@ -1081,12 +1084,14 @@ fn loja_instalar(app: AppHandle, id: String) -> Result<(), String> {
                     },
                 );
             };
-            let r = voz::instalar(&pastas, |i, n, t| {
-                enviar(
-                    ((i - 1) * 100 / n) as u8,
-                    Some(format!("Passo {i} de {n}: {t}")),
-                    None,
-                )
+            let r = aria2_para_uso(&lugares, dados.as_deref()).and_then(|aria2c| {
+                voz::instalar(&pastas, &aria2c, &modelos_voz, |i, n, t| {
+                    enviar(
+                        ((i - 1) * 100 / n) as u8,
+                        Some(format!("Passo {i} de {n}: {t}")),
+                        None,
+                    )
+                })
             });
             match r {
                 Ok(()) => enviar(100, Some("Pronto".into()), Some(download::Fim::Concluido)),

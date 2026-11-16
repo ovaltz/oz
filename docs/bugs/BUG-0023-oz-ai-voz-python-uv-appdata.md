@@ -1,8 +1,8 @@
 # BUG-0023 — OZ AI Studio: instalar a voz falha em "Preparando o Python da voz"
 
-- **Status:** aberto
+- **Status:** corrigido (falta conferir no PC)
 - **Aberto em:** 2026-11-16 · por: dono (no app) e PC (terminal)
-- **Corrigido em:**
+- **Corrigido em:** 2026-11-16 · por: sessão da nuvem
 - **Módulo:** outro (voz / instalação)
 - **Gravidade:** resultado errado (voz não instala)
 
@@ -32,15 +32,17 @@ Confirmado: com `UV_PYTHON_INSTALL_DIR=C:\OZ AI Studio\uv-python` instalou em 9 
 Mesmo fora do MSIX, usar a pasta global do `uv` mistura o Python do app com o de outros
 programas do usuário.
 
-## Correção sugerida
+## Correção
+Todos os comandos do uv recebem `UV_PYTHON_INSTALL_DIR=<dados do app>\voz\python`, `UV_CACHE_DIR=<dados do app>\voz\cache` e `UV_PYTHON_PREFERENCE=only-managed`. sugerida
 No `voz-instalar` (e onde mais o motor chama o `uv`), definir para o processo do `uv`:
 `UV_PYTHON_INSTALL_DIR=<pasta de dados do app>\voz\python` e `UV_CACHE_DIR=<pasta de dados>\voz\cache`
 (e talvez `UV_PYTHON_PREFERENCE=only-managed`). Tudo fica dentro da pasta do app.
 
 ## Teste que reproduz
-(a fazer pela sessão da nuvem — ex.: conferir que o comando do uv recebe essas variáveis.)
+`voz::testes::uv_usa_so_a_pasta_do_app`.
 
 ## Causa
+Confirmada: o uv usava a pasta global `%APPDATA%\uv\python`, redirecionada em processos empacotados (MSIX).
 
 ## Tentativas que não funcionaram
 

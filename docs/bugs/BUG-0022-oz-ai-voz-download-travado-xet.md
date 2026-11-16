@@ -1,8 +1,8 @@
 # BUG-0022 — OZ AI Studio: download do modelo de voz (Chatterbox) trava em 67%
 
-- **Status:** aberto
+- **Status:** corrigido (falta conferir no PC)
 - **Aberto em:** 2026-11-16 · por: PC
-- **Corrigido em:**
+- **Corrigido em:** 2026-11-16 · por: sessão da nuvem
 - **Módulo:** outro (voz / oz-ai-motor `falar`)
 - **Gravidade:** trava o app
 
@@ -52,10 +52,12 @@ do ComfyUI baixaram bem pelo aria2c.
 - Ligar `HF_HUB_DISABLE_SYMLINKS_WARNING=1` (o aviso de symlinks assusta e não ajuda).
 
 ## Teste que reproduz
-(a fazer pela sessão da nuvem)
+`voz::testes::modelo_tem_links_fixos`, `voz::testes::aproveita_o_que_o_dono_ja_baixou` (motor) e `TesteModelo.test_nunca_baixa_sozinho` (`apps/oz-ai-studio/voz/teste_servidor_voz.py`).
 
 ## Causa
+Confirmada pelo registro do PC: o baixador do Hugging Face (hf_xet) entrava em laço sem erro.
 
 ## Tentativas que não funcionaram
 
 ## Correção
+O modelo (Multilingual, 6 arquivos, versão fixa `5bb1f6ee…`) é baixado pelo **aria2c** durante a instalação da voz (Loja / `voz-instalar`), com o tamanho exato conferido, para `Modelos\voz\chatterbox`. O servidor de voz carrega da pasta (`from_local`) com `HF_HUB_OFFLINE=1` e `HF_HUB_DISABLE_XET=1`: nunca baixa sozinho. Arquivos já baixados no cache antigo (`Modelos\voz\hub\…\snapshots`) são aproveitados (movidos) se tiverem o tamanho certo.

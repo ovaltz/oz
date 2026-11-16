@@ -21,6 +21,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 MAX_TRECHO = 280  # o Chatterbox fica melhor com frases curtas; texto longo é dividido
 
 
+def preparar_ambiente(pasta_modelos):
+    """O modelo já vem baixado pelo app (aria2c). O servidor nunca baixa nada sozinho: o baixador
+    do Hugging Face (hf_xet) ficava preso em laço no PC do dono (BUG-0022)."""
+    os.environ["HF_HOME"] = pasta_modelos
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["HF_HUB_DISABLE_XET"] = "1"
+    os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
+
+
+def escolher_modelo(idioma, tem_turbo):
+    """Inglês usa o Turbo (mais rápido) se estiver instalado; o resto, o Multilingual."""
+    return "turbo" if idioma == "en" and tem_turbo else "multilingue"
+
+
 def dividir_texto(texto, maximo=MAX_TRECHO):
     """Divide em trechos de até `maximo` caracteres, quebrando em fim de frase quando possível."""
     frases = [f.strip() for f in re.split(r"(?<=[.!?…])\s+", texto.strip()) if f.strip()]
@@ -47,10 +61,10 @@ def dividir_texto(texto, maximo=MAX_TRECHO):
 class Motor:
     """Carrega os modelos só quando precisa e um pedido por vez (a placa é uma só)."""
 
-    def __init__(self):
+    def __init__(self, pasta_modelos):
         self.trava = threading.Lock()
-        self.multilingue = None
-        self.turbo = None
+        self.pasta = pasta_modelos
+        self.modelos = {}
         import torch
 
         self.torch = torch
@@ -61,23 +75,32 @@ class Motor:
             return self.torch.cuda.get_device_name(0)
         return "cpu"
 
+    def _modelo(self, qual):
+        if qual not in self.modelos:
+            if qual == "turbo":
+                from chatterbox.tts_turbo import ChatterboxTurboTTS
+
+                pasta = os.path.join(self.pasta, "chatterbox-turbo")
+                self.modelos[qual] = ChatterboxTurboTTS.from_local(pasta, device=self.dispositivo)
+            else:
+                from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+
+                pasta = os.path.join(self.pasta, "chatterbox")
+                if not os.path.isfile(os.path.join(pasta, "t3_mtl23ls_v2.safetensors")):
+                    raise RuntimeError(f"o modelo de voz não está em {pasta}; instale a voz pela Loja")
+                self.modelos[qual] = ChatterboxMultilingualTTS.from_local(pasta, device=self.dispositivo)
+        return self.modelos[qual]
+
     def falar(self, texto, idioma, referencia, emocao, saida):
         import torchaudio
 
         with self.trava:
-            if idioma == "en":
-                if self.turbo is None:
-                    from chatterbox.tts_turbo import ChatterboxTurboTTS
-
-                    self.turbo = ChatterboxTurboTTS.from_pretrained(device=self.dispositivo)
-                modelo = self.turbo
+            tem_turbo = os.path.isdir(os.path.join(self.pasta, "chatterbox-turbo"))
+            qual = escolher_modelo(idioma, tem_turbo)
+            modelo = self._modelo(qual)
+            if qual == "turbo":
                 gerar = lambda t: modelo.generate(t, audio_prompt_path=referencia)
             else:
-                if self.multilingue is None:
-                    from chatterbox.mtl_tts import ChatterboxMultilingualTTS
-
-                    self.multilingue = ChatterboxMultilingualTTS.from_pretrained(device=self.dispositivo)
-                modelo = self.multilingue
                 gerar = lambda t: modelo.generate(
                     t, language_id=idioma, audio_prompt_path=referencia, exaggeration=emocao
                 )
@@ -139,10 +162,10 @@ def criar_servidor(porta, motor):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--porta", type=int, default=8199)
-    p.add_argument("--modelos", required=True, help="pasta onde os modelos de voz ficam guardados")
+    p.add_argument("--modelos", required=True, help="pasta dos modelos de voz (com chatterbox/ dentro)")
     a = p.parse_args()
-    os.environ["HF_HOME"] = a.modelos  # os modelos do Chatterbox vão para a pasta de modelos do OZ
-    motor = Motor()
+    preparar_ambiente(a.modelos)
+    motor = Motor(a.modelos)
     servidor = criar_servidor(a.porta, motor)
     print(f"voz pronta em 127.0.0.1:{a.porta} ({motor.placa()})", flush=True)
     servidor.serve_forever()

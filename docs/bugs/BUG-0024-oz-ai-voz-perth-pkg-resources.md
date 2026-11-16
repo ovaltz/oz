@@ -1,8 +1,8 @@
 # BUG-0024 — OZ AI Studio: voz falha com "'NoneType' object is not callable" (perth sem pkg_resources)
 
-- **Status:** aberto
+- **Status:** corrigido (falta conferir no PC)
 - **Aberto em:** 2026-11-16 · por: PC
-- **Corrigido em:**
+- **Corrigido em:** 2026-11-16 · por: sessão da nuvem
 - **Módulo:** outro (voz / instalação do ambiente)
 - **Gravidade:** resultado errado (voz não fala)
 
@@ -33,7 +33,8 @@ O pacote `resemble-perth` usa `pkg_resources` (do `setuptools`), que não está 
 pelo `uv` (o `uv` não instala `setuptools` por padrão, e o `setuptools` novo não traz mais o
 `pkg_resources`). Sem ele, o `perth` engole o erro e deixa `PerthImplicitWatermarker = None`.
 
-## Correção sugerida
+## Correção
+A instalação inclui `setuptools<81` e termina com um passo "Conferindo a instalação" que roda `import perth` e falha com mensagem clara se `PerthImplicitWatermarker` não carregar. sugerida
 No `voz-instalar`, instalar junto `setuptools<81` (que ainda tem `pkg_resources`) e conferir no
 fim com `import perth; assert perth.PerthImplicitWatermarker`. Mensagem clara se falhar.
 
@@ -44,9 +45,10 @@ fim com `import perth; assert perth.PerthImplicitWatermarker`. Mensagem clara se
   `UV_PYTHON_INSTALL_DIR=C:\OZ AI Studio\uv-python`, ver BUG-0023).
 
 ## Teste que reproduz
-(a fazer pela sessão da nuvem)
+`voz::testes::instala_setuptools_e_confere_o_perth`.
 
 ## Causa
+Confirmada pelo PC: `resemble-perth` precisa do `pkg_resources`, que o uv não instala e o setuptools ≥ 81 não traz.
 
 ## Tentativas que não funcionaram
 

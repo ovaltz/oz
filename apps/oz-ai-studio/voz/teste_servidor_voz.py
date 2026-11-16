@@ -8,7 +8,7 @@ import unittest
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from servidor_voz import criar_servidor, dividir_texto  # noqa: E402
+from servidor_voz import criar_servidor, dividir_texto, escolher_modelo, preparar_ambiente  # noqa: E402
 
 
 class TesteDividir(unittest.TestCase):
@@ -26,6 +26,25 @@ class TesteDividir(unittest.TestCase):
         trechos = dividir_texto(texto, 100)
         self.assertTrue(all(len(t) <= 101 for t in trechos))
         self.assertEqual(" ".join(trechos).split(), texto.split())
+
+
+class TesteModelo(unittest.TestCase):
+    def test_ingles_usa_turbo_so_se_instalado(self):
+        self.assertEqual(escolher_modelo("en", True), "turbo")
+        self.assertEqual(escolher_modelo("en", False), "multilingue")
+        self.assertEqual(escolher_modelo("pt", True), "multilingue")
+
+    def test_nunca_baixa_sozinho(self):
+        # BUG-0022: o servidor fica sem internet para o Hugging Face e sem o hf_xet.
+        antes = dict(os.environ)
+        try:
+            preparar_ambiente("C:/m/voz")
+            self.assertEqual(os.environ["HF_HUB_OFFLINE"], "1")
+            self.assertEqual(os.environ["HF_HUB_DISABLE_XET"], "1")
+            self.assertEqual(os.environ["HF_HOME"], "C:/m/voz")
+        finally:
+            os.environ.clear()
+            os.environ.update(antes)
 
 
 class MotorFalso:

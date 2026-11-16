@@ -47,6 +47,13 @@ impl Pastas {
     pub fn ambiente(&self) -> PathBuf {
         self.raiz.join("ambiente")
     }
+    /// Onde o uv guarda o Python (dentro da pasta do app; BUG-0023).
+    pub fn pythons(&self) -> PathBuf {
+        self.raiz.join("python")
+    }
+    pub fn cache(&self) -> PathBuf {
+        self.raiz.join("cache")
+    }
     pub fn python(&self) -> PathBuf {
         if cfg!(windows) {
             self.ambiente().join("Scripts").join("python.exe")
@@ -69,13 +76,34 @@ pub struct Passo {
     pub titulo: String,
     pub programa: PathBuf,
     pub args: Vec<String>,
+    /// Variáveis de ambiente só deste comando.
+    pub ambiente: Vec<(String, String)>,
 }
+
+/// Variáveis do uv: Python e cache dentro da pasta do app, nunca a pasta global do usuário.
+/// No Windows, apps empacotados (MSIX) têm o `AppData\Roaming` redirecionado e o uv se perdia
+/// no atalho que cria para o Python (BUG-0023).
+fn ambiente_uv(p: &Pastas) -> Vec<(String, String)> {
+    vec![
+        (
+            "UV_PYTHON_INSTALL_DIR".into(),
+            p.pythons().display().to_string(),
+        ),
+        ("UV_CACHE_DIR".into(), p.cache().display().to_string()),
+        ("UV_PYTHON_PREFERENCE".into(), "only-managed".into()),
+    ]
+}
+
+/// Conferência final: o marca-d'água do Chatterbox (resemble-perth) carrega? Sem o
+/// `pkg_resources` ele vira `None` em silêncio e a voz falha ao gerar (BUG-0024).
+const CONFERIR_PERTH: &str = "import perth, sys; sys.exit(0 if perth.PerthImplicitWatermarker else \"o marca-d'água (perth) não carregou\")";
 
 /// Passos depois de o `uv` estar na pasta.
 pub fn passos(p: &Pastas) -> Vec<Passo> {
     let amb = p.ambiente().display().to_string();
     let py = p.python().display().to_string();
     let uv = p.uv();
+    let env = ambiente_uv(p);
     vec![
         Passo {
             titulo: "Preparando o Python da voz".into(),
@@ -87,6 +115,7 @@ pub fn passos(p: &Pastas) -> Vec<Passo> {
                 "--allow-existing".into(),
                 amb,
             ],
+            ambiente: env.clone(),
         },
         Passo {
             titulo: "Baixando o PyTorch para a placa de vídeo (uns 2,5 GB)".into(),
@@ -101,6 +130,7 @@ pub fn passos(p: &Pastas) -> Vec<Passo> {
                 "--index-url".into(),
                 TORCH_INDICE.into(),
             ],
+            ambiente: env.clone(),
         },
         Passo {
             titulo: "Instalando o Chatterbox".into(),
@@ -111,13 +141,136 @@ pub fn passos(p: &Pastas) -> Vec<Passo> {
                 "--python".into(),
                 py,
                 CHATTERBOX.into(),
+                // O resemble-perth usa pkg_resources, que saiu do setuptools 81 (BUG-0024).
+                "setuptools<81".into(),
                 "--extra-index-url".into(),
                 TORCH_INDICE.into(),
                 "--index-strategy".into(),
                 "unsafe-best-match".into(),
             ],
+            ambiente: env.clone(),
+        },
+        Passo {
+            titulo: "Conferindo a instalação".into(),
+            programa: p.python(),
+            args: vec!["-c".into(), CONFERIR_PERTH.into()],
+            ambiente: env,
         },
     ]
+}
+
+/// Versão fixa do modelo Chatterbox Multilingual no Hugging Face (commit), conferida em 2026-11-16.
+pub const REVISAO_MODELO: &str = "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18";
+
+/// Um arquivo do modelo de voz.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArquivoModelo {
+    pub nome: &'static str,
+    pub bytes: u64,
+}
+
+impl ArquivoModelo {
+    pub fn url(&self) -> String {
+        format!(
+            "https://huggingface.co/ResembleAI/chatterbox/resolve/{REVISAO_MODELO}/{}",
+            self.nome
+        )
+    }
+}
+
+/// Os arquivos que o Chatterbox Multilingual lê (os mesmos do `from_pretrained` dele), com o
+/// tamanho exato para saber se o download terminou.
+pub fn arquivos_modelo() -> [ArquivoModelo; 6] {
+    [
+        ArquivoModelo {
+            nome: "ve.pt",
+            bytes: 5_698_626,
+        },
+        ArquivoModelo {
+            nome: "t3_mtl23ls_v2.safetensors",
+            bytes: 2_143_989_752,
+        },
+        ArquivoModelo {
+            nome: "s3gen.pt",
+            bytes: 1_057_165_844,
+        },
+        ArquivoModelo {
+            nome: "grapheme_mtl_merged_expanded_v1.json",
+            bytes: 69_989,
+        },
+        ArquivoModelo {
+            nome: "conds.pt",
+            bytes: 107_374,
+        },
+        ArquivoModelo {
+            nome: "Cangjie5_TC.json",
+            bytes: 1_920_163,
+        },
+    ]
+}
+
+/// Pasta do modelo dentro da pasta de modelos de voz.
+pub fn pasta_modelo(pasta_modelos_voz: &Path) -> PathBuf {
+    pasta_modelos_voz.join("chatterbox")
+}
+
+/// Arquivos que ainda faltam (ou estão com tamanho errado) em `pasta`.
+pub fn faltando(pasta: &Path) -> Vec<ArquivoModelo> {
+    arquivos_modelo()
+        .into_iter()
+        .filter(|a| std::fs::metadata(pasta.join(a.nome)).map(|m| m.len()).ok() != Some(a.bytes))
+        .collect()
+}
+
+/// Aproveita arquivos que o baixador do Hugging Face já deixou em `pasta_modelos_voz/hub/…`
+/// (versões antigas do app, ou baixados à mão pelo dono): move os de tamanho certo para a pasta
+/// nova, sem baixar de novo.
+pub fn aproveitar_cache(pasta_modelos_voz: &Path) -> usize {
+    let destino = pasta_modelo(pasta_modelos_voz);
+    let snapshots = pasta_modelos_voz
+        .join("hub")
+        .join("models--ResembleAI--chatterbox")
+        .join("snapshots");
+    let Ok(versoes) = std::fs::read_dir(&snapshots) else {
+        return 0;
+    };
+    let _ = std::fs::create_dir_all(&destino);
+    let mut movidos = 0;
+    for v in versoes.filter_map(Result::ok) {
+        for a in faltando(&destino) {
+            let origem = v.path().join(a.nome);
+            let certo = std::fs::metadata(&origem).map(|m| m.len()).ok() == Some(a.bytes);
+            if certo && std::fs::rename(&origem, destino.join(a.nome)).is_ok() {
+                movidos += 1;
+            }
+        }
+    }
+    movidos
+}
+
+/// Baixa o modelo pelo aria2c, como a Loja faz com os outros (o baixador do Hugging Face ficava
+/// preso em laço no PC do dono; BUG-0022).
+pub fn baixar_modelo(
+    aria2c: &Path,
+    pasta_modelos_voz: &Path,
+    mut ao_andar: impl FnMut(&str),
+) -> Result<(), String> {
+    let pasta = pasta_modelo(pasta_modelos_voz);
+    aproveitar_cache(pasta_modelos_voz);
+    for a in faltando(&pasta) {
+        let _ = std::fs::remove_file(pasta.join(a.nome)); // tamanho errado: recomeça limpo
+        ao_andar(a.nome);
+        match crate::download::baixar(aria2c, &a.url(), &pasta, a.nome, |_| {}) {
+            crate::download::Fim::Concluido => {}
+            crate::download::Fim::Falhou { motivo } => {
+                return Err(format!("Baixar {} falhou: {motivo}", a.nome));
+            }
+        }
+    }
+    match faltando(&pasta).first() {
+        None => Ok(()),
+        Some(a) => Err(format!("{} baixou com tamanho errado", a.nome)),
+    }
 }
 
 /// Baixa o `uv` oficial, confere a impressão digital e extrai só o programa.
@@ -178,6 +331,7 @@ pub fn extrair_uv(zip_bytes: &[u8], destino: &Path) -> Result<PathBuf, String> {
 pub fn rodar(passo: &Passo, mut ao_escrever: impl FnMut(&str)) -> Result<(), String> {
     use std::io::{BufRead, BufReader};
     let mut cmd = std::process::Command::new(&passo.programa);
+    cmd.envs(passo.ambiente.iter().map(|(k, v)| (k, v)));
     cmd.args(&passo.args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
@@ -218,18 +372,27 @@ pub fn rodar(passo: &Passo, mut ao_escrever: impl FnMut(&str)) -> Result<(), Str
     }
 }
 
-/// Instala tudo (uv, Python, PyTorch, Chatterbox). Pode levar vários minutos. Fora da thread da tela.
-pub fn instalar(p: &Pastas, mut ao_andar: impl FnMut(usize, usize, &str)) -> Result<(), String> {
-    let total = 4;
+/// Instala tudo (uv, Python, PyTorch, Chatterbox, conferência e o modelo). Pode levar vários
+/// minutos. Fora da thread da tela.
+pub fn instalar(
+    p: &Pastas,
+    aria2c: &Path,
+    pasta_modelos_voz: &Path,
+    mut ao_andar: impl FnMut(usize, usize, &str),
+) -> Result<(), String> {
+    let ps = passos(p);
+    let total = ps.len() + 2;
     ao_andar(1, total, "Baixando o instalador (uv)");
     instalar_uv(p)?;
-    for (i, passo) in passos(p).iter().enumerate() {
+    for (i, passo) in ps.iter().enumerate() {
         ao_andar(i + 2, total, &passo.titulo);
         rodar(passo, |_| {})?;
     }
+    ao_andar(total, total, "Baixando o modelo de voz (uns 3,2 GB)");
+    baixar_modelo(aria2c, pasta_modelos_voz, |_| {})?;
     std::fs::write(
         p.marca(),
-        format!("chatterbox {CHATTERBOX} · uv {UV_VERSAO}\n"),
+        format!("chatterbox {CHATTERBOX} · uv {UV_VERSAO} · modelo {REVISAO_MODELO}\n"),
     )
     .map_err(|e| e.to_string())
 }
@@ -367,12 +530,12 @@ mod testes {
     fn passos_com_versoes_fixas() {
         let p = Pastas::em(Path::new("d"));
         let ps = passos(&p);
-        assert_eq!(ps.len(), 3);
+        assert_eq!(ps.len(), 4);
         assert!(ps[0].args.contains(&"3.11".to_string()));
         assert!(ps[1].args.contains(&"torch==2.6.0".to_string()));
         assert!(ps[1].args.contains(&TORCH_INDICE.to_string()));
         assert!(ps[2].args.contains(&CHATTERBOX.to_string()));
-        assert!(ps.iter().all(|x| x.programa == p.uv()));
+        assert!(ps[..3].iter().all(|x| x.programa == p.uv()));
     }
 
     #[test]
@@ -418,6 +581,98 @@ mod testes {
         assert_eq!((com_bloco.bloco_voz, com_bloco.emocao), (Some(3), 0.5));
     }
 
+    /// BUG-0023: o Python e o cache do uv têm de ficar dentro da pasta do app.
+    #[test]
+    fn uv_usa_so_a_pasta_do_app() {
+        let p = Pastas::em(Path::new("d"));
+        for passo in passos(&p) {
+            let env: std::collections::HashMap<_, _> = passo.ambiente.iter().cloned().collect();
+            assert_eq!(
+                env.get("UV_PYTHON_INSTALL_DIR").map(PathBuf::from),
+                Some(p.raiz.join("python")),
+                "{}",
+                passo.titulo
+            );
+            assert_eq!(
+                env.get("UV_CACHE_DIR").map(PathBuf::from),
+                Some(p.raiz.join("cache"))
+            );
+            assert_eq!(
+                env.get("UV_PYTHON_PREFERENCE").map(String::as_str),
+                Some("only-managed")
+            );
+        }
+    }
+
+    /// BUG-0024: o resemble-perth precisa do pkg_resources (setuptools < 81), e a instalação só
+    /// termina depois de conferir que o marca-d'água carrega.
+    #[test]
+    fn instala_setuptools_e_confere_o_perth() {
+        let p = Pastas::em(Path::new("d"));
+        let ps = passos(&p);
+        assert!(
+            ps.iter()
+                .any(|x| x.args.contains(&"setuptools<81".to_string()))
+        );
+        let conferir = ps.last().unwrap();
+        assert_eq!(conferir.programa, p.python());
+        assert!(
+            conferir
+                .args
+                .iter()
+                .any(|a| a.contains("PerthImplicitWatermarker"))
+        );
+    }
+
+    /// BUG-0022: o modelo vem pelo aria2c (versão fixa), não pelo baixador do Hugging Face.
+    #[test]
+    fn modelo_tem_links_fixos() {
+        let a = arquivos_modelo();
+        let nomes: Vec<&str> = a.iter().map(|x| x.nome).collect();
+        for n in [
+            "ve.pt",
+            "t3_mtl23ls_v2.safetensors",
+            "s3gen.pt",
+            "grapheme_mtl_merged_expanded_v1.json",
+            "conds.pt",
+            "Cangjie5_TC.json",
+        ] {
+            assert!(nomes.contains(&n), "{n}");
+        }
+        for x in &a {
+            assert!(x.url().starts_with(&format!(
+                "https://huggingface.co/ResembleAI/chatterbox/resolve/{REVISAO_MODELO}/"
+            )));
+            assert!(x.url().ends_with(x.nome));
+        }
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(faltando(dir.path()).len(), a.len());
+        std::fs::write(dir.path().join("conds.pt"), vec![0u8; 107_374]).unwrap();
+        std::fs::write(dir.path().join("ve.pt"), b"pela metade").unwrap();
+        let f: Vec<&str> = faltando(dir.path()).iter().map(|x| x.nome).collect();
+        assert!(!f.contains(&"conds.pt"), "tamanho certo conta como baixado");
+        assert!(f.contains(&"ve.pt"), "tamanho errado baixa de novo");
+    }
+
+    #[test]
+    fn aproveita_o_que_o_dono_ja_baixou() {
+        let dir = tempfile::tempdir().unwrap();
+        let snap = dir
+            .path()
+            .join("hub/models--ResembleAI--chatterbox/snapshots/5bb1f6ee");
+        std::fs::create_dir_all(&snap).unwrap();
+        std::fs::write(snap.join("conds.pt"), vec![0u8; 107_374]).unwrap();
+        std::fs::write(snap.join("ve.pt"), b"incompleto").unwrap();
+        assert_eq!(aproveitar_cache(dir.path()), 1);
+        let pasta = pasta_modelo(dir.path());
+        assert!(pasta.join("conds.pt").is_file());
+        assert!(
+            !pasta.join("ve.pt").exists(),
+            "tamanho errado não é aproveitado"
+        );
+        assert_eq!(aproveitar_cache(Path::new("/nao/existe")), 0);
+    }
+
     #[test]
     fn comando_do_servidor() {
         let p = Pastas::em(Path::new("d"));
@@ -454,6 +709,7 @@ mod testes {
                 titulo: "Teste".into(),
                 programa: s,
                 args: vec![],
+                ambiente: vec![],
             },
             |l| linhas.push(l.to_string()),
         )

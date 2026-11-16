@@ -12,7 +12,7 @@
 //! oz-ai gerar-musica <pasta_comfy> <pasta_modelos> <estilo> <saida.mp3> → 30 s instrumental com o ACE-Step
 //! oz-ai loja <pasta_modelos>             → pacotes da Loja e o que falta baixar
 //! oz-ai baixar <pacote> <pasta_modelos>   → baixa o que falta de um pacote (aria2c), como o botão da Loja
-//! oz-ai voz-instalar <pasta_dados>       → instala o motor de voz (uv, Python, PyTorch, Chatterbox)
+//! oz-ai voz-instalar <pasta_dados> <pasta_modelos> → instala o motor de voz (uv, Python, PyTorch, Chatterbox, modelo)
 //! oz-ai falar <pasta_dados> <pasta_modelos> <texto> <saida.wav> → narra em português
 //! oz-ai comfy-testar <pasta>    → acha o ComfyUI instalado, liga escondido, lista os modelos e desliga
 
@@ -107,9 +107,23 @@ fn main() -> ExitCode {
                 );
             }
         }
-        ["voz-instalar", dados] => {
+        ["voz-instalar", dados, modelos] => {
             let p = voz::Pastas::em(Path::new(dados));
-            return match voz::instalar(&p, |i, n, t| println!("[{i}/{n}] {t}…")) {
+            let lugares = aria2::Lugares::desta_maquina(None, Some(Path::new(dados).to_path_buf()));
+            let aria2c = match aria2::localizar(&lugares) {
+                Some((a, _)) => a,
+                None => match aria2::instalar(Path::new(dados)) {
+                    Ok(a) => a,
+                    Err(e) => {
+                        eprintln!("{e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+            };
+            let modelos_voz = Path::new(modelos).join("voz");
+            return match voz::instalar(&p, &aria2c, &modelos_voz, |i, n, t| {
+                println!("[{i}/{n}] {t}…")
+            }) {
                 Ok(()) => {
                     println!("Motor de voz instalado em {}", p.raiz.display());
                     ExitCode::SUCCESS
@@ -136,7 +150,7 @@ fn main() -> ExitCode {
         ["comfy-yaml", pasta] => print!("{}", comfy::yaml_caminhos(Path::new(pasta))),
         _ => {
             eprintln!(
-                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados] | loja <pasta> | baixar <pacote> <pasta> | voz-instalar <dados> | falar <dados> <modelos> <texto> <saida.wav> | chat <modelo> <mensagem> | gerar-imagem|gerar-video|gerar-musica <comfy> <modelos> <texto> <saida>"
+                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados] | loja <pasta> | baixar <pacote> <pasta> | voz-instalar <dados> <modelos> | falar <dados> <modelos> <texto> <saida.wav> | chat <modelo> <mensagem> | gerar-imagem|gerar-video|gerar-musica <comfy> <modelos> <texto> <saida>"
             );
             return ExitCode::FAILURE;
         }
