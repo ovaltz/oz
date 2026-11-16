@@ -8,6 +8,8 @@
   (`docs/testes/relatorios/2026-11-16-1030-nuvem.md`); falta o dono testar a tela (Início, projetos,
   Loja, chat, Animar/Variar) pelo roteiro `docs/testes/oz-ai-studio-fase3.md`; pergunta aberta:
   adicionar Krea 2 Turbo, Qwen-Image 2.1 Turbo, LTX-2.3, Stable Audio 3 e MiniMax Music 3 à Loja?
+  **Rumo novo decidido pelo dono** (ver `docs/decisoes.md` 16/11 e `docs/testes/relatorios/2026-11-16-1010-pc.md`):
+  próximo é decidir o vídeo (MiniMax H3 GGUF, pedido `0954-pc.md`), depois sites/protótipos pelo chat.
   A verificação automática de hora em hora foi desligada. — fase de ideia e protótipo
 
 - Decisões em `docs/decisoes.md` (2026-11-15); desenho em `docs/ideias/agregador-de-ia.md`;
