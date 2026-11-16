@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { andamentoDoPacote, estrelas, filtrar, textoSelo, TIPOS_LOJA } from "./loja";
+import { andamentoDoPacote, estrelas, filtrar, textoSelo, TIPOS_LOJA } from "./catalogo";
 import { tamanhoLegivel, type ItemFila } from "./motor";
 import { instalarDaLoja, listarLoja, type ItemLoja } from "./ponte";
 

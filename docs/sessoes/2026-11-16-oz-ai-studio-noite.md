@@ -15,7 +15,7 @@ testado ainda no PC (o Claude do PC não mandou relatório desde 21:10).
 - **Geração pelo chat**, com fluxos copiados dos oficiais do ComfyUI: imagem (Z-Image Turbo), vídeo
   (Wan 2.2 5B, inclusive animando uma imagem da tela) e música (ACE-Step 1.5 Turbo). Comandos
   `oz-ai gerar-imagem|gerar-video|gerar-musica` para testar sem chave.
-- Bugs: BUG-0016 e BUG-0017 corrigidos (falta conferir no PC); BUG-0018 (teste instável) corrigido.
+- Bugs: BUG-0016 e BUG-0017 corrigidos (falta conferir no PC); BUG-0019 (teste instável) corrigido.
 
 ## Pendente / para o dono
 - Testar no PC: roteiros `docs/testes/oz-ai-studio-fase3.md` e os pedidos em

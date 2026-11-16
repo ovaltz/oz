@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { agoraLegivel, aplicarEventoChat, guardarModelo, historicoParaEnviar, modeloSalvo, type Bolha } from "./chat";
+import { agoraLegivel, aplicarEventoChat, guardarModelo, historicoParaEnviar, modeloSalvo, type Bolha } from "./conversa";
 import {
   apagarChave,
   enviarChat,

@@ -1,4 +1,4 @@
-# BUG-0018 — OZ AI Studio: teste do download falhava às vezes no Linux
+# BUG-0019 — OZ AI Studio: teste do download falhava às vezes no Linux
 
 - **Status:** corrigido
 - **Aberto em:** 2026-11-16 · por: sessão da nuvem

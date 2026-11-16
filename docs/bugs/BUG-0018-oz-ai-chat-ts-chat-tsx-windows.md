@@ -1,8 +1,8 @@
 # BUG-0018 — OZ AI Studio: tela não abre no Windows (`chat.ts` × `Chat.tsx`)
 
-- **Status:** aberto
+- **Status:** corrigido (falta conferir no PC)
 - **Aberto em:** 2026-11-15 · por: PC (teste do marco 3)
-- **Corrigido em:**
+- **Corrigido em:** 2026-11-16 · por: sessão da nuvem
 - **Módulo:** interface (OZ AI Studio)
 - **Gravidade:** trava o app
 
@@ -38,3 +38,12 @@ nome ignorando maiúsculas.)
 ## Tentativas que não funcionaram
 
 ## Correção
+
+
+## Correção (sessão da nuvem, 2026-11-16)
+- Causa confirmada: o Windows não diferencia maiúscula de minúscula; `./Chat` achava `chat.ts`.
+  O mesmo acontecia com `loja.ts` × `Loja.tsx`.
+- `chat.ts` → `conversa.ts` e `loja.ts` → `catalogo.ts` (e os testes deles).
+- Teste: `apps/oz-ai-studio/src/config.test.ts` → "BUG-0018: arquivos com o mesmo nome, só mudando
+  maiúscula" (falha se aparecer qualquer par assim em `src/`; conferido criando um par de propósito).
+- O teste de download instável, que eu tinha numerado como 0018 sem ver este, virou BUG-0019.

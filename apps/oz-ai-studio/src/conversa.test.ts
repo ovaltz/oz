@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoraLegivel, aplicarEventoChat, historicoParaEnviar, type Bolha } from "./chat";
+import { agoraLegivel, aplicarEventoChat, historicoParaEnviar, type Bolha } from "./conversa";
 
 const base: Bolha[] = [
   { id: "boas-vindas", papel: "ia", texto: "Oi!" },

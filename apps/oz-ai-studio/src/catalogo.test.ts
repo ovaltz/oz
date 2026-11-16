@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { andamentoDoPacote, estrelas, filtrar, textoSelo } from "./loja";
+import { andamentoDoPacote, estrelas, filtrar, textoSelo } from "./catalogo";
 import type { ItemLoja } from "./ponte";
 
 const item = (id: string, nome: string, tipo: string, descricao = ""): ItemLoja => ({
