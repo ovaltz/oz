@@ -2,7 +2,13 @@
 
 > Atualizado em: 2026-11-15 · por: Claude Code (novo app: agregador de IA)
 
-## Novo app do Studio: OZ AI Studio, agregador de IA (15/11) — fase de ideia e protótipo
+## Novo app do Studio: OZ AI Studio, agregador de IA (15/11) — PAUSADO pelo dono em 16/11
+
+- **Para retomar:** voz (Chatterbox) corrigida (BUG-0022/0023/0024), falta o PC reinstalar e testar
+  (`docs/testes/relatorios/2026-11-16-1030-nuvem.md`); falta o dono testar a tela (Início, projetos,
+  Loja, chat, Animar/Variar) pelo roteiro `docs/testes/oz-ai-studio-fase3.md`; pergunta aberta:
+  adicionar Krea 2 Turbo, Qwen-Image 2.1 Turbo, LTX-2.3, Stable Audio 3 e MiniMax Music 3 à Loja?
+  A verificação automática de hora em hora foi desligada. — fase de ideia e protótipo
 
 - Decisões em `docs/decisoes.md` (2026-11-15); desenho em `docs/ideias/agregador-de-ia.md`;
   modelos candidatos em `docs/ideias/modelos-candidatos.md`.

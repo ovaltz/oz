@@ -33,3 +33,10 @@ testado ainda no PC (o Claude do PC não mandou relatório desde 21:10).
   o formato foi conferido só com servidor de mentira; o PC precisa testar.
 - **Animar / Variar nos blocos de imagem**, sem chat: o resultado nasce ligado ao bloco de origem.
 - Pedidos para o PC: `docs/testes/relatorios/2026-11-16-0600/0700/0800-nuvem.md`.
+
+## Manhã (o dono testou e pausou)
+- Pedidos do dono feitos: tela inicial com projetos, vários projetos, Salvar/Ctrl+S, Ctrl+Enter no chat.
+- Voz Chatterbox: o PC achou BUG-0022 (download em laço), BUG-0023 (Python do uv no AppData) e
+  BUG-0024 (perth sem pkg_resources); todos corrigidos com teste, falta conferir no PC.
+- Teste real na 3060: imagem 10–20 s, vídeo ~4 min, música 16 s, chat local ok.
+- **Projeto pausado pelo dono.** Verificação de hora em hora desligada. Retomar por `docs/estado.md`.
