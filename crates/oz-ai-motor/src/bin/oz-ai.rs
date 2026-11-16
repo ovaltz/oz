@@ -6,9 +6,10 @@
 //! oz-ai comfy-yaml <pasta>      → extra_model_paths.yaml para a pasta de modelos
 //! oz-ai aria2 [pasta_dados]      → acha o aria2c; se não houver, instala em <pasta_dados>/aria2
 //! oz-ai chat <opus|sonnet|haiku> <mensagem> → pergunta ao Claude (chave em ANTHROPIC_API_KEY)
+//! oz-ai gerar-imagem <pasta_comfy> <pasta_modelos> <texto> <saida.png> → gera com o Z-Image Turbo
 //! oz-ai comfy-testar <pasta>    → acha o ComfyUI instalado, liga escondido, lista os modelos e desliga
 
-use oz_ai_motor::{aria2, cerebro, comfy, comfy_api, maquina, pasta_modelos, selo};
+use oz_ai_motor::{aria2, cerebro, comfy, comfy_api, geracao, maquina, pasta_modelos, selo};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -42,6 +43,14 @@ fn main() -> ExitCode {
             );
             println!("{} ({})", s.texto(), m.resumo());
         }
+        ["gerar-imagem", comfy_pasta, modelos, texto, saida] => {
+            return gerar_imagem(
+                Path::new(comfy_pasta),
+                Path::new(modelos),
+                texto,
+                Path::new(saida),
+            );
+        }
         ["chat", modelo, mensagem] => return chat(modelo, mensagem),
         ["aria2"] => return achar_ou_instalar_aria2(None),
         ["aria2", pasta] => return achar_ou_instalar_aria2(Some(Path::new(pasta))),
@@ -49,7 +58,7 @@ fn main() -> ExitCode {
         ["comfy-yaml", pasta] => print!("{}", comfy::yaml_caminhos(Path::new(pasta))),
         _ => {
             eprintln!(
-                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados] | chat <modelo> <mensagem>"
+                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados] | chat <modelo> <mensagem> | gerar-imagem <comfy> <modelos> <texto> <saida.png>"
             );
             return ExitCode::FAILURE;
         }
@@ -164,4 +173,71 @@ fn chat(modelo: &str, mensagem: &str) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn gerar_imagem(pasta_comfy: &Path, modelos: &Path, texto: &str, saida: &Path) -> ExitCode {
+    let Some(mut cfg) = comfy::localizar(pasta_comfy, comfy::PORTA_PADRAO) else {
+        eprintln!("Não achei o ComfyUI em {}", pasta_comfy.display());
+        return ExitCode::FAILURE;
+    };
+    cfg.pasta_modelos = Some(modelos.to_path_buf());
+    // Usa o ComfyUI se já estiver ligado; senão liga e desliga no fim.
+    let mut ligado_aqui = None;
+    if comfy_api::estado(&cfg.endereco()).is_none() {
+        let log = std::env::temp_dir().join("oz-ai-comfy.log");
+        match cfg.ligar(&log) {
+            Ok(f) => ligado_aqui = Some(f),
+            Err(e) => {
+                eprintln!("Não consegui ligar o ComfyUI: {e}");
+                return ExitCode::FAILURE;
+            }
+        }
+        println!("Ligando o ComfyUI…");
+        if comfy_api::esperar_pronto(&cfg.endereco(), std::time::Duration::from_secs(240)).is_none()
+        {
+            eprintln!("O ComfyUI não respondeu. Registro em {}", log.display());
+            return ExitCode::FAILURE;
+        }
+    }
+    let semente = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(1);
+    let fluxo = geracao::fluxo_z_image(texto, geracao::Proporcao::Paisagem, semente, "OZ");
+    println!("Gerando (a primeira vez carrega o modelo e demora mais)…");
+    let inicio = std::time::Instant::now();
+    let r = geracao::gerar(
+        &cfg.endereco(),
+        &fluxo,
+        "oz-ai-cli",
+        std::time::Duration::from_secs(900),
+    );
+    let codigo = match r {
+        Ok(arquivos) if !arquivos.is_empty() => match std::fs::write(saida, &arquivos[0].1) {
+            Ok(()) => {
+                println!(
+                    "Pronto em {:.0} s: {}",
+                    inicio.elapsed().as_secs_f32(),
+                    saida.display()
+                );
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("Não consegui gravar: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        Ok(_) => {
+            eprintln!("Terminou sem imagem.");
+            ExitCode::FAILURE
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    };
+    if let Some(mut f) = ligado_aqui {
+        let _ = f.kill();
+    }
+    codigo
 }

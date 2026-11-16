@@ -1,0 +1,389 @@
+//! Geração de mídia pelo ComfyUI ligado.
+//!
+//! Cada função `fluxo_*` monta um fluxo pronto (o "Motor OZ"): a pessoa nunca vê nós. Os nós e
+//! valores vêm dos fluxos oficiais do ComfyUI (ex.: blueprint "Text to Image (Z-Image-Turbo)").
+//! Depois: [`enfileirar`] manda para a fila, [`ler_historico`] diz se terminou e [`baixar_saida`]
+//! traz o arquivo gerado.
+
+use serde::Serialize;
+use serde_json::{Value, json};
+use std::time::Duration;
+
+/// Formatos de imagem (múltiplos de 16, ~1 megapixel).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Proporcao {
+    Quadrado,
+    Paisagem,
+    Retrato,
+}
+
+impl Proporcao {
+    pub fn tamanho(self) -> (u32, u32) {
+        match self {
+            Proporcao::Quadrado => (1024, 1024),
+            Proporcao::Paisagem => (1344, 768),
+            Proporcao::Retrato => (768, 1344),
+        }
+    }
+}
+
+/// Arquivos do Z-Image Turbo (os mesmos do pacote da Loja).
+pub const Z_IMAGE_ARQUIVOS: [(&str, &str); 3] = [
+    ("diffusion_models", "z_image_turbo_int8_convrot.safetensors"),
+    ("text_encoders", "qwen_3_4b_fp8_mixed.safetensors"),
+    ("vae", "ae.safetensors"),
+];
+
+/// Texto → imagem com o Z-Image Turbo (8 passos, cfg 1, res_multistep, shift 3).
+pub fn fluxo_z_image(texto: &str, proporcao: Proporcao, semente: u64, prefixo: &str) -> Value {
+    let (w, h) = proporcao.tamanho();
+    json!({
+        "1": { "class_type": "UNETLoader", "inputs": { "unet_name": Z_IMAGE_ARQUIVOS[0].1, "weight_dtype": "default" } },
+        "2": { "class_type": "CLIPLoader", "inputs": { "clip_name": Z_IMAGE_ARQUIVOS[1].1, "type": "lumina2", "device": "default" } },
+        "3": { "class_type": "VAELoader", "inputs": { "vae_name": Z_IMAGE_ARQUIVOS[2].1 } },
+        "4": { "class_type": "ModelSamplingAuraFlow", "inputs": { "model": ["1", 0], "shift": 3 } },
+        "5": { "class_type": "CLIPTextEncode", "inputs": { "text": texto, "clip": ["2", 0] } },
+        "6": { "class_type": "ConditioningZeroOut", "inputs": { "conditioning": ["5", 0] } },
+        "7": { "class_type": "EmptySD3LatentImage", "inputs": { "width": w, "height": h, "batch_size": 1 } },
+        "8": { "class_type": "KSampler", "inputs": {
+            "model": ["4", 0], "seed": semente, "steps": 8, "cfg": 1, "sampler_name": "res_multistep",
+            "scheduler": "simple", "positive": ["5", 0], "negative": ["6", 0], "latent_image": ["7", 0], "denoise": 1
+        } },
+        "9": { "class_type": "VAEDecode", "inputs": { "samples": ["8", 0], "vae": ["3", 0] } },
+        "10": { "class_type": "SaveImage", "inputs": { "images": ["9", 0], "filename_prefix": prefixo } }
+    })
+}
+
+fn agente(segundos: u64) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(segundos)))
+        .http_status_as_error(false)
+        .build()
+        .into()
+}
+
+/// Explica o erro que o ComfyUI devolve ao recusar um fluxo.
+pub fn explicar_recusa(corpo: &str) -> String {
+    let v: Value = serde_json::from_str(corpo).unwrap_or(Value::Null);
+    let falta_modelo = v["node_errors"].as_object().is_some_and(|nos| {
+        nos.values().any(|n| {
+            n["errors"]
+                .as_array()
+                .is_some_and(|es| es.iter().any(|e| e["type"] == "value_not_in_list"))
+        })
+    });
+    if falta_modelo {
+        return "O ComfyUI não achou um dos arquivos do modelo. Instale o pacote pela Loja de modelos.".into();
+    }
+    let msg = v["error"]["message"].as_str().unwrap_or("fluxo recusado");
+    format!("O ComfyUI recusou o pedido: {msg}")
+}
+
+/// Manda o fluxo para a fila do ComfyUI. Devolve o identificador do pedido.
+pub fn enfileirar(endereco: &str, fluxo: &Value, cliente: &str) -> Result<String, String> {
+    let corpo = json!({ "prompt": fluxo, "client_id": cliente }).to_string();
+    let resp = agente(30)
+        .post(format!("{endereco}/prompt"))
+        .header("content-type", "application/json")
+        .send(corpo)
+        .map_err(|e| format!("O ComfyUI não respondeu (está ligado?): {e}"))?;
+    let status = resp.status().as_u16();
+    let texto = resp
+        .into_body()
+        .read_to_string()
+        .map_err(|e| e.to_string())?;
+    if status != 200 {
+        return Err(explicar_recusa(&texto));
+    }
+    let v: Value = serde_json::from_str(&texto).map_err(|e| e.to_string())?;
+    v["prompt_id"]
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| "o ComfyUI não devolveu o pedido".into())
+}
+
+/// Um arquivo gerado, como o ComfyUI descreve.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Saida {
+    pub nome: String,
+    pub subpasta: String,
+    pub tipo: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Andamento {
+    /// Ainda na fila ou gerando.
+    Esperando,
+    Pronto(Vec<Saida>),
+    Erro(String),
+}
+
+/// Lê a resposta de `/history/<pedido>`.
+pub fn ler_historico(json: &str, pedido: &str) -> Andamento {
+    let v: Value = match serde_json::from_str(json) {
+        Ok(v) => v,
+        Err(_) => return Andamento::Esperando,
+    };
+    let item = &v[pedido];
+    if item.is_null() {
+        return Andamento::Esperando;
+    }
+    if item["status"]["status_str"] == "error" {
+        let msg = item["status"]["messages"]
+            .as_array()
+            .and_then(|ms| {
+                ms.iter().find_map(|m| {
+                    (m[0] == "execution_error").then(|| {
+                        m[1]["exception_message"]
+                            .as_str()
+                            .unwrap_or("erro")
+                            .trim()
+                            .to_string()
+                    })
+                })
+            })
+            .unwrap_or_else(|| "erro na geração".into());
+        return Andamento::Erro(traduzir_erro_execucao(&msg));
+    }
+    if item["status"]["completed"] != true {
+        return Andamento::Esperando;
+    }
+    let mut saidas = Vec::new();
+    if let Some(nos) = item["outputs"].as_object() {
+        for no in nos.values() {
+            for chave in ["images", "videos", "audio", "gifs"] {
+                for a in no[chave].as_array().into_iter().flatten() {
+                    if a["type"] == "output" {
+                        saidas.push(Saida {
+                            nome: a["filename"].as_str().unwrap_or("").to_string(),
+                            subpasta: a["subfolder"].as_str().unwrap_or("").to_string(),
+                            tipo: "output".into(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    Andamento::Pronto(saidas)
+}
+
+/// Erros comuns da geração em português.
+pub fn traduzir_erro_execucao(msg: &str) -> String {
+    let m = msg.to_ascii_lowercase();
+    if m.contains("out of memory") || m.contains("allocation on device") {
+        "A placa de vídeo ficou sem memória. Feche outros programas pesados ou use um modelo mais leve.".into()
+    } else {
+        format!("Erro na geração: {msg}")
+    }
+}
+
+fn codificar(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// Traz o conteúdo de um arquivo gerado.
+pub fn baixar_saida(endereco: &str, s: &Saida) -> Result<Vec<u8>, String> {
+    let url = format!(
+        "{endereco}/view?filename={}&subfolder={}&type={}",
+        codificar(&s.nome),
+        codificar(&s.subpasta),
+        codificar(&s.tipo)
+    );
+    let resp = agente(120).get(&url).call().map_err(|e| e.to_string())?;
+    if resp.status() != 200 {
+        return Err(format!(
+            "não consegui pegar o arquivo gerado ({})",
+            resp.status()
+        ));
+    }
+    resp.into_body()
+        .with_config()
+        .limit(2 * 1024 * 1024 * 1024)
+        .read_to_vec()
+        .map_err(|e| e.to_string())
+}
+
+/// Gera do começo ao fim: enfileira, espera (até `limite`) e devolve os arquivos (nome, conteúdo).
+/// Bloqueia: chamar fora da thread da tela.
+pub fn gerar(
+    endereco: &str,
+    fluxo: &Value,
+    cliente: &str,
+    limite: Duration,
+) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let pedido = enfileirar(endereco, fluxo, cliente)?;
+    let inicio = std::time::Instant::now();
+    loop {
+        if inicio.elapsed() > limite {
+            return Err("A geração passou do tempo limite.".into());
+        }
+        std::thread::sleep(Duration::from_millis(800));
+        let Ok(resp) = agente(15)
+            .get(format!("{endereco}/history/{pedido}"))
+            .call()
+        else {
+            continue;
+        };
+        let texto = resp.into_body().read_to_string().unwrap_or_default();
+        match ler_historico(&texto, &pedido) {
+            Andamento::Esperando => {}
+            Andamento::Erro(e) => return Err(e),
+            Andamento::Pronto(saidas) if saidas.is_empty() => {
+                return Err("A geração terminou sem arquivo.".into());
+            }
+            Andamento::Pronto(saidas) => {
+                return saidas
+                    .iter()
+                    .map(|s| baixar_saida(endereco, s).map(|b| (s.nome.clone(), b)))
+                    .collect();
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    #[test]
+    fn fluxo_do_z_image_segue_o_oficial() {
+        let f = fluxo_z_image("a red fox", Proporcao::Paisagem, 42, "OZ");
+        assert_eq!(f["2"]["inputs"]["type"], "lumina2");
+        assert_eq!(f["4"]["inputs"]["shift"], 3);
+        let k = &f["8"]["inputs"];
+        assert_eq!(
+            (
+                k["steps"].as_u64(),
+                k["cfg"].as_u64(),
+                k["sampler_name"].as_str()
+            ),
+            (Some(8), Some(1), Some("res_multistep"))
+        );
+        assert_eq!(k["seed"], 42);
+        assert_eq!(
+            (
+                f["7"]["inputs"]["width"].as_u64(),
+                f["7"]["inputs"]["height"].as_u64()
+            ),
+            (Some(1344), Some(768))
+        );
+        assert_eq!(f["5"]["inputs"]["text"], "a red fox");
+        // Toda ligação aponta para um nó que existe.
+        let nos = f.as_object().unwrap();
+        for no in nos.values() {
+            for v in no["inputs"].as_object().unwrap().values() {
+                if let Some(l) = v.as_array() {
+                    assert!(nos.contains_key(l[0].as_str().unwrap()));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn tamanhos_multiplos_de_16() {
+        for p in [Proporcao::Quadrado, Proporcao::Paisagem, Proporcao::Retrato] {
+            let (w, h) = p.tamanho();
+            assert_eq!((w % 16, h % 16), (0, 0));
+        }
+    }
+
+    #[test]
+    fn le_o_historico() {
+        assert_eq!(ler_historico("{}", "p1"), Andamento::Esperando);
+        let pronto = r#"{"p1":{"status":{"status_str":"success","completed":true},"outputs":{"10":{"images":[{"filename":"OZ_00001_.png","subfolder":"","type":"output"},{"filename":"tmp.png","subfolder":"","type":"temp"}]}}}}"#;
+        assert_eq!(
+            ler_historico(pronto, "p1"),
+            Andamento::Pronto(vec![Saida {
+                nome: "OZ_00001_.png".into(),
+                subpasta: "".into(),
+                tipo: "output".into()
+            }])
+        );
+        let erro = r#"{"p1":{"status":{"status_str":"error","completed":false,"messages":[["execution_error",{"exception_message":"CUDA out of memory. Tried to allocate"}]]},"outputs":{}}}"#;
+        assert!(
+            matches!(ler_historico(erro, "p1"), Andamento::Erro(e) if e.contains("sem memória"))
+        );
+    }
+
+    #[test]
+    fn explica_modelo_faltando() {
+        let corpo = r#"{"error":{"type":"prompt_outputs_failed_validation","message":"Prompt outputs failed validation"},"node_errors":{"1":{"errors":[{"type":"value_not_in_list","message":"Value not in list"}]}}}"#;
+        assert!(explicar_recusa(corpo).contains("Loja"));
+        assert!(explicar_recusa(r#"{"error":{"message":"x"}}"#).contains("recusou"));
+    }
+
+    /// ComfyUI de mentira: responde a cada pedido na ordem de `respostas` e guarda o que recebeu.
+    fn servidor(respostas: Vec<(u16, Vec<u8>)>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let end = format!("http://{}", l.local_addr().unwrap());
+        let h = std::thread::spawn(move || {
+            let mut pedidos = Vec::new();
+            for (status, corpo) in respostas {
+                let (mut s, _) = l.accept().unwrap();
+                let mut buf = vec![0u8; 65536];
+                let n = s.read(&mut buf).unwrap();
+                pedidos.push(
+                    String::from_utf8_lossy(&buf[..n])
+                        .lines()
+                        .next()
+                        .unwrap_or("")
+                        .to_string(),
+                );
+                let cab = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    corpo.len()
+                );
+                s.write_all(cab.as_bytes()).unwrap();
+                s.write_all(&corpo).unwrap();
+            }
+            pedidos
+        });
+        (end, h)
+    }
+
+    #[test]
+    fn gera_do_comeco_ao_fim() {
+        let historico = br#"{"p9":{"status":{"status_str":"success","completed":true},"outputs":{"10":{"images":[{"filename":"OZ 1.png","subfolder":"","type":"output"}]}}}}"#.to_vec();
+        let (end, h) = servidor(vec![
+            (
+                200,
+                br#"{"prompt_id":"p9","number":1,"node_errors":{}}"#.to_vec(),
+            ),
+            (200, b"{}".to_vec()),
+            (200, historico),
+            (200, b"PNG!".to_vec()),
+        ]);
+        let r = gerar(
+            &end,
+            &fluxo_z_image("x", Proporcao::Quadrado, 1, "OZ"),
+            "c",
+            Duration::from_secs(20),
+        )
+        .unwrap();
+        assert_eq!(r, vec![("OZ 1.png".to_string(), b"PNG!".to_vec())]);
+        let pedidos = h.join().unwrap();
+        assert!(pedidos[0].starts_with("POST /prompt"));
+        assert!(pedidos[1].starts_with("GET /history/p9"));
+        assert!(pedidos[3].starts_with("GET /view?filename=OZ%201.png&subfolder=&type=output"));
+    }
+
+    #[test]
+    fn recusa_vira_mensagem_clara() {
+        let (end, _h) = servidor(vec![(
+            400,
+            br#"{"error":{"message":"x"},"node_errors":{"1":{"errors":[{"type":"value_not_in_list"}]}}}"#.to_vec(),
+        )]);
+        let e = gerar(&end, &json!({}), "c", Duration::from_secs(5)).unwrap_err();
+        assert!(e.contains("Loja"), "{e}");
+    }
+}
