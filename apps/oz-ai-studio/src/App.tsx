@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -18,8 +18,20 @@ import { BlocoOZ } from "./blocos";
 import { Chat } from "./Chat";
 import { aplicarEvento, type ItemFila } from "./motor";
 import { PainelMotor, type FaseComfy } from "./PainelMotor";
-import { dentroDoApp, lerConfig, lerMaquina, ligarComfy, ouvirComfy, ouvirDownload } from "./ponte";
-import { novoId, posicaoLivre, resumoDaTela, tipoDoArquivo, type DadosBloco } from "./projeto";
+import {
+  dentroDoApp,
+  guardarArquivo,
+  lerConfig,
+  lerMaquina,
+  lerProjeto,
+  lerTela,
+  ligarComfy,
+  ouvirComfy,
+  ouvirDownload,
+  salvarTela,
+  urlDoArquivo,
+} from "./ponte";
+import { lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo, type DadosBloco } from "./projeto";
 
 type Bloco = Node<DadosBloco>;
 const tiposDeNo = { bloco: BlocoOZ };
@@ -66,6 +78,38 @@ function Tela() {
 
   const baixando = fila.filter((i) => i.estado === "baixando").length;
 
+  // Projeto: abre a tela salva e grava sozinho pouco depois de cada mudança.
+  const pastaProjeto = useRef<string | null>(null);
+  const [carregado, setCarregado] = useState(false);
+  useEffect(() => {
+    if (!dentroDoApp()) {
+      setCarregado(true);
+      return;
+    }
+    (async () => {
+      try {
+        const projeto = await lerProjeto();
+        pastaProjeto.current = projeto.pasta;
+        const t = lerTelaSalva(await lerTela());
+        const comUrl = await Promise.all(
+          t.blocos.map(async (b) =>
+            b.data.arquivo ? { ...b, data: { ...b.data, url: await urlDoArquivo(projeto.pasta, b.data.arquivo) } } : b,
+          ),
+        );
+        setBlocos(comUrl.map((b) => ({ ...b, type: "bloco" })));
+        setLigacoes(t.ligacoes.map((l) => ({ ...l, sourceHandle: l.sourceHandle ?? null, targetHandle: l.targetHandle ?? null })));
+      } finally {
+        setCarregado(true);
+      }
+    })();
+  }, [setBlocos, setLigacoes]);
+
+  useEffect(() => {
+    if (!carregado || !dentroDoApp()) return;
+    const espera = setTimeout(() => void salvarTela(serializarTela(blocos, ligacoes)), 800);
+    return () => clearTimeout(espera);
+  }, [blocos, ligacoes, carregado]);
+
   const aoLigar = useCallback((c: Connection) => setLigacoes((l) => addEdge({ ...c, animated: false }, l)), [setLigacoes]);
 
   const adicionarNota = () => {
@@ -89,7 +133,13 @@ function Tela() {
       arquivos.map(async (f): Promise<Bloco> => {
         const tipo = tipoDoArquivo(f.name, f.type);
         const data: DadosBloco = { tipo, titulo: f.name };
-        if (tipo === "imagem" || tipo === "video" || tipo === "audio") data.url = URL.createObjectURL(f);
+        if (dentroDoApp() && pastaProjeto.current) {
+          // No app: guarda uma cópia na pasta do projeto, para a tela abrir igual da próxima vez.
+          data.arquivo = await guardarArquivo(f);
+          if (tipo === "imagem" || tipo === "video" || tipo === "audio") data.url = await urlDoArquivo(pastaProjeto.current, data.arquivo);
+        } else if (tipo === "imagem" || tipo === "video" || tipo === "audio") {
+          data.url = URL.createObjectURL(f);
+        }
         if (tipo === "texto") data.texto = (await f.text()).slice(0, 2000);
         return { id: novoId(tipo), type: "bloco", position: origem, data };
       }),

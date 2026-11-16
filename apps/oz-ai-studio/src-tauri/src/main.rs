@@ -4,7 +4,7 @@
 
 use oz_ai_motor::{
     aria2, cerebro, cofre, comfy, comfy_api, config::Config, download, maquina, memoria,
-    pasta_modelos,
+    pasta_modelos, tela,
 };
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -483,6 +483,48 @@ fn chat_enviar(
     Ok(())
 }
 
+// ---------- Tela do projeto ----------
+
+#[tauri::command]
+async fn tela_ler(app: AppHandle) -> Option<String> {
+    let pasta = pasta_projeto(&app);
+    tauri::async_runtime::spawn_blocking(move || tela::ler(&pasta))
+        .await
+        .ok()
+        .flatten()
+}
+
+#[tauri::command]
+async fn tela_salvar(app: AppHandle, json: String) -> Result<(), String> {
+    let pasta = pasta_projeto(&app);
+    tauri::async_runtime::spawn_blocking(move || tela::salvar(&pasta, &json))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Guarda uma cópia de um arquivo solto na tela. O conteúdo vem cru (sem virar JSON, rápido
+/// mesmo para vídeos) e o nome vem no cabeçalho `x-nome`.
+#[tauri::command]
+async fn arquivo_guardar(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(conteudo) = request.body() else {
+        return Err("conteúdo do arquivo não veio".into());
+    };
+    let nome = request
+        .headers()
+        .get("x-nome")
+        .and_then(|v| v.to_str().ok())
+        .map(tela::decodificar_nome)
+        .unwrap_or_else(|| "arquivo".into());
+    let conteudo = conteudo.clone();
+    let pasta = pasta_projeto(&app);
+    tauri::async_runtime::spawn_blocking(move || tela::guardar_arquivo(&pasta, &nome, &conteudo))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
         // Só uma cópia do app aberta: abrir de novo traz a janela que já existe para a frente
@@ -510,7 +552,10 @@ fn main() {
             chave_apagar,
             chat_modelos,
             projeto_info,
-            chat_enviar
+            chat_enviar,
+            tela_ler,
+            tela_salvar,
+            arquivo_guardar
         ])
         .build(tauri::generate_context!())
         .expect("não consegui abrir o OZ AI Studio")

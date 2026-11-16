@@ -22,3 +22,10 @@ uso, à parte da assinatura do Claude. Quem cadastra é o dono.
    Os arquivos ficam em `Documentos\OZ AI Studio\Projetos\Novo projeto\` (`projeto.md`, `conversa.md`).
 6. Feche e abra o app → o seletor lembra o último modelo; a memória continua lá.
 7. Em Memória → **Remover chave de API** → volta o "Ligue o Claude".
+
+## Tela salva no projeto (sem chave)
+1. Crie notas, solte imagens/vídeos/áudios/textos, ligue blocos.
+2. Feche o app e abra de novo → **tudo volta igual** (posições, textos das notas, ligações, mídias).
+3. Em `Documentos\OZ AI Studio\Projetos\Novo projeto\` existem `tela.json` e a pasta `arquivos\`
+   com uma cópia de cada arquivo solto (nome repetido vira "nome (2).png").
+4. Apague um bloco, feche e abra → continua apagado.

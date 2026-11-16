@@ -209,3 +209,28 @@ export async function enviarChat(d: {
 
 export const ouvirChat = (fn: (e: EventoChat) => void) => ouvir<EventoChat>("chat", fn);
 export const ouvirMemoria = (fn: (m: string) => void) => ouvir<string>("memoria", fn);
+
+// ---------- Tela do projeto ----------
+
+export async function lerTela(): Promise<string | null> {
+  if (!dentroDoApp()) return null;
+  return chamar<string | null>("tela_ler");
+}
+
+export async function salvarTela(json: string): Promise<void> {
+  if (!dentroDoApp()) return;
+  return chamar<void>("tela_salvar", { json });
+}
+
+/** Guarda uma cópia do arquivo na pasta do projeto; devolve o caminho relativo (arquivos/…). */
+export async function guardarArquivo(f: File): Promise<string> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  return invoke<string>("arquivo_guardar", bytes, { headers: { "x-nome": encodeURIComponent(f.name) } });
+}
+
+/** Endereço para mostrar um arquivo do projeto na tela. */
+export async function urlDoArquivo(pastaProjeto: string, relativo: string): Promise<string> {
+  const { convertFileSrc } = await import("@tauri-apps/api/core");
+  return convertFileSrc(`${pastaProjeto}\\${relativo.replaceAll("/", "\\")}`);
+}

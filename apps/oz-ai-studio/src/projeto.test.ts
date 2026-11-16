@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { novoId, posicaoLivre, resumoDaTela, tipoDoArquivo } from "./projeto";
+import { lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo } from "./projeto";
 
 describe("tipoDoArquivo", () => {
   it("reconhece mídia pelo tipo", () => {
@@ -46,5 +46,22 @@ describe("resumoDaTela", () => {
   });
   it("tela vazia vira texto vazio", () => {
     expect(resumoDaTela([], [])).toBe("");
+  });
+});
+
+describe("salvar e ler a tela", () => {
+  it("guarda posição, dados e ligações, sem o endereço temporário", () => {
+    const json = serializarTela(
+      [{ id: "a", position: { x: 10.4, y: 20.6 }, data: { tipo: "imagem", titulo: "kael.png", url: "blob:x", arquivo: "arquivos/kael.png" } }],
+      [{ id: "l1", source: "a", target: "b", sourceHandle: null, targetHandle: null }],
+    );
+    const t = lerTelaSalva(json);
+    expect(t.blocos[0]).toEqual({ id: "a", position: { x: 10, y: 21 }, data: { tipo: "imagem", titulo: "kael.png", arquivo: "arquivos/kael.png" } });
+    expect(t.ligacoes).toEqual([{ id: "l1", source: "a", target: "b", sourceHandle: null, targetHandle: null }]);
+  });
+  it("arquivo estragado vira tela vazia", () => {
+    expect(lerTelaSalva("{ ruim").blocos).toEqual([]);
+    expect(lerTelaSalva(null).ligacoes).toEqual([]);
+    expect(lerTelaSalva('{"versao":9,"blocos":[],"ligacoes":[]}').blocos).toEqual([]);
   });
 });

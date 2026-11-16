@@ -8,8 +8,10 @@ export interface DadosBloco extends Record<string, unknown> {
   titulo: string;
   /** Texto do bloco (notas, textos). */
   texto?: string;
-  /** Endereço local do arquivo para mostrar (imagem, vídeo, áudio). */
+  /** Endereço local do arquivo para mostrar (imagem, vídeo, áudio). Não vai para o arquivo salvo. */
   url?: string;
+  /** Cópia do arquivo dentro da pasta do projeto (`arquivos/…`). */
+  arquivo?: string;
 }
 
 /** Decide o tipo de bloco de um arquivo que a pessoa soltou na tela. */
@@ -73,4 +75,50 @@ export function resumoDaTela(blocos: BlocoResumo[], ligacoes: { source: string; 
     .filter((l) => nomes.has(l.source) && nomes.has(l.target))
     .map((l) => `${nomes.get(l.source)} → ${nomes.get(l.target)}`);
   return [...linhas, ...(fios.length ? [`Ligações (contexto): ${fios.join(", ")}`] : [])].join("\n");
+}
+
+interface BlocoSalvo {
+  id: string;
+  position: { x: number; y: number };
+  data: DadosBloco;
+}
+
+interface LigacaoSalva {
+  id: string;
+  source: string;
+  target: string;
+  sourceHandle?: string | null;
+  targetHandle?: string | null;
+}
+
+export interface TelaSalva {
+  versao: 1;
+  blocos: BlocoSalvo[];
+  ligacoes: LigacaoSalva[];
+}
+
+/** Tela em JSON para gravar no projeto. O endereço temporário (url) não vai: refaz ao abrir. */
+export function serializarTela(blocos: BlocoSalvo[], ligacoes: LigacaoSalva[]): string {
+  const t: TelaSalva = {
+    versao: 1,
+    blocos: blocos.map(({ id, position, data }) => {
+      const { url: _url, ...resto } = data;
+      return { id, position: { x: Math.round(position.x), y: Math.round(position.y) }, data: resto };
+    }),
+    ligacoes: ligacoes.map(({ id, source, target, sourceHandle, targetHandle }) => ({ id, source, target, sourceHandle, targetHandle })),
+  };
+  return JSON.stringify(t);
+}
+
+/** Lê a tela salva. JSON estragado ou de outra versão vira tela vazia (não trava o app). */
+export function lerTelaSalva(json: string | null): TelaSalva {
+  const vazia: TelaSalva = { versao: 1, blocos: [], ligacoes: [] };
+  if (!json) return vazia;
+  try {
+    const t = JSON.parse(json) as TelaSalva;
+    if (t.versao !== 1 || !Array.isArray(t.blocos) || !Array.isArray(t.ligacoes)) return vazia;
+    return t;
+  } catch {
+    return vazia;
+  }
 }
