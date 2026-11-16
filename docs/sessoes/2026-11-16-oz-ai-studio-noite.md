@@ -24,3 +24,12 @@ testado ainda no PC (o Claude do PC não mandou relatório desde 21:10).
 - O MiniMax H3 que o dono tem usa o leitor nvfp4 (só RTX 50); a Loja oferece a versão int8.
 - Voz/narração: precisa de nós extras no ComfyUI (decisão a tomar).
 - Estrelas da Loja ainda são estimadas: falta a bancada de testes.
+
+## Segunda parte (o dono foi dormir de novo)
+- **BUG-0018 corrigido** (tela não abria no Windows: `chat.ts` × `Chat.tsx`, e `loja.ts` × `Loja.tsx`),
+  com teste que impede nomes que só mudam a maiúscula. O bug do teste instável virou BUG-0019.
+- **IA local no chat pelo Ollama:** grupo "IA local (Ollama, grátis)" no seletor, sem chave, mesma
+  memória e ferramentas. Não foi possível rodar o Ollama na nuvem (bloqueado pelas permissões):
+  o formato foi conferido só com servidor de mentira; o PC precisa testar.
+- **Animar / Variar nos blocos de imagem**, sem chat: o resultado nasce ligado ao bloco de origem.
+- Pedidos para o PC: `docs/testes/relatorios/2026-11-16-0600/0700/0800-nuvem.md`.
