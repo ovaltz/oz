@@ -5,7 +5,8 @@
 //! oz-ai selo <vram_gb> <ram_gb> → selo de um modelo nesta máquina
 //! oz-ai comfy-yaml <pasta>      → extra_model_paths.yaml para a pasta de modelos
 //! oz-ai aria2 [pasta_dados]      → acha o aria2c; se não houver, instala em <pasta_dados>/aria2
-//! oz-ai chat <opus|sonnet|haiku> <mensagem> → pergunta ao Claude (chave em ANTHROPIC_API_KEY)
+//! oz-ai chat <opus|sonnet|haiku|local:modelo> <mensagem> → pergunta ao Claude (chave em
+//!   ANTHROPIC_API_KEY) ou à IA local do Ollama (ex.: local:qwen3.5:9b)
 //! oz-ai gerar-imagem <pasta_comfy> <pasta_modelos> <texto> <saida.png> → gera com o Z-Image Turbo
 //! oz-ai gerar-video <pasta_comfy> <pasta_modelos> <texto> <saida.mp4> → gera 3 s com o Wan 2.2 5B
 //! oz-ai gerar-musica <pasta_comfy> <pasta_modelos> <estilo> <saida.mp3> → 30 s instrumental com o ACE-Step
@@ -167,6 +168,38 @@ fn achar_ou_instalar_aria2(dados: Option<&Path>) -> ExitCode {
 }
 
 fn chat(modelo: &str, mensagem: &str) -> ExitCode {
+    if let Some(local) = modelo.strip_prefix("local:") {
+        let msgs = [cerebro::Mensagem {
+            papel: cerebro::Papel::Pessoa,
+            texto: mensagem.to_string(),
+        }];
+        let pedido = oz_ai_motor::cerebro_local::montar_pedido(
+            local,
+            "Responda em português do Brasil, em uma ou duas frases.",
+            &msgs,
+            None,
+            true,
+        );
+        let r = oz_ai_motor::cerebro_local::conversar(
+            oz_ai_motor::cerebro_local::ENDERECO_PADRAO,
+            &pedido,
+            |t| {
+                use std::io::Write;
+                print!("{t}");
+                let _ = std::io::stdout().flush();
+            },
+        );
+        return match r {
+            Ok(r) => {
+                println!("\n[{} · local]", r.modelo);
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("\n{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let modelo = match modelo {
         "opus" => cerebro::Modelo::Opus,
         "sonnet" => cerebro::Modelo::Sonnet,

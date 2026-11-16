@@ -3,8 +3,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use oz_ai_motor::{
-    aria2, cerebro, cofre, comfy, comfy_api, config::Config, download, geracao, loja, maquina,
-    memoria, pasta_modelos, tela,
+    aria2, cerebro, cerebro_local, cofre, comfy, comfy_api, config::Config, download, geracao,
+    loja, maquina, memoria, pasta_modelos, tela,
 };
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -409,23 +409,40 @@ fn nome_do_modelo(id: &str) -> String {
         .iter()
         .find(|m| m.id() == id)
         .map(|m| m.nome().to_string())
-        .unwrap_or_else(|| id.to_string())
+        .unwrap_or_else(|| format!("IA local · {id}"))
+}
+
+/// Modelos instalados no Ollama (IA local). Vazio = Ollama fechado ou sem modelos.
+#[tauri::command]
+async fn chat_locais() -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(|| cerebro_local::modelos(cerebro_local::ENDERECO_PADRAO))
+        .await
+        .unwrap_or_default()
 }
 
 /// Envia a conversa ao Claude. A resposta chega aos poucos pelo evento "chat"; depois a conversa
 /// é anotada no conversa.md e a memória (projeto.md) é atualizada em segundo plano (evento "memoria").
+// Cada argumento vem da tela (comando do Tauri); agrupar só para o lint não ajudaria a ler.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 fn chat_enviar(
     app: AppHandle,
     id: String,
     modelo: cerebro::Modelo,
+    modelo_local: Option<String>,
     mensagens: Vec<cerebro::Mensagem>,
     tela: String,
     arquivos_tela: Vec<Option<String>>,
     quando: String,
 ) -> Result<(), String> {
-    let chave = cofre::ler(&dados_ou_erro(&app)?)
-        .ok_or("Cadastre sua chave de API da Anthropic primeiro.")?;
+    // Com IA local (Ollama) não precisa de chave; com o Claude, precisa.
+    let chave = match &modelo_local {
+        Some(_) => None,
+        None => Some(
+            cofre::ler(&dados_ou_erro(&app)?)
+                .ok_or("Cadastre sua chave de API da Anthropic primeiro.")?,
+        ),
+    };
     let pasta = pasta_projeto(&app);
     std::thread::spawn(move || {
         let avisar =
@@ -442,15 +459,30 @@ fn chat_enviar(
                 );
             };
         let mem = memoria::ler_ou_criar(&pasta).unwrap_or_default();
-        let pedido = cerebro::com_ferramentas(cerebro::montar_pedido(
-            modelo,
-            &memoria::prompt_sistema(&mem, &tela),
-            &mensagens,
-            true,
-        ));
-        let resposta = cerebro::conversar(cerebro::URL, &chave, &pedido, |t| {
-            avisar(Some(t.to_string()), None, false, None)
-        });
+        let sistema = memoria::prompt_sistema(&mem, &tela);
+        let resposta = match (&modelo_local, &chave) {
+            (Some(local), _) => {
+                let pedido = cerebro_local::montar_pedido(
+                    local,
+                    &sistema,
+                    &mensagens,
+                    Some(&cerebro::ferramentas()),
+                    true,
+                );
+                cerebro_local::conversar(cerebro_local::ENDERECO_PADRAO, &pedido, |t| {
+                    avisar(Some(t.to_string()), None, false, None)
+                })
+            }
+            (None, Some(chave)) => {
+                let pedido = cerebro::com_ferramentas(cerebro::montar_pedido(
+                    modelo, &sistema, &mensagens, true,
+                ));
+                cerebro::conversar(cerebro::URL, chave, &pedido, |t| {
+                    avisar(Some(t.to_string()), None, false, None)
+                })
+            }
+            (None, None) => Err("sem chave".into()),
+        };
         let resposta = match resposta {
             Ok(r) => r,
             Err(e) => {
@@ -515,7 +547,15 @@ fn chat_enviar(
             .to_string();
         let _ = memoria::anotar_conversa(&pasta, &quando, &nome, &texto_ia);
         let pedido_mem = memoria::pedido_atualizar(&mem, &pergunta, &texto_ia);
-        if let Ok(nova) = cerebro::perguntar(cerebro::URL, &chave, &pedido_mem)
+        let nova = match (&modelo_local, &chave) {
+            (Some(local), _) => cerebro_local::perguntar(
+                cerebro_local::ENDERECO_PADRAO,
+                &cerebro_local::de_pedido_anthropic(local, &pedido_mem),
+            ),
+            (None, Some(chave)) => cerebro::perguntar(cerebro::URL, chave, &pedido_mem),
+            (None, None) => Err("sem chave".into()),
+        };
+        if let Ok(nova) = nova
             && memoria::memoria_valida(&nova)
             && memoria::salvar_memoria(&pasta, &nova).is_ok()
         {
@@ -867,6 +907,7 @@ fn main() {
             chave_salvar,
             chave_apagar,
             chat_modelos,
+            chat_locais,
             projeto_info,
             chat_enviar,
             tela_ler,

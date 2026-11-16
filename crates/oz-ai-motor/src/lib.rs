@@ -5,6 +5,7 @@
 //! - [`selo`]: o selo 🟢🟡🔴 de um modelo nessa máquina;
 //! - [`pasta_modelos`]: a pasta fácil onde ficam os modelos (baixados pelo app ou colocados à mão);
 //! - [`cerebro`]: conversa com o Claude (API da Anthropic), com resposta chegando aos poucos;
+//! - [`cerebro_local`]: o mesmo chat com uma IA que roda no PC (Ollama), para quando o Claude não estiver disponível;
 //! - [`cofre`]: guarda a chave de API no cofre do Windows;
 //! - [`memoria`]: a memória do projeto (`projeto.md`) e o histórico (`conversa.md`);
 //! - [`tela`]: guarda a tela infinita do projeto (`tela.json`) e os arquivos soltos nela;
@@ -18,6 +19,7 @@
 
 pub mod aria2;
 pub mod cerebro;
+pub mod cerebro_local;
 pub mod cofre;
 pub mod comfy;
 pub mod comfy_api;

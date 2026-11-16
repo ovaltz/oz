@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoraLegivel, aplicarEventoChat, historicoParaEnviar, type Bolha } from "./conversa";
+import { agoraLegivel, aplicarEventoChat, historicoParaEnviar, separarEscolha, type Bolha } from "./conversa";
 
 const base: Bolha[] = [
   { id: "boas-vindas", papel: "ia", texto: "Oi!" },
@@ -31,5 +31,12 @@ describe("historicoParaEnviar", () => {
 describe("agoraLegivel", () => {
   it("formata dia/mês/ano hora:minuto", () => {
     expect(agoraLegivel(new Date(2026, 10, 16, 1, 5))).toBe("16/11/2026 01:05");
+  });
+});
+
+describe("separarEscolha", () => {
+  it("Claude ou IA local", () => {
+    expect(separarEscolha("sonnet")).toEqual({ modelo: "sonnet", modeloLocal: null });
+    expect(separarEscolha("local:qwen3.5:9b")).toEqual({ modelo: "opus", modeloLocal: "qwen3.5:9b" });
   });
 });

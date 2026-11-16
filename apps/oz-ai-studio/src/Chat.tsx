@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { agoraLegivel, aplicarEventoChat, guardarModelo, historicoParaEnviar, modeloSalvo, type Bolha } from "./conversa";
+import { agoraLegivel, aplicarEventoChat, guardarModelo, historicoParaEnviar, modeloSalvo, separarEscolha, type Bolha, type Escolha } from "./conversa";
 import {
   apagarChave,
   enviarChat,
   lerChave,
   lerProjeto,
   listarModelosChat,
+  listarModelosLocais,
   ouvirChat,
   ouvirMemoria,
   salvarChave,
-  type IdModelo,
   type ModeloChat,
 } from "./ponte";
 import { novoId } from "./projeto";
@@ -34,7 +34,8 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
   const [texto, setTexto] = useState("");
   const [aberto, setAberto] = useState(true);
   const [modelos, setModelos] = useState<ModeloChat[]>([]);
-  const [modelo, setModelo] = useState<IdModelo>(modeloSalvo());
+  const [modelo, setModelo] = useState<Escolha>(modeloSalvo());
+  const [locais, setLocais] = useState<string[]>([]);
   const [chave, setChave] = useState<string | null | undefined>(undefined);
   const [novaChave, setNovaChave] = useState("");
   const [erroChave, setErroChave] = useState("");
@@ -44,6 +45,7 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
 
   useEffect(() => {
     void listarModelosChat().then(setModelos);
+    void listarModelosLocais().then(setLocais);
     void lerChave().then(setChave);
     void lerProjeto().then((p) => setMemoria(p.memoria)).catch(() => {});
     const paraChat = ouvirChat((e) => setBolhas((b) => aplicarEventoChat(b, e)));
@@ -60,7 +62,7 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
 
   const escrevendo = bolhas.some((b) => b.escrevendo);
 
-  function trocarModelo(m: IdModelo) {
+  function trocarModelo(m: Escolha) {
     setModelo(m);
     guardarModelo(m);
   }
@@ -76,7 +78,7 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
     setTexto("");
     try {
       await enviarChat(
-        { id: resposta.id, modelo, mensagens: historico, tela: resumoDaTela(), arquivosTela: arquivosDaTela(), quando: agoraLegivel() },
+        { id: resposta.id, ...separarEscolha(modelo), mensagens: historico, tela: resumoDaTela(), arquivosTela: arquivosDaTela(), quando: agoraLegivel() },
         (ev) => setBolhas((b) => aplicarEventoChat(b, ev)),
       );
     } catch (err) {
@@ -108,13 +110,22 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
       <header>
         <label className="seletor-modelo">
           <span className="so-leitor">Modelo do chat</span>
-          <select value={modelo} onChange={(e) => trocarModelo(e.target.value as IdModelo)} title={modelos.find((m) => m.id === modelo)?.descricao}>
-            {modelos.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.nome}
-              </option>
-            ))}
-            <option disabled>IA local (em breve)</option>
+          <select value={modelo} onChange={(e) => trocarModelo(e.target.value as Escolha)} title={modelos.find((m) => m.id === modelo)?.descricao ?? "Roda no seu PC, sem custo"}>
+            <optgroup label="Claude (sua chave de API)">
+              {modelos.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.nome}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="IA local (Ollama, grátis)">
+              {locais.map((l) => (
+                <option key={l} value={`local:${l}`}>
+                  {l}
+                </option>
+              ))}
+              {locais.length === 0 && <option disabled>Abra o Ollama para usar</option>}
+            </optgroup>
           </select>
         </label>
         <div className="linha-icones">
@@ -158,7 +169,7 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
         </div>
       )}
 
-      {chave === null ? (
+      {chave === null && !modelo.startsWith("local:") ? (
         <form onSubmit={guardarChave} className="chat-chave">
           <div>
             <strong>Ligue o Claude</strong>
@@ -181,7 +192,7 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
           <label htmlFor="pedido" className="so-leitor">
             Mensagem
           </label>
-          <input id="pedido" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Fale do seu jeito…" disabled={chave === undefined} />
+          <input id="pedido" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Fale do seu jeito…" disabled={chave === undefined && !modelo.startsWith("local:")} />
           <button type="submit" aria-label="Enviar" disabled={escrevendo || !texto.trim()}>
             ↑
           </button>

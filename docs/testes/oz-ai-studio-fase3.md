@@ -52,3 +52,9 @@ uso, à parte da assinatura do Claude. Quem cadastra é o dono.
 1. "faz uma trilha épica de 40 segundos para o trailer, sem voz" → bloco de áudio que toca na tela.
 2. "agora uma música em português sobre o Kael, estilo rock" → o Claude escreve a letra com
    [Verse]/[Chorus] e gera com voz cantada.
+
+## IA local (Ollama)
+1. Com o Ollama aberto e um modelo instalado (ex.: `ollama pull qwen3.5:9b`), o seletor do chat
+   mostra o grupo "IA local (Ollama, grátis)". Sem o Ollama: "Abra o Ollama para usar".
+2. Escolhida a IA local, o chat funciona sem chave de API; embaixo de cada resposta aparece
+   "IA local · <modelo>". A memória do projeto continua a mesma ao trocar Claude ↔ local.

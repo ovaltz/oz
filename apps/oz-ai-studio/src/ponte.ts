@@ -180,6 +180,12 @@ export async function apagarChave(): Promise<void> {
   return chamar<void>("chave_apagar");
 }
 
+/** Modelos de IA local instalados no Ollama (vazio = Ollama fechado ou sem modelos). */
+export async function listarModelosLocais(): Promise<string[]> {
+  if (!dentroDoApp()) return ["qwen3.5:9b"];
+  return chamar<string[]>("chat_locais");
+}
+
 export async function listarModelosChat(): Promise<ModeloChat[]> {
   if (!dentroDoApp()) return EXEMPLO_MODELOS_CHAT;
   return chamar<ModeloChat[]>("chat_modelos");
@@ -194,6 +200,8 @@ export async function lerProjeto(): Promise<{ pasta: string; memoria: string }> 
 export async function enviarChat(d: {
   id: string;
   modelo: IdModelo;
+  /** Nome do modelo no Ollama, quando a escolha é a IA local. */
+  modeloLocal: string | null;
   mensagens: MensagemChat[];
   tela: string;
   /** Arquivo de cada bloco, na mesma ordem dos números [1], [2]… do resumo da tela. */

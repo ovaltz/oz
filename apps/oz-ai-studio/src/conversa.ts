@@ -32,18 +32,26 @@ export function historicoParaEnviar(bolhas: Bolha[]): MensagemChat[] {
 
 const CHAVE_MODELO = "oz-ai-studio.modelo-chat";
 
+/** Escolha do seletor: um Claude ("opus"…) ou uma IA local ("local:qwen3.5:9b"). */
+export type Escolha = IdModelo | `local:${string}`;
+
+/** Separa a escolha no que vai para o motor. */
+export function separarEscolha(e: Escolha): { modelo: IdModelo; modeloLocal: string | null } {
+  return e.startsWith("local:") ? { modelo: "opus", modeloLocal: e.slice(6) } : { modelo: e as IdModelo, modeloLocal: null };
+}
+
 /** Modelo escolhido da última vez (padrão: Opus). */
-export function modeloSalvo(): IdModelo {
+export function modeloSalvo(): Escolha {
   try {
     const v = localStorage.getItem(CHAVE_MODELO);
-    if (v === "opus" || v === "sonnet" || v === "haiku") return v;
+    if (v === "opus" || v === "sonnet" || v === "haiku" || (v && v.startsWith("local:") && v.length > 6)) return v as Escolha;
   } catch {
     /* sem armazenamento: usa o padrão */
   }
   return "opus";
 }
 
-export function guardarModelo(m: IdModelo): void {
+export function guardarModelo(m: Escolha): void {
   try {
     localStorage.setItem(CHAVE_MODELO, m);
   } catch {
