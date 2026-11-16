@@ -228,6 +228,23 @@ pub fn ferramentas() -> Value {
         },
         "strict": true,
         "eager_input_streaming": true
+    }, {
+        "name": "gerar_video",
+        "description": "Gera UM vídeo curto (1 a 5 s) na tela, com o modelo de vídeo instalado (Wan 2.2 5B). Pode partir de uma imagem que já está na tela (use bloco_inicial com o número do bloco, como aparece em o_que_esta_na_tela) — é o jeito de 'animar' uma imagem aprovada. Escreva a descrição em inglês: o que acontece, movimento de câmera, luz e estilo. Demora alguns minutos.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "descricao": { "type": "string", "description": "Prompt em inglês: ação, movimento, câmera, luz, estilo." },
+                "proporcao": { "type": "string", "enum": ["quadrado", "paisagem", "retrato"] },
+                "segundos": { "type": "integer", "description": "Duração, de 1 a 5." },
+                "titulo": { "type": "string", "description": "Nome curto em português para o bloco." },
+                "bloco_inicial": { "type": "integer", "description": "Número do bloco de imagem da tela que abre o vídeo (opcional)." }
+            },
+            "required": ["descricao", "proporcao", "segundos", "titulo"],
+            "additionalProperties": false
+        },
+        "strict": true,
+        "eager_input_streaming": true
     }])
 }
 
@@ -473,6 +490,8 @@ mod testes {
         let f = ferramentas();
         let g = &f[0];
         assert_eq!(g["name"], "gerar_imagem");
+        assert_eq!(f[1]["name"], "gerar_video");
+        assert_eq!(f[1]["input_schema"]["additionalProperties"], false);
         assert_eq!(g["input_schema"]["additionalProperties"], false);
         assert_eq!(g["strict"], true);
         let p = com_ferramentas(montar_pedido(Modelo::Opus, "s", &msgs(), true));

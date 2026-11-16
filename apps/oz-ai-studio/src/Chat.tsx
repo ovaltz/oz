@@ -18,16 +18,18 @@ const BOAS_VINDAS: Bolha = {
   id: "boas-vindas",
   papel: "ia",
   texto:
-    "Oi! Me conte o que você quer criar, do seu jeito. Solte na tela referências, briefing e anotações: eu leio tudo que estiver lá. (A geração de imagens, vídeos e áudios chega nas próximas versões.)",
+    "Oi! Me conte o que você quer criar, do seu jeito. Solte na tela referências, briefing e anotações: eu leio tudo que estiver lá. Já gero imagens e vídeos curtos; voz e música chegam em breve.",
 };
 
 interface Props {
   /** Resumo do que está na tela, enviado junto com cada mensagem. */
   resumoDaTela: () => string;
+  /** Arquivo de cada bloco, na ordem do resumo (para "anima a imagem [2]"). */
+  arquivosDaTela: () => (string | null)[];
 }
 
 /** Caixa de chat flutuante, ligada ao Claude. O modelo troca na hora, no seletor de cima. */
-export function Chat({ resumoDaTela }: Props) {
+export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
   const [bolhas, setBolhas] = useState<Bolha[]>([BOAS_VINDAS]);
   const [texto, setTexto] = useState("");
   const [aberto, setAberto] = useState(true);
@@ -74,7 +76,7 @@ export function Chat({ resumoDaTela }: Props) {
     setTexto("");
     try {
       await enviarChat(
-        { id: resposta.id, modelo, mensagens: historico, tela: resumoDaTela(), quando: agoraLegivel() },
+        { id: resposta.id, modelo, mensagens: historico, tela: resumoDaTela(), arquivosTela: arquivosDaTela(), quando: agoraLegivel() },
         (ev) => setBolhas((b) => aplicarEventoChat(b, ev)),
       );
     } catch (err) {

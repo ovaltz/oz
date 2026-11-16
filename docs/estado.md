@@ -24,6 +24,7 @@
 - **Fase 3 (cérebro do chat) pronta, falta testar no PC com chave de API:** Claude Opus/Sonnet/Haiku 5.5 por chave de API (guardada no cofre do Windows), seletor de modelo no próprio chat (troca na hora), resposta aos poucos, o chat lê o que está na tela (notas, textos, nomes, ligações), memória `projeto.md` (8 seções, atualizada pelo Haiku a cada resposta) e `conversa.md`, em `Documentos\OZ AI Studio\Projetos\Novo projeto`. Roteiro: `docs/testes/oz-ai-studio-fase3.md`. Motor: 56 testes; tela: 23.
 - **Tela salva no projeto** (`tela.json` + cópias em `arquivos/`) e **Loja de modelos** (botão Modelos: busca, filtros, estrelas, selo, baixar com um clique, aviso de modelo pesado com sugestão). Falta testar no PC. Motor: 63 testes; tela: 29.
 - **Gerar imagem pelo chat (Z-Image Turbo):** o Claude chama a ferramenta `gerar_imagem` (escreve o prompt em inglês), o app manda o fluxo oficial para o ComfyUI e a imagem cai num bloco na tela ("Gerando…" → imagem, ou o motivo do erro). Comando `oz-ai gerar-imagem` para testar sem chave. Motor: 73 testes; tela: 30. BUG-0018 (teste instável no Linux) corrigido.
+- **Vídeo pelo chat (Wan 2.2 5B, fluxo oficial):** ferramenta `gerar_video` (1–5 s, 960×544 na 3060), inclusive animando uma imagem da tela pelo número do bloco (a imagem vai para `ComfyUI/input/oz`). Comando `oz-ai gerar-video`. Motor: 76 testes; tela: 31.
 - Próximos marcos: (4) primeiro motor (voz)
   + bancada de testes com estrelas. Pendente: termos da Anthropic sobre assinatura Pro/Max.
 - Nome provisório: OZ AI Studio.

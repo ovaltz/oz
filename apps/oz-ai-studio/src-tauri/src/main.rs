@@ -421,6 +421,7 @@ fn chat_enviar(
     modelo: cerebro::Modelo,
     mensagens: Vec<cerebro::Mensagem>,
     tela: String,
+    arquivos_tela: Vec<Option<String>>,
     quando: String,
 ) -> Result<(), String> {
     let chave = cofre::ler(&dados_ou_erro(&app)?)
@@ -465,27 +466,34 @@ fn chat_enviar(
         // Pedidos de imagem: começam já, cada um no seu bloco na tela.
         let mut anotacoes = Vec::new();
         for chamada in &resposta.ferramentas {
-            if chamada.nome == "gerar_imagem" {
-                match geracao::validar_pedido_imagem(chamada.entrada.as_ref()) {
-                    Ok(p) => {
-                        if resposta.texto.trim().is_empty() {
-                            avisar(
-                                Some(format!("Gerando \"{}\"…", p.titulo)),
-                                None,
-                                false,
-                                None,
-                            );
-                        }
-                        anotacoes.push(format!("[gerou imagem: {} — {}]", p.titulo, p.descricao));
-                        gerar_imagem_na_tela(app.clone(), p, pasta.clone());
-                    }
-                    Err(e) => avisar(
-                        Some(format!("\n(Não consegui pedir a imagem: {e})")),
-                        None,
-                        false,
-                        None,
-                    ),
+            let pedido = match chamada.nome.as_str() {
+                "gerar_imagem" => {
+                    geracao::validar_pedido_imagem(chamada.entrada.as_ref()).map(Pedido::Imagem)
                 }
+                "gerar_video" => {
+                    geracao::validar_pedido_video(chamada.entrada.as_ref()).map(Pedido::Video)
+                }
+                _ => continue,
+            };
+            match pedido {
+                Ok(p) => {
+                    if resposta.texto.trim().is_empty() {
+                        avisar(
+                            Some(format!("Gerando \"{}\"…", p.titulo())),
+                            None,
+                            false,
+                            None,
+                        );
+                    }
+                    anotacoes.push(p.anotacao());
+                    gerar_na_tela(app.clone(), p, pasta.clone(), arquivos_tela.clone());
+                }
+                Err(e) => avisar(
+                    Some(format!("\n(Não consegui pedir: {e})")),
+                    None,
+                    false,
+                    None,
+                ),
             }
         }
         avisar(None, Some(nome.clone()), true, None);
@@ -516,17 +524,78 @@ fn chat_enviar(
 
 // ---------- Geração de imagem pedida pelo chat ----------
 
+enum Pedido {
+    Imagem(geracao::PedidoImagem),
+    Video(geracao::PedidoVideo),
+}
+
+impl Pedido {
+    fn titulo(&self) -> &str {
+        match self {
+            Pedido::Imagem(p) => &p.titulo,
+            Pedido::Video(p) => &p.titulo,
+        }
+    }
+
+    fn anotacao(&self) -> String {
+        match self {
+            Pedido::Imagem(p) => format!("[gerou imagem: {} — {}]", p.titulo, p.descricao),
+            Pedido::Video(p) => format!(
+                "[gerou vídeo de {} s: {} — {}{}]",
+                p.segundos,
+                p.titulo,
+                p.descricao,
+                p.bloco_inicial
+                    .map(|n| format!(" (a partir do bloco [{n}])"))
+                    .unwrap_or_default()
+            ),
+        }
+    }
+}
+
 #[derive(Clone, Serialize)]
 struct EventoGeracao {
     id: String,
     titulo: String,
+    /// "imagem" ou "video".
+    tipo: &'static str,
     /// "gerando", "pronto" ou "erro".
     estado: &'static str,
     arquivo: Option<String>,
     detalhe: Option<String>,
 }
 
-fn gerar_imagem_na_tela(app: AppHandle, p: geracao::PedidoImagem, pasta_projeto: PathBuf) {
+fn arquivos_presentes(modelos: &Path, lista: &[(&str, &str)]) -> bool {
+    lista
+        .iter()
+        .all(|(pasta, nome)| modelos.join(pasta).join(nome).is_file())
+}
+
+/// Leva uma imagem do projeto para a pasta `input` do ComfyUI (o LoadImage lê de lá).
+fn imagem_para_comfy(
+    cfg: &comfy::Config,
+    pasta_projeto: &Path,
+    relativo: &str,
+) -> Result<String, String> {
+    let origem = pasta_projeto.join(relativo);
+    let nome = tela::nome_seguro(relativo);
+    let ext = nome.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    if !["png", "jpg", "jpeg", "webp"].contains(&ext.as_str()) {
+        return Err("o bloco escolhido não é uma imagem".into());
+    }
+    let destino = cfg.pasta_comfy.join("input").join("oz");
+    std::fs::create_dir_all(&destino).map_err(|e| e.to_string())?;
+    std::fs::copy(&origem, destino.join(&nome))
+        .map_err(|e| format!("não achei a imagem do bloco: {e}"))?;
+    Ok(format!("oz/{nome}"))
+}
+
+fn gerar_na_tela(
+    app: AppHandle,
+    pedido: Pedido,
+    pasta_projeto: PathBuf,
+    arquivos_tela: Vec<Option<String>>,
+) {
     let id = format!(
         "ger-{}",
         std::time::SystemTime::now()
@@ -534,16 +603,20 @@ fn gerar_imagem_na_tela(app: AppHandle, p: geracao::PedidoImagem, pasta_projeto:
             .map(|d| d.as_nanos())
             .unwrap_or(0)
     );
+    let tipo = match pedido {
+        Pedido::Imagem(_) => "imagem",
+        Pedido::Video(_) => "video",
+    };
     let avisar = {
         let app = app.clone();
-        let id = id.clone();
-        let titulo = p.titulo.clone();
+        let titulo = pedido.titulo().to_string();
         move |estado, arquivo, detalhe| {
             let _ = app.emit(
                 "geracao",
                 EventoGeracao {
                     id: id.clone(),
                     titulo: titulo.clone(),
+                    tipo,
                     estado,
                     arquivo,
                     detalhe,
@@ -557,12 +630,6 @@ fn gerar_imagem_na_tela(app: AppHandle, p: geracao::PedidoImagem, pasta_projeto:
             let cfg = comfy_da_config(&ler_config(&app))
                 .ok_or("Escolha a pasta do ComfyUI no painel Motor.")?;
             let modelos = cfg.pasta_modelos_efetiva();
-            if !geracao::Z_IMAGE_ARQUIVOS
-                .iter()
-                .all(|(pasta, nome)| modelos.join(pasta).join(nome).is_file())
-            {
-                return Err("Instale o Z-Image Turbo na Loja de modelos (botão Modelos).".into());
-            }
             if comfy_api::estado(&cfg.endereco()).is_none() {
                 return Err("O ComfyUI está desligado. Ligue no painel Motor.".into());
             }
@@ -570,15 +637,53 @@ fn gerar_imagem_na_tela(app: AppHandle, p: geracao::PedidoImagem, pasta_projeto:
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs())
                 .unwrap_or(1);
-            let fluxo = geracao::fluxo_z_image(&p.descricao, p.proporcao, semente, "OZ");
-            let arquivos = geracao::gerar(
-                &cfg.endereco(),
-                &fluxo,
-                "oz-ai-studio",
-                Duration::from_secs(900),
-            )?;
-            let (_, conteudo) = arquivos.into_iter().next().ok_or("terminou sem imagem")?;
-            tela::guardar_arquivo(&pasta_projeto, &format!("{}.png", p.titulo), &conteudo)
+            let (fluxo, nome, limite) = match &pedido {
+                Pedido::Imagem(p) => {
+                    if !arquivos_presentes(&modelos, &geracao::Z_IMAGE_ARQUIVOS) {
+                        return Err(
+                            "Instale o Z-Image Turbo na Loja de modelos (botão Modelos).".into(),
+                        );
+                    }
+                    (
+                        geracao::fluxo_z_image(&p.descricao, p.proporcao, semente, "OZ"),
+                        format!("{}.png", p.titulo),
+                        Duration::from_secs(900),
+                    )
+                }
+                Pedido::Video(p) => {
+                    if !arquivos_presentes(&modelos, &geracao::WAN_5B_ARQUIVOS) {
+                        return Err(
+                            "Instale o Wan 2.2 5B na Loja de modelos (botão Modelos).".into()
+                        );
+                    }
+                    let inicial = match p.bloco_inicial {
+                        None => None,
+                        Some(n) => {
+                            let rel = arquivos_tela
+                                .get((n as usize).wrapping_sub(1))
+                                .cloned()
+                                .flatten()
+                                .ok_or(format!("o bloco [{n}] não tem imagem guardada"))?;
+                            Some(imagem_para_comfy(&cfg, &pasta_projeto, &rel)?)
+                        }
+                    };
+                    (
+                        geracao::fluxo_wan_5b(
+                            &p.descricao,
+                            p.proporcao,
+                            p.segundos,
+                            semente,
+                            inicial.as_deref(),
+                            "OZ",
+                        ),
+                        format!("{}.mp4", p.titulo),
+                        Duration::from_secs(3600),
+                    )
+                }
+            };
+            let arquivos = geracao::gerar(&cfg.endereco(), &fluxo, "oz-ai-studio", limite)?;
+            let (_, conteudo) = arquivos.into_iter().next().ok_or("terminou sem arquivo")?;
+            tela::guardar_arquivo(&pasta_projeto, &nome, &conteudo)
         })();
         match resultado {
             Ok(rel) => avisar("pronto", Some(rel), None),

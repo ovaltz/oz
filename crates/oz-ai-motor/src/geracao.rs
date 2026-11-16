@@ -55,6 +55,102 @@ pub fn fluxo_z_image(texto: &str, proporcao: Proporcao, semente: u64, prefixo: &
     })
 }
 
+/// Arquivos do Wan 2.2 5B (os mesmos do pacote da Loja).
+pub const WAN_5B_ARQUIVOS: [(&str, &str); 3] = [
+    ("diffusion_models", "wan2.2_ti2v_5B_fp16.safetensors"),
+    ("text_encoders", "umt5_xxl_fp8_e4m3fn_scaled.safetensors"),
+    ("vae", "wan2.2_vae.safetensors"),
+];
+
+/// O que não queremos no vídeo (o texto negativo do fluxo oficial do Wan).
+const NEGATIVO_WAN: &str = "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走";
+
+/// Tamanho do vídeo do Wan 5B (múltiplos de 32). Menor que o 720p do fluxo oficial, para caber
+/// e não demorar demais numa placa de 12 GB.
+pub fn tamanho_video(p: Proporcao) -> (u32, u32) {
+    match p {
+        Proporcao::Quadrado => (736, 736),
+        Proporcao::Paisagem => (960, 544),
+        Proporcao::Retrato => (544, 960),
+    }
+}
+
+/// Quadros para `segundos` a 24 por segundo (o Wan pede 4n+1).
+pub fn quadros(segundos: u32) -> u32 {
+    segundos.clamp(1, 5) * 24 + 1
+}
+
+/// Texto (e, se houver, uma imagem inicial) → vídeo com o Wan 2.2 5B. Segue o fluxo oficial
+/// (shift 8, 20 passos, cfg 5, uni_pc, 24 fps). `imagem_inicial` é o nome do arquivo na pasta
+/// `input` do ComfyUI (ex.: `oz/cena1.png`).
+pub fn fluxo_wan_5b(
+    texto: &str,
+    proporcao: Proporcao,
+    segundos: u32,
+    semente: u64,
+    imagem_inicial: Option<&str>,
+    prefixo: &str,
+) -> Value {
+    let (w, h) = tamanho_video(proporcao);
+    let mut f = json!({
+        "1": { "class_type": "UNETLoader", "inputs": { "unet_name": WAN_5B_ARQUIVOS[0].1, "weight_dtype": "default" } },
+        "2": { "class_type": "CLIPLoader", "inputs": { "clip_name": WAN_5B_ARQUIVOS[1].1, "type": "wan", "device": "default" } },
+        "3": { "class_type": "VAELoader", "inputs": { "vae_name": WAN_5B_ARQUIVOS[2].1 } },
+        "4": { "class_type": "ModelSamplingSD3", "inputs": { "model": ["1", 0], "shift": 8 } },
+        "5": { "class_type": "CLIPTextEncode", "inputs": { "text": texto, "clip": ["2", 0] } },
+        "6": { "class_type": "CLIPTextEncode", "inputs": { "text": NEGATIVO_WAN, "clip": ["2", 0] } },
+        "7": { "class_type": "Wan22ImageToVideoLatent", "inputs": {
+            "vae": ["3", 0], "width": w, "height": h, "length": quadros(segundos), "batch_size": 1
+        } },
+        "8": { "class_type": "KSampler", "inputs": {
+            "model": ["4", 0], "seed": semente, "steps": 20, "cfg": 5, "sampler_name": "uni_pc",
+            "scheduler": "simple", "positive": ["5", 0], "negative": ["6", 0], "latent_image": ["7", 0], "denoise": 1
+        } },
+        "9": { "class_type": "VAEDecode", "inputs": { "samples": ["8", 0], "vae": ["3", 0] } },
+        "10": { "class_type": "CreateVideo", "inputs": { "images": ["9", 0], "fps": 24 } },
+        "11": { "class_type": "SaveVideo", "inputs": {
+            "video": ["10", 0], "filename_prefix": prefixo, "format": "mp4", "format.codec": "auto"
+        } }
+    });
+    if let Some(img) = imagem_inicial {
+        f["12"] = json!({ "class_type": "LoadImage", "inputs": { "image": img } });
+        f["7"]["inputs"]["start_image"] = json!(["12", 0]);
+    }
+    f
+}
+
+/// Pedido de vídeo feito pelo chat (ferramenta `gerar_video`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PedidoVideo {
+    pub descricao: String,
+    pub proporcao: Proporcao,
+    pub segundos: u32,
+    pub titulo: String,
+    /// Número do bloco da tela (como no resumo da tela, [1], [2]…) cuja imagem abre o vídeo.
+    #[serde(default)]
+    pub bloco_inicial: Option<u32>,
+}
+
+pub fn validar_pedido_video(entrada: Option<&Value>) -> Result<PedidoVideo, String> {
+    let entrada = entrada.ok_or("o pedido veio quebrado")?;
+    let p: PedidoVideo =
+        serde_json::from_value(entrada.clone()).map_err(|e| format!("pedido inválido: {e}"))?;
+    if p.descricao.trim().is_empty() || p.descricao.len() > 4000 {
+        return Err("descrição vazia ou longa demais".into());
+    }
+    let titulo: String = p.titulo.trim().chars().take(80).collect();
+    Ok(PedidoVideo {
+        titulo: if titulo.is_empty() {
+            "Vídeo".into()
+        } else {
+            titulo
+        },
+        segundos: p.segundos.clamp(1, 5),
+        ..p
+    })
+}
+
 /// Pedido de imagem feito pelo chat (ferramenta `gerar_imagem`).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -350,6 +446,61 @@ mod testes {
         ))
         .unwrap();
         assert_eq!(sem_titulo.titulo, "Imagem");
+    }
+
+    #[test]
+    fn fluxo_do_wan_segue_o_oficial() {
+        let f = fluxo_wan_5b("a knight walks", Proporcao::Paisagem, 5, 7, None, "OZ");
+        assert_eq!(f["2"]["inputs"]["type"], "wan");
+        assert_eq!(f["4"]["inputs"]["shift"], 8);
+        let k = &f["8"]["inputs"];
+        assert_eq!(
+            (
+                k["steps"].as_u64(),
+                k["cfg"].as_u64(),
+                k["sampler_name"].as_str()
+            ),
+            (Some(20), Some(5), Some("uni_pc"))
+        );
+        assert_eq!(f["7"]["inputs"]["length"], 121);
+        assert!(f["7"]["inputs"].get("start_image").is_none());
+        assert_eq!(f["11"]["inputs"]["format"], "mp4");
+        let com_imagem = fluxo_wan_5b("x", Proporcao::Retrato, 3, 1, Some("oz/cena.png"), "OZ");
+        assert_eq!(com_imagem["12"]["inputs"]["image"], "oz/cena.png");
+        assert_eq!(com_imagem["7"]["inputs"]["start_image"], json!(["12", 0]));
+        assert_eq!(com_imagem["7"]["inputs"]["length"], 73);
+        for p in [Proporcao::Quadrado, Proporcao::Paisagem, Proporcao::Retrato] {
+            let (w, h) = tamanho_video(p);
+            assert_eq!((w % 32, h % 32), (0, 0));
+        }
+        for s in 0..8 {
+            assert_eq!((quadros(s) - 1) % 4, 0);
+        }
+    }
+
+    #[test]
+    fn valida_o_pedido_de_video() {
+        let p = validar_pedido_video(Some(&json!({"descricao": "x", "proporcao": "paisagem", "segundos": 9, "titulo": "Cena 1", "bloco_inicial": 2}))).unwrap();
+        assert_eq!((p.segundos, p.bloco_inicial), (5, Some(2)));
+        let sem_bloco = validar_pedido_video(Some(
+            &json!({"descricao": "x", "proporcao": "paisagem", "segundos": 3, "titulo": "t"}),
+        ))
+        .unwrap();
+        assert_eq!(sem_bloco.bloco_inicial, None);
+        assert!(
+            validar_pedido_video(Some(
+                &json!({"descricao": "", "proporcao": "paisagem", "segundos": 3, "titulo": "t"})
+            ))
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn le_o_historico_de_video() {
+        let pronto = r#"{"p1":{"status":{"status_str":"success","completed":true},"outputs":{"11":{"images":[{"filename":"OZ_00001_.mp4","subfolder":"","type":"output"}],"animated":[true]}}}}"#;
+        assert!(
+            matches!(ler_historico(pronto, "p1"), Andamento::Pronto(s) if s[0].nome.ends_with(".mp4"))
+        );
     }
 
     #[test]

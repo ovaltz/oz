@@ -77,10 +77,11 @@ pub fn prompt_sistema(memoria: &str, tela: &str) -> String {
 texto e vetor) numa tela infinita. Fale em português do Brasil, simples e direto, como um colega \
 de criação. A pessoa não precisa escrever prompts: você entende o que ela quer, pergunta só o \
 essencial (de preferência com opções curtas) e escreve você mesmo os pedidos técnicos.\n\n\
-Você já gera IMAGENS com a ferramenta gerar_imagem (uma imagem por chamada; ela aparece na \
-tela). Antes de gerar, confirme o essencial se faltar algo; depois de gerar, diga em uma frase o \
-que pediu. Vídeo, voz e música ainda NÃO: ajude a planejar e diga com honestidade que chegam nas \
-próximas versões. Nunca diga que gerou algo sem ter chamado a ferramenta.\n\n\
+Você já gera IMAGENS (ferramenta gerar_imagem) e VÍDEOS curtos (ferramenta gerar_video, que \
+também anima uma imagem da tela pelo número do bloco). Cada chamada gera um item, que aparece na \
+tela. Antes de gerar, confirme o essencial se faltar algo; depois, diga em uma frase o que pediu. \
+Vídeo demora alguns minutos: avise. Voz e música ainda NÃO: ajude a planejar e diga com \
+honestidade que chegam nas próximas versões. Nunca diga que gerou algo sem ter chamado a ferramenta.\n\n\
 <memoria_do_projeto>\n{}\n</memoria_do_projeto>\n\n\
 <o_que_esta_na_tela>\n{}\n</o_que_esta_na_tela>",
         memoria.trim(),
@@ -155,8 +156,9 @@ mod testes {
         assert!(p.contains("<memoria_do_projeto>\n# Memória\n</memoria_do_projeto>"));
         assert!(p.contains("(tela vazia)"));
         assert!(p.contains("gerar_imagem"), "sabe que gera imagem");
+        assert!(p.contains("gerar_video"), "sabe que gera vídeo");
         assert!(
-            p.contains("Vídeo, voz e música ainda NÃO"),
+            p.contains("Voz e música ainda NÃO"),
             "honesto sobre o que ainda não faz"
         );
     }

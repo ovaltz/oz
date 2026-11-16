@@ -40,3 +40,10 @@ uso, à parte da assinatura do Claude. Quem cadastra é o dono.
    ("Instale o Z-Image Turbo na Loja…" / "O ComfyUI está desligado…").
 5. Feche o app durante uma geração e abra de novo → o bloco mostra "A geração foi interrompida".
 6. Memória: o `conversa.md` registra "[gerou imagem: …]" com a descrição usada.
+
+## Vídeo pelo chat (com chave e Wan 2.2 5B instalado)
+1. "faz um vídeo de 3 segundos de uma fogueira à noite" → bloco "Gerando…" (vídeo demora minutos;
+   a tela continua livre) → vira um vídeo que toca no bloco.
+2. Com uma imagem gerada ou solta na tela: "anima essa imagem do cavaleiro" (ou "anima a imagem 2")
+   → o vídeo começa da imagem. O Claude usa o número do bloco, como no resumo da tela.
+3. Sem o Wan instalado: o bloco explica "Instale o Wan 2.2 5B na Loja…".

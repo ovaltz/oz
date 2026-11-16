@@ -7,6 +7,7 @@
 //! oz-ai aria2 [pasta_dados]      → acha o aria2c; se não houver, instala em <pasta_dados>/aria2
 //! oz-ai chat <opus|sonnet|haiku> <mensagem> → pergunta ao Claude (chave em ANTHROPIC_API_KEY)
 //! oz-ai gerar-imagem <pasta_comfy> <pasta_modelos> <texto> <saida.png> → gera com o Z-Image Turbo
+//! oz-ai gerar-video <pasta_comfy> <pasta_modelos> <texto> <saida.mp4> → gera 3 s com o Wan 2.2 5B
 //! oz-ai comfy-testar <pasta>    → acha o ComfyUI instalado, liga escondido, lista os modelos e desliga
 
 use oz_ai_motor::{aria2, cerebro, comfy, comfy_api, geracao, maquina, pasta_modelos, selo};
@@ -44,11 +45,31 @@ fn main() -> ExitCode {
             println!("{} ({})", s.texto(), m.resumo());
         }
         ["gerar-imagem", comfy_pasta, modelos, texto, saida] => {
-            return gerar_imagem(
+            let fluxo =
+                geracao::fluxo_z_image(texto, geracao::Proporcao::Paisagem, semente(), "OZ");
+            return gerar(
                 Path::new(comfy_pasta),
                 Path::new(modelos),
-                texto,
+                fluxo,
                 Path::new(saida),
+                900,
+            );
+        }
+        ["gerar-video", comfy_pasta, modelos, texto, saida] => {
+            let fluxo = geracao::fluxo_wan_5b(
+                texto,
+                geracao::Proporcao::Paisagem,
+                3,
+                semente(),
+                None,
+                "OZ",
+            );
+            return gerar(
+                Path::new(comfy_pasta),
+                Path::new(modelos),
+                fluxo,
+                Path::new(saida),
+                3600,
             );
         }
         ["chat", modelo, mensagem] => return chat(modelo, mensagem),
@@ -58,7 +79,7 @@ fn main() -> ExitCode {
         ["comfy-yaml", pasta] => print!("{}", comfy::yaml_caminhos(Path::new(pasta))),
         _ => {
             eprintln!(
-                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados] | chat <modelo> <mensagem> | gerar-imagem <comfy> <modelos> <texto> <saida.png>"
+                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados] | chat <modelo> <mensagem> | gerar-imagem|gerar-video <comfy> <modelos> <texto> <saida>"
             );
             return ExitCode::FAILURE;
         }
@@ -175,7 +196,20 @@ fn chat(modelo: &str, mensagem: &str) -> ExitCode {
     }
 }
 
-fn gerar_imagem(pasta_comfy: &Path, modelos: &Path, texto: &str, saida: &Path) -> ExitCode {
+fn semente() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(1)
+}
+
+fn gerar(
+    pasta_comfy: &Path,
+    modelos: &Path,
+    fluxo: serde_json::Value,
+    saida: &Path,
+    limite_s: u64,
+) -> ExitCode {
     let Some(mut cfg) = comfy::localizar(pasta_comfy, comfy::PORTA_PADRAO) else {
         eprintln!("Não achei o ComfyUI em {}", pasta_comfy.display());
         return ExitCode::FAILURE;
@@ -199,18 +233,13 @@ fn gerar_imagem(pasta_comfy: &Path, modelos: &Path, texto: &str, saida: &Path) -
             return ExitCode::FAILURE;
         }
     }
-    let semente = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(1);
-    let fluxo = geracao::fluxo_z_image(texto, geracao::Proporcao::Paisagem, semente, "OZ");
     println!("Gerando (a primeira vez carrega o modelo e demora mais)…");
     let inicio = std::time::Instant::now();
     let r = geracao::gerar(
         &cfg.endereco(),
         &fluxo,
         "oz-ai-cli",
-        std::time::Duration::from_secs(900),
+        std::time::Duration::from_secs(limite_s),
     );
     let codigo = match r {
         Ok(arquivos) if !arquivos.is_empty() => match std::fs::write(saida, &arquivos[0].1) {
@@ -228,7 +257,7 @@ fn gerar_imagem(pasta_comfy: &Path, modelos: &Path, texto: &str, saida: &Path) -
             }
         },
         Ok(_) => {
-            eprintln!("Terminou sem imagem.");
+            eprintln!("Terminou sem arquivo.");
             ExitCode::FAILURE
         }
         Err(e) => {

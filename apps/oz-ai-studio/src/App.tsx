@@ -33,7 +33,7 @@ import {
   salvarTela,
   urlDoArquivo,
 } from "./ponte";
-import { aoAbrir, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo, type DadosBloco } from "./projeto";
+import { aoAbrir, arquivosDaTela, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo, type DadosBloco } from "./projeto";
 
 type Bloco = Node<DadosBloco>;
 const tiposDeNo = { bloco: BlocoOZ };
@@ -116,10 +116,10 @@ function Tela() {
         setBlocos((b) => [
           ...b,
           {
-            id: novoId("imagem"),
+            id: novoId(e.tipo),
             type: "bloco",
             position: posicaoLivre(b.map((x) => x.position), centro),
-            data: { tipo: "imagem", titulo: e.titulo, gerando: true, geracao: e.id },
+            data: { tipo: e.tipo, titulo: e.titulo, gerando: true, geracao: e.id },
           },
         ]);
         return;
@@ -266,7 +266,7 @@ function Tela() {
 
       {lojaAberta && <Loja fila={fila} aoFechar={() => setLojaAberta(false)} />}
 
-      <Chat resumoDaTela={() => resumoDaTela(blocos, ligacoes)} />
+      <Chat resumoDaTela={() => resumoDaTela(blocos, ligacoes)} arquivosDaTela={() => arquivosDaTela(blocos)} />
     </div>
   );
 }

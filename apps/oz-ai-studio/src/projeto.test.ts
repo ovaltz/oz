@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aoAbrir, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo } from "./projeto";
+import { aoAbrir, arquivosDaTela, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo } from "./projeto";
 
 describe("tipoDoArquivo", () => {
   it("reconhece mídia pelo tipo", () => {
@@ -71,5 +71,16 @@ describe("aoAbrir", () => {
     expect(aoAbrir({ tipo: "imagem", titulo: "x", gerando: true })).toMatchObject({ gerando: false, erro: expect.stringContaining("interrompida") });
     const ok = { tipo: "nota" as const, titulo: "n", texto: "oi" };
     expect(aoAbrir(ok)).toBe(ok);
+  });
+});
+
+describe("arquivosDaTela", () => {
+  it("segue a mesma numeração do resumo", () => {
+    expect(
+      arquivosDaTela([
+        { id: "a", data: { tipo: "nota", titulo: "n" } },
+        { id: "b", data: { tipo: "imagem", titulo: "k", arquivo: "arquivos/k.png" } },
+      ]),
+    ).toEqual([null, "arquivos/k.png"]);
   });
 });

@@ -196,6 +196,8 @@ export async function enviarChat(d: {
   modelo: IdModelo;
   mensagens: MensagemChat[];
   tela: string;
+  /** Arquivo de cada bloco, na mesma ordem dos números [1], [2]… do resumo da tela. */
+  arquivosTela: (string | null)[];
   quando: string;
 }, simular?: (e: EventoChat) => void): Promise<void> {
   if (!dentroDoApp()) {
@@ -293,6 +295,7 @@ export async function instalarDaLoja(id: string): Promise<void> {
 export interface EventoGeracao {
   id: string;
   titulo: string;
+  tipo: "imagem" | "video";
   estado: "gerando" | "pronto" | "erro";
   arquivo: string | null;
   detalhe: string | null;

@@ -133,3 +133,8 @@ export function lerTelaSalva(json: string | null): TelaSalva {
 export function aoAbrir(d: DadosBloco): DadosBloco {
   return d.gerando ? { ...d, gerando: false, erro: "A geração foi interrompida (o app fechou)." } : d;
 }
+
+/** Arquivo guardado de cada bloco, na ordem dos números do resumo da tela ([1] é o primeiro). */
+export function arquivosDaTela(blocos: BlocoResumo[]): (string | null)[] {
+  return blocos.map((b) => b.data.arquivo ?? null);
+}
