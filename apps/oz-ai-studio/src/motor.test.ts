@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agruparPorTipo, aplicarEvento, nomeDaUrl, tamanhoLegivel, tempoLegivel, textoSituacao } from "./motor";
+import { agruparPorTipo, aplicarEvento, nomeDaUrl, tamanhoLegivel, tempoLegivel, textoAria2, textoSituacao } from "./motor";
 
 describe("nomeDaUrl", () => {
   it("pega o nome do arquivo do link do Hugging Face", () => {
@@ -47,5 +47,12 @@ describe("aplicarEvento", () => {
   it("mostra o motivo da falha", () => {
     const fila = aplicarEvento([], { id: "d2", nome: "b", progresso: null, fim: { tipo: "falhou", motivo: "erro de rede" } });
     expect(fila[0]).toMatchObject({ estado: "falhou", detalhe: "erro de rede" });
+  });
+});
+
+describe("textoAria2", () => {
+  it("diz de onde vem o aria2c, ou que vai instalar", () => {
+    expect(textoAria2({ caminho: "x", origem: "oz_downloader" })).toBe("Usando o aria2c do OZ Downloader");
+    expect(textoAria2({ caminho: null, origem: null })).toContain("instala sozinho");
   });
 });

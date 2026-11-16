@@ -118,6 +118,16 @@ export async function corrigirNomeModelo(caminho: string): Promise<string> {
   return chamar<string>("modelo_corrigir_nome", { caminho });
 }
 
+export interface EstadoAria2 {
+  caminho: string | null;
+  origem: "escolhido" | "junto_do_app" | "oz_downloader" | "sistema" | "instalado_pelo_app" | null;
+}
+
+export async function lerAria2(): Promise<EstadoAria2> {
+  if (!dentroDoApp()) return { caminho: "C:\\Users\\Você\\AppData\\Local\\OZ Downloader\\bin\\aria2c.exe", origem: "oz_downloader" };
+  return chamar<EstadoAria2>("aria2_estado");
+}
+
 export async function iniciarDownload(d: { id: string; url: string; tipo: string; nome: string }): Promise<void> {
   if (!dentroDoApp()) return;
   return chamar<void>("download_iniciar", d);

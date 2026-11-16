@@ -10,8 +10,17 @@ publish = false
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
-ureq = { version = "3.5", default-features = false }
+zip = { version = "9.6", default-features = false, features = ["deflate"] }
+sha2 = "0.11"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+
+# HTTPS: no Windows usa o TLS do próprio sistema (schannel, certificados do Windows);
+# fora dele (testes no Linux), rustls com os certificados do sistema.
+[target.'cfg(windows)'.dependencies]
+ureq = { version = "3.5", default-features = false, features = ["native-tls"] }
+
+[target.'cfg(not(windows))'.dependencies]
+ureq = { version = "3.5", default-features = false, features = ["rustls", "platform-verifier"] }
 
 [dev-dependencies]
 tempfile = "3"

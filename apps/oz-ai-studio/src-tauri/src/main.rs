@@ -2,7 +2,7 @@
 // Todo trabalho demorado (nvidia-smi, ligar o ComfyUI, downloads) roda fora da thread da tela.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use oz_ai_motor::{comfy, comfy_api, config::Config, download, maquina, pasta_modelos};
+use oz_ai_motor::{aria2, comfy, comfy_api, config::Config, download, maquina, pasta_modelos};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::Child;
@@ -230,16 +230,33 @@ struct EventoDownload {
     fim: Option<download::Fim>,
 }
 
-/// O aria2c do app: o escolhido, o que vem junto do programa, ou o do sistema.
-fn achar_aria2c(c: &Config) -> PathBuf {
-    if let Some(p) = &c.aria2c {
-        return p.clone();
+fn pasta_dados(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok()
+}
+
+fn lugares_aria2(app: &AppHandle, c: &Config) -> aria2::Lugares {
+    aria2::Lugares::desta_maquina(c.aria2c.clone(), pasta_dados(app))
+}
+
+#[derive(Serialize)]
+struct EstadoAria2 {
+    caminho: Option<String>,
+    origem: Option<aria2::Origem>,
+}
+
+/// Qual aria2c o app vai usar (para mostrar no painel). Nada achado = instala no primeiro download.
+#[tauri::command]
+fn aria2_estado(app: AppHandle) -> EstadoAria2 {
+    match aria2::localizar(&lugares_aria2(&app, &ler_config(&app))) {
+        Some((p, o)) => EstadoAria2 {
+            caminho: Some(p.display().to_string()),
+            origem: Some(o),
+        },
+        None => EstadoAria2 {
+            caminho: None,
+            origem: None,
+        },
     }
-    let junto = std::env::current_exe()
-        .ok()
-        .and_then(|e| e.parent().map(|p| p.join("aria2c.exe")))
-        .filter(|p| p.is_file());
-    junto.unwrap_or_else(|| PathBuf::from("aria2c"))
 }
 
 /// Começa um download em segundo plano; o andamento chega à tela pelo evento "download".
@@ -260,7 +277,8 @@ fn download_iniciar(
         return Err("Nome de arquivo inválido.".into());
     }
     let pasta = cfg.pasta_modelos_efetiva().join(&tipo);
-    let aria2c = achar_aria2c(&c);
+    let lugares = lugares_aria2(&app, &c);
+    let dados = pasta_dados(&app);
     std::thread::spawn(move || {
         let enviar = |progresso, fim| {
             let _ = app.emit(
@@ -272,6 +290,21 @@ fn download_iniciar(
                     fim,
                 },
             );
+        };
+        // Sem aria2c no computador: instala a versão oficial (conferida) antes de baixar.
+        let aria2c = match aria2::localizar(&lugares) {
+            Some((p, _)) => p,
+            None => match dados
+                .ok_or_else(|| "sem pasta de dados do app".to_string())
+                .and_then(|d| aria2::instalar(&d))
+            {
+                Ok(p) => p,
+                Err(motivo) => {
+                    let motivo = format!("Não consegui instalar o aria2: {motivo}");
+                    enviar(None, Some(download::Fim::Falhou { motivo }));
+                    return;
+                }
+            },
         };
         let fim = download::baixar(&aria2c, &url, &pasta, &nome, |p| enviar(Some(p), None));
         enviar(None, Some(fim));
@@ -299,6 +332,7 @@ fn main() {
             modelos_listar,
             modelo_organizar,
             modelo_corrigir_nome,
+            aria2_estado,
             download_iniciar
         ])
         .build(tauri::generate_context!())

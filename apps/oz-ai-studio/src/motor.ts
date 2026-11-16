@@ -1,5 +1,5 @@
 // Regras do painel do motor que não dependem da interface (testadas em motor.test.ts).
-import type { ArquivoModelo, EventoDownload, Situacao } from "./ponte";
+import type { ArquivoModelo, EstadoAria2, EventoDownload, Situacao } from "./ponte";
 
 /** Nome do arquivo a partir do endereço de download (sem parâmetros como ?download=true). */
 export function nomeDaUrl(url: string): string {
@@ -67,4 +67,22 @@ export function aplicarEvento(fila: ItemFila[], e: EventoDownload): ItemFila[] {
   if (e.fim?.tipo === "concluido") novo = { ...novo, porcento: 100, estado: "concluido", detalhe: "Pronto" };
   if (e.fim?.tipo === "falhou") novo = { ...novo, estado: "falhou", detalhe: e.fim.motivo };
   return fila.some((i) => i.id === e.id) ? fila.map((i) => (i.id === e.id ? novo : i)) : [...fila, novo];
+}
+
+/** Frase sobre qual aria2c está em uso. */
+export function textoAria2(e: EstadoAria2): string {
+  switch (e.origem) {
+    case "escolhido":
+      return "Usando o aria2c que você escolheu";
+    case "junto_do_app":
+      return "Usando o aria2c que vem com o app";
+    case "oz_downloader":
+      return "Usando o aria2c do OZ Downloader";
+    case "sistema":
+      return "Usando o aria2c instalado no computador";
+    case "instalado_pelo_app":
+      return "Usando o aria2c que o app instalou";
+    default:
+      return "Não achei o aria2c: o app instala sozinho no primeiro download";
+  }
 }

@@ -1,14 +1,16 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { agruparPorTipo, nomeDaUrl, tamanhoLegivel, textoSituacao, type ItemFila } from "./motor";
+import { agruparPorTipo, nomeDaUrl, tamanhoLegivel, textoAria2, textoSituacao, type ItemFila } from "./motor";
 import {
   corrigirNomeModelo,
   iniciarDownload,
+  lerAria2,
   lerConfig,
   listarModelos,
   organizarModelo,
   salvarConfig,
   type ArquivoModelo,
   type ConfigMotor,
+  type EstadoAria2,
 } from "./ponte";
 import { novoId } from "./projeto";
 
@@ -32,6 +34,7 @@ export function PainelMotor({ fase, detalheFase, fila, aoLigar, aoFechar }: Prop
   const [aria2c, setAria2c] = useState("");
   const [erro, setErro] = useState("");
   const [modelos, setModelos] = useState<ArquivoModelo[]>([]);
+  const [estadoAria2, setEstadoAria2] = useState<EstadoAria2 | null>(null);
   const [url, setUrl] = useState("");
   const [tipo, setTipo] = useState("diffusion_models");
 
@@ -45,6 +48,7 @@ export function PainelMotor({ fase, detalheFase, fila, aoLigar, aoFechar }: Prop
       setAria2c(c.aria2c ?? "");
     });
     void recarregarModelos();
+    void lerAria2().then(setEstadoAria2);
     // Modelo movido ou baixado por fora (Explorador, OZ Downloader): ao voltar para o app, a lista
     // se atualiza sozinha. O ComfyUI também enxerga arquivos novos sem reiniciar.
     const aoVoltar = () => void recarregarModelos();
@@ -65,6 +69,7 @@ export function PainelMotor({ fase, detalheFase, fila, aoLigar, aoFechar }: Prop
       const c = await salvarConfig({ pastaComfy, pastaModelos, aria2c });
       setConfig(c);
       void recarregarModelos();
+      void lerAria2().then(setEstadoAria2);
       if (c.comfy_achado) aoLigar();
     } catch (err) {
       setErro(String(err));
@@ -122,9 +127,10 @@ export function PainelMotor({ fase, detalheFase, fila, aoLigar, aoFechar }: Prop
               <input value={pastaModelos} onChange={(e) => setPastaModelos(e.target.value)} placeholder={config?.pasta_modelos_efetiva ?? ""} />
             </label>
             <label>
-              aria2c <span className="fraco">(vazio = o do app ou do sistema)</span>
-              <input value={aria2c} onChange={(e) => setAria2c(e.target.value)} placeholder="C:\OZ Downloader\aria2c.exe" />
+              aria2c <span className="fraco">(vazio = achar sozinho)</span>
+              <input value={aria2c} onChange={(e) => setAria2c(e.target.value)} placeholder={estadoAria2?.caminho ?? "achar sozinho"} />
             </label>
+            {estadoAria2 && <div className="fraco pequeno">{textoAria2(estadoAria2)}</div>}
             <div className="linha">
               <button type="submit" className="primario">
                 Salvar e ligar

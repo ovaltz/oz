@@ -4,9 +4,10 @@
 //! oz-ai modelos <pasta>         → modelos na pasta e problemas encontrados
 //! oz-ai selo <vram_gb> <ram_gb> → selo de um modelo nesta máquina
 //! oz-ai comfy-yaml <pasta>      → extra_model_paths.yaml para a pasta de modelos
+//! oz-ai aria2 [pasta_dados]      → acha o aria2c; se não houver, instala em <pasta_dados>/aria2
 //! oz-ai comfy-testar <pasta>    → acha o ComfyUI instalado, liga escondido, lista os modelos e desliga
 
-use oz_ai_motor::{comfy, comfy_api, maquina, pasta_modelos, selo};
+use oz_ai_motor::{aria2, comfy, comfy_api, maquina, pasta_modelos, selo};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -40,11 +41,13 @@ fn main() -> ExitCode {
             );
             println!("{} ({})", s.texto(), m.resumo());
         }
+        ["aria2"] => return achar_ou_instalar_aria2(None),
+        ["aria2", pasta] => return achar_ou_instalar_aria2(Some(Path::new(pasta))),
         ["comfy-testar", pasta] => return testar_comfy(Path::new(pasta)),
         ["comfy-yaml", pasta] => print!("{}", comfy::yaml_caminhos(Path::new(pasta))),
         _ => {
             eprintln!(
-                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta>"
+                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados]"
             );
             return ExitCode::FAILURE;
         }
@@ -92,4 +95,30 @@ fn testar_comfy(pasta: &Path) -> ExitCode {
         };
     let _ = filho.kill();
     codigo
+}
+
+fn achar_ou_instalar_aria2(dados: Option<&Path>) -> ExitCode {
+    let lugares = aria2::Lugares::desta_maquina(None, dados.map(Path::to_path_buf));
+    if let Some((p, origem)) = aria2::localizar(&lugares) {
+        println!("aria2c encontrado ({origem:?}): {}", p.display());
+        return ExitCode::SUCCESS;
+    }
+    let Some(dados) = dados else {
+        eprintln!("Não achei o aria2c. Passe uma pasta para instalar: oz-ai aria2 <pasta>");
+        return ExitCode::FAILURE;
+    };
+    println!(
+        "Não achei o aria2c; instalando a versão oficial {}…",
+        aria2::VERSAO
+    );
+    match aria2::instalar(dados) {
+        Ok(p) => {
+            println!("Instalado: {}", p.display());
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
 }
