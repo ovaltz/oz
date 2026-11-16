@@ -64,3 +64,8 @@ export function agoraLegivel(d = new Date()): string {
   const dois = (n: number) => String(n).padStart(2, "0");
   return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()} ${dois(d.getHours())}:${dois(d.getMinutes())}`;
 }
+
+/** No chat, Enter pula linha; Ctrl+Enter (ou Cmd+Enter no Mac) envia (pedido do dono). */
+export function deveEnviar(e: { key: string; ctrlKey: boolean; metaKey: boolean; isComposing?: boolean }): boolean {
+  return e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing;
+}

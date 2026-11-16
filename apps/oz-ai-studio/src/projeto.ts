@@ -149,3 +149,20 @@ export function proporcaoDe(largura: number, altura: number): Proporcao {
   const r = largura / altura;
   return r > 1.15 ? "paisagem" : r < 0.87 ? "retrato" : "quadrado";
 }
+
+/** "agora", "há 5 min", "há 2 h", "ontem", "há 3 dias", ou a data. */
+export function haQuanto(segundos: number, agora = Date.now() / 1000): string {
+  const d = Math.max(0, agora - segundos);
+  if (d < 60) return "agora";
+  if (d < 3600) return `há ${Math.floor(d / 60)} min`;
+  if (d < 86400) return `há ${Math.floor(d / 3600)} h`;
+  if (d < 172800) return "ontem";
+  if (d < 30 * 86400) return `há ${Math.floor(d / 86400)} dias`;
+  return new Date(segundos * 1000).toLocaleDateString("pt-BR");
+}
+
+/** Pasta-mãe de um caminho do Windows ou não. */
+export function pastaMae(caminho: string): string {
+  const i = Math.max(caminho.lastIndexOf("\\"), caminho.lastIndexOf("/"));
+  return i > 0 ? caminho.slice(0, i) : caminho;
+}

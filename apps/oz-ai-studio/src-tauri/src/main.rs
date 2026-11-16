@@ -4,7 +4,7 @@
 
 use oz_ai_motor::{
     aria2, cerebro, cerebro_local, cofre, comfy, comfy_api, config::Config, download, geracao,
-    loja, maquina, memoria, pasta_modelos, tela, voz,
+    loja, maquina, memoria, pasta_modelos, projetos, tela, voz,
 };
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -105,6 +105,8 @@ fn config_salvar(
         pasta_comfy: vazio_vira_nada(pasta_comfy),
         pasta_modelos: vazio_vira_nada(pasta_modelos),
         aria2c: vazio_vira_nada(aria2c),
+        // Salvar a configuração do motor não muda o projeto aberto.
+        projeto_atual: ler_config(&app).projeto_atual,
     };
     if let Some(p) = &c.pasta_comfy
         && comfy::localizar(p, comfy::PORTA_PADRAO).is_none()
@@ -328,13 +330,51 @@ fn dados_ou_erro(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 /// Pasta do projeto aberto. Por enquanto um só: Documentos\OZ AI Studio\Projetos\Novo projeto.
-fn pasta_projeto(app: &AppHandle) -> PathBuf {
+fn pasta_projetos(app: &AppHandle) -> PathBuf {
     app.path()
         .document_dir()
         .unwrap_or_else(|_| PathBuf::from("."))
         .join("OZ AI Studio")
         .join("Projetos")
-        .join("Novo projeto")
+}
+
+/// Pasta do projeto aberto (o último escolhido na tela inicial; senão "Novo projeto").
+fn pasta_projeto(app: &AppHandle) -> PathBuf {
+    let nome = ler_config(app)
+        .projeto_atual
+        .unwrap_or_else(|| projetos::PADRAO.into());
+    projetos::pasta(&pasta_projetos(app), &nome)
+        .unwrap_or_else(|| pasta_projetos(app).join(projetos::PADRAO))
+}
+
+#[tauri::command]
+async fn projetos_listar(app: AppHandle) -> Vec<projetos::Resumo> {
+    let raiz = pasta_projetos(&app);
+    tauri::async_runtime::spawn_blocking(move || projetos::listar(&raiz))
+        .await
+        .unwrap_or_default()
+}
+
+fn abrir_projeto(app: &AppHandle, nome: &str) -> Result<(), String> {
+    if projetos::pasta(&pasta_projetos(app), nome).is_none() {
+        return Err("Projeto não encontrado.".into());
+    }
+    let mut c = ler_config(app);
+    c.projeto_atual = Some(nome.to_string());
+    c.salvar(&arquivo_config(app)).map_err(|e| e.to_string())
+}
+
+/// Cria um projeto e já o deixa aberto. Devolve o nome final (repetido ganha " 2"…).
+#[tauri::command]
+fn projeto_criar(app: AppHandle, nome: String) -> Result<String, String> {
+    let nome = projetos::criar(&pasta_projetos(&app), &nome).map_err(|e| e.to_string())?;
+    abrir_projeto(&app, &nome)?;
+    Ok(nome)
+}
+
+#[tauri::command]
+fn projeto_abrir(app: AppHandle, nome: String) -> Result<(), String> {
+    abrir_projeto(&app, &nome)
 }
 
 /// Chave guardada? Devolve só o começo e o fim dela.
@@ -1128,6 +1168,9 @@ fn main() {
             tela_salvar,
             arquivo_guardar,
             loja_listar,
+            projetos_listar,
+            projeto_criar,
+            projeto_abrir,
             gerar_a_partir,
             loja_instalar
         ])

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { agoraLegivel, aplicarEventoChat, guardarModelo, historicoParaEnviar, modeloSalvo, separarEscolha, type Bolha, type Escolha } from "./conversa";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { agoraLegivel, aplicarEventoChat, deveEnviar, guardarModelo, historicoParaEnviar, modeloSalvo, separarEscolha, type Bolha, type Escolha } from "./conversa";
 import {
   apagarChave,
   enviarChat,
@@ -67,7 +67,7 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
     guardarModelo(m);
   }
 
-  async function enviar(e: FormEvent) {
+  async function enviar(e: FormEvent | KeyboardEvent<HTMLTextAreaElement>) {
     e.preventDefault();
     const t = texto.trim();
     if (!t || escrevendo) return;
@@ -192,7 +192,17 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
           <label htmlFor="pedido" className="so-leitor">
             Mensagem
           </label>
-          <input id="pedido" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Fale do seu jeito…" disabled={chave === undefined && !modelo.startsWith("local:")} />
+          <textarea
+            id="pedido"
+            rows={Math.min(8, Math.max(1, texto.split("\n").length))}
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            onKeyDown={(e) => {
+              if (deveEnviar(e.nativeEvent)) void enviar(e);
+            }}
+            placeholder="Fale do seu jeito… (Ctrl+Enter envia)"
+            disabled={chave === undefined && !modelo.startsWith("local:")}
+          />
           <button type="submit" aria-label="Enviar" disabled={escrevendo || !texto.trim()}>
             ↑
           </button>

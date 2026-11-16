@@ -31,6 +31,7 @@
 - Comandos `oz-ai loja <pasta>` e `oz-ai baixar <pacote> <pasta>` (sugestão do PC, para baixar e testar sem a tela).
 - **Teste real no PC (16/11, madrugada, pelo terminal):** downloads da Loja ok (Z-Image 27 min, Wan 36 min, ACE 22 min); imagem Z-Image 10–20 s 1344×768 bonita; vídeo Wan 3 s em ~4 min; música ACE 30 s em 16 s; chat local qwen3.5:9b ok. BUG-0020 (selo vermelho com 15,9 GB) corrigido; o app liga o Ollama sozinho.
 - **Voz (Chatterbox) pronta para testar:** instalação de um clique na Loja (pacote "Chatterbox (voz)"), motor de voz ligado sozinho, ferramenta `gerar_voz` (português e mais 22 idiomas, clona voz de um áudio da tela). Comandos `oz-ai voz-instalar` e `oz-ai falar`. Motor: 93 testes; tela: 39; servidor de voz: 6.
+- **Pedidos do dono do teste de tela (16/11):** tela inicial com projetos, novo projeto e Modelos de IA; vários projetos (pasta cada um); botão Salvar e Ctrl+S; chat com Ctrl+Enter. Motor: 96 testes; tela: 42.
 - Próximos marcos: (4) mais modelos na Loja (pedido do dono), (precisa de nós extras no ComfyUI, ex.: Chatterbox) + bancada de testes com estrelas medidas
   + bancada de testes com estrelas. Pendente: termos da Anthropic sobre assinatura Pro/Max.
 - Nome provisório: OZ AI Studio.

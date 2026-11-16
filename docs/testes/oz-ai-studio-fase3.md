@@ -66,3 +66,13 @@ uso, à parte da assinatura do Claude. Quem cadastra é o dono.
 3. Variar → nasce outra imagem ligada, com a mesma descrição e outro resultado.
 4. Precisa do Wan 2.2 5B (Animar) e do Z-Image Turbo (Variar) instalados e do ComfyUI ligado;
    sem eles, o bloco novo explica o motivo.
+
+## Início, projetos, Salvar e Ctrl+Enter (pedidos do dono)
+1. O app abre no **Início**: "O que vamos criar hoje?", campo de nome + **Novo projeto**, cartões
+   dos projetos e **Modelos de IA** (abre a Loja).
+2. Crie "Teste A" → abre a tela vazia; o topo mostra "OZ AI Studio / Teste A" e **Salvar**.
+3. Ponha uma nota e uma imagem; clique **Salvar** (vira "Salvo") ou Ctrl+S.
+4. Clique em "OZ AI Studio" (topo) → volta ao Início; o cartão "Teste A" mostra a imagem como
+   capa, "2 blocos · agora". Crie "Teste B", volte, abra "Teste A" → tudo como estava; a memória
+   e o chat são de cada projeto.
+5. No chat: Enter pula linha; **Ctrl+Enter envia**.

@@ -12,6 +12,8 @@ pub struct Config {
     pub pasta_modelos: Option<PathBuf>,
     /// Programa aria2c (o mesmo do OZ Downloader). Vazio = o que vem com o app ou o do sistema.
     pub aria2c: Option<PathBuf>,
+    /// Nome do projeto aberto (pasta dentro de Documentos\OZ AI Studio\Projetos).
+    pub projeto_atual: Option<String>,
 }
 
 impl Config {
@@ -48,6 +50,7 @@ mod testes {
             pasta_comfy: Some("C:/ComfyUI".into()),
             pasta_modelos: None,
             aria2c: Some("C:/OZ Downloader/aria2c.exe".into()),
+            projeto_atual: Some("Curta".into()),
         };
         c.salvar(&arq).unwrap();
         assert_eq!(Config::ler(&arq), c);

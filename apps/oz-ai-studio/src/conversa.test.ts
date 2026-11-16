@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoraLegivel, aplicarEventoChat, historicoParaEnviar, separarEscolha, type Bolha } from "./conversa";
+import { agoraLegivel, aplicarEventoChat, deveEnviar, historicoParaEnviar, separarEscolha, type Bolha } from "./conversa";
 
 const base: Bolha[] = [
   { id: "boas-vindas", papel: "ia", texto: "Oi!" },
@@ -38,5 +38,14 @@ describe("separarEscolha", () => {
   it("Claude ou IA local", () => {
     expect(separarEscolha("sonnet")).toEqual({ modelo: "sonnet", modeloLocal: null });
     expect(separarEscolha("local:qwen3.5:9b")).toEqual({ modelo: "opus", modeloLocal: "qwen3.5:9b" });
+  });
+});
+
+describe("deveEnviar", () => {
+  it("Ctrl+Enter envia; Enter sozinho não", () => {
+    expect(deveEnviar({ key: "Enter", ctrlKey: true, metaKey: false })).toBe(true);
+    expect(deveEnviar({ key: "Enter", ctrlKey: false, metaKey: true })).toBe(true);
+    expect(deveEnviar({ key: "Enter", ctrlKey: false, metaKey: false })).toBe(false);
+    expect(deveEnviar({ key: "a", ctrlKey: true, metaKey: false })).toBe(false);
   });
 });

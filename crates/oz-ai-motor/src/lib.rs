@@ -8,6 +8,7 @@
 //! - [`cerebro_local`]: o mesmo chat com uma IA que roda no PC (Ollama), para quando o Claude não estiver disponível;
 //! - [`cofre`]: guarda a chave de API no cofre do Windows;
 //! - [`memoria`]: a memória do projeto (`projeto.md`) e o histórico (`conversa.md`);
+//! - [`projetos`]: os projetos da pessoa (listar, criar, abrir), cada um numa pasta;
 //! - [`tela`]: guarda a tela infinita do projeto (`tela.json`) e os arquivos soltos nela;
 //! - [`loja`]: catálogo curado de modelos (estrelas, selo, licença, arquivos) e o que falta baixar;
 //! - [`geracao`]: monta os fluxos do ComfyUI (ex.: imagem com Z-Image Turbo), envia e busca o resultado;
@@ -31,6 +32,7 @@ pub mod loja;
 pub mod maquina;
 pub mod memoria;
 pub mod pasta_modelos;
+pub mod projetos;
 pub mod selo;
 pub mod tela;
 pub mod voz;

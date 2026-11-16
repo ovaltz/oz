@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aoAbrir, arquivosDaTela, proporcaoDe, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo } from "./projeto";
+import { aoAbrir, arquivosDaTela, haQuanto, pastaMae, proporcaoDe, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo } from "./projeto";
 
 describe("tipoDoArquivo", () => {
   it("reconhece mídia pelo tipo", () => {
@@ -91,5 +91,20 @@ describe("proporcaoDe", () => {
     expect(proporcaoDe(768, 1344)).toBe("retrato");
     expect(proporcaoDe(1024, 1000)).toBe("quadrado");
     expect(proporcaoDe(0, 0)).toBe("paisagem");
+  });
+});
+
+describe("haQuanto e pastaMae", () => {
+  it("tempo em português", () => {
+    const agora = 1_000_000;
+    expect(haQuanto(agora - 10, agora)).toBe("agora");
+    expect(haQuanto(agora - 300, agora)).toBe("há 5 min");
+    expect(haQuanto(agora - 7200, agora)).toBe("há 2 h");
+    expect(haQuanto(agora - 90000, agora)).toBe("ontem");
+    expect(haQuanto(agora - 3 * 86400, agora)).toBe("há 3 dias");
+  });
+  it("pasta-mãe", () => {
+    expect(pastaMae("C:\\Users\\V\\Documents\\OZ AI Studio\\Projetos\\Curta")).toBe("C:\\Users\\V\\Documents\\OZ AI Studio\\Projetos");
+    expect(pastaMae("/a/b")).toBe("/a");
   });
 });

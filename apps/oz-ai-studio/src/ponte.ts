@@ -326,3 +326,34 @@ export async function gerarAPartir(d: {
   if (!dentroDoApp()) return `ger-demo-${Date.now()}`;
   return chamar<string>("gerar_a_partir", d);
 }
+
+// ---------- Projetos ----------
+
+export interface ResumoProjeto {
+  nome: string;
+  /** Segundos desde 1970. */
+  modificado: number;
+  capa: string | null;
+  blocos: number;
+}
+
+export async function listarProjetos(): Promise<ResumoProjeto[]> {
+  if (!dentroDoApp()) {
+    const agora = Math.floor(Date.now() / 1000);
+    return [
+      { nome: "Curta O Guardião", modificado: agora - 7200, capa: null, blocos: 12 },
+      { nome: "Vinheta do canal", modificado: agora - 86400, capa: null, blocos: 4 },
+    ];
+  }
+  return chamar<ResumoProjeto[]>("projetos_listar");
+}
+
+export async function criarProjeto(nome: string): Promise<string> {
+  if (!dentroDoApp()) return nome.trim() || "Novo projeto";
+  return chamar<string>("projeto_criar", { nome });
+}
+
+export async function abrirProjeto(nome: string): Promise<void> {
+  if (!dentroDoApp()) return;
+  return chamar<void>("projeto_abrir", { nome });
+}

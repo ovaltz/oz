@@ -17,6 +17,7 @@ import {
 import { BlocoOZ, EVENTO_ACAO, type AcaoBloco } from "./blocos";
 import { Chat } from "./Chat";
 import { aplicarEvento, type ItemFila } from "./motor";
+import { Inicio } from "./Inicio";
 import { Loja } from "./Loja";
 import { PainelMotor, type FaseComfy } from "./PainelMotor";
 import {
@@ -39,7 +40,7 @@ import { aoAbrir, arquivosDaTela, lerTelaSalva, novoId, posicaoLivre, resumoDaTe
 type Bloco = Node<DadosBloco>;
 const tiposDeNo = { bloco: BlocoOZ };
 
-function Tela() {
+function Tela({ nomeProjeto, aoVoltar }: { nomeProjeto: string; aoVoltar: () => void }) {
   const [blocos, setBlocos, aoMudarBlocos] = useNodesState<Bloco>([]);
   const [ligacoes, setLigacoes, aoMudarLigacoes] = useEdgesState<Edge>([]);
   const [maquina, setMaquina] = useState("Lendo a máquina…");
@@ -202,6 +203,24 @@ function Tela() {
     return () => clearTimeout(espera);
   }, [blocos, ligacoes, carregado]);
 
+  // Salvar na hora (botão ou Ctrl+S). A tela também se salva sozinha a cada mudança.
+  const [salvo, setSalvo] = useState(false);
+  const salvarAgora = useCallback(async () => {
+    if (dentroDoApp()) await salvarTela(serializarTela(blocos, ligacoes));
+    setSalvo(true);
+    setTimeout(() => setSalvo(false), 1500);
+  }, [blocos, ligacoes]);
+  useEffect(() => {
+    const aoTeclar = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void salvarAgora();
+      }
+    };
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  }, [salvarAgora]);
+
   const aoLigar = useCallback((c: Connection) => setLigacoes((l) => addEdge({ ...c, animated: false }, l)), [setLigacoes]);
 
   const adicionarNota = () => {
@@ -267,9 +286,14 @@ function Tela() {
       </ReactFlow>
 
       <div className="flutuante topo-esq">
-        <strong>OZ</strong> <span className="fraco">AI Studio</span>
+        <button className="link" onClick={aoVoltar} title="Voltar para o início">
+          <strong>OZ</strong> <span className="fraco">AI Studio</span>
+        </button>
         <span className="sep">/</span>
-        <span>Novo projeto</span>
+        <span>{nomeProjeto}</span>
+        <button className="salvar" onClick={() => void salvarAgora()} title="Salvar (Ctrl+S)">
+          {salvo ? "Salvo" : "Salvar"}
+        </button>
       </div>
 
       <div className="flutuante ferramentas" role="toolbar" aria-label="Ferramentas">
@@ -323,9 +347,27 @@ function Tela() {
 }
 
 export function App() {
+  const [projeto, setProjeto] = useState<string | null>(null);
+  const [lojaNoInicio, setLojaNoInicio] = useState(false);
+  const [maquina, setMaquina] = useState("");
+  useEffect(() => {
+    lerMaquina()
+      .then((m) => setMaquina(m.resumo))
+      .catch(() => {});
+  }, []);
+
+  if (projeto === null) {
+    return (
+      <>
+        <Inicio aoAbrir={setProjeto} aoVerModelos={() => setLojaNoInicio(true)} maquina={maquina} />
+        {lojaNoInicio && <Loja fila={[]} aoFechar={() => setLojaNoInicio(false)} />}
+      </>
+    );
+  }
+  // A chave faz a tela recomeçar do zero (tela, chat e memória) ao trocar de projeto.
   return (
-    <ReactFlowProvider>
-      <Tela />
+    <ReactFlowProvider key={projeto}>
+      <Tela nomeProjeto={projeto} aoVoltar={() => setProjeto(null)} />
     </ReactFlowProvider>
   );
 }
