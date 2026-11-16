@@ -14,13 +14,14 @@ import {
   type Edge,
   type Node,
 } from "@xyflow/react";
-import { BlocoOZ } from "./blocos";
+import { BlocoOZ, EVENTO_ACAO, type AcaoBloco } from "./blocos";
 import { Chat } from "./Chat";
 import { aplicarEvento, type ItemFila } from "./motor";
 import { Loja } from "./Loja";
 import { PainelMotor, type FaseComfy } from "./PainelMotor";
 import {
   dentroDoApp,
+  gerarAPartir,
   guardarArquivo,
   lerConfig,
   lerMaquina,
@@ -113,15 +114,19 @@ function Tela() {
     const parar = ouvirGeracao(async (e) => {
       if (e.estado === "gerando") {
         const centro = screenToFlowPosition({ x: window.innerWidth / 2 + 120, y: window.innerHeight / 2 });
-        setBlocos((b) => [
-          ...b,
-          {
-            id: novoId(e.tipo),
-            type: "bloco",
-            position: posicaoLivre(b.map((x) => x.position), centro),
-            data: { tipo: e.tipo, titulo: e.titulo, gerando: true, geracao: e.id },
-          },
-        ]);
+        setBlocos((b) =>
+          b.some((x) => x.data.geracao === e.id)
+            ? b.map((x) => (x.data.geracao === e.id ? { ...x, data: { ...x.data, descricao: e.descricao } } : x))
+            : [
+                ...b,
+                {
+                  id: novoId(e.tipo),
+                  type: "bloco",
+                  position: posicaoLivre(b.map((x) => x.position), centro),
+                  data: { tipo: e.tipo, titulo: e.titulo, gerando: true, geracao: e.id, descricao: e.descricao },
+                },
+              ],
+        );
         return;
       }
       const url = e.arquivo && pastaProjeto.current ? await urlDoArquivo(pastaProjeto.current, e.arquivo) : undefined;
@@ -144,6 +149,52 @@ function Tela() {
     });
     return () => void parar.then((f) => f());
   }, [setBlocos, screenToFlowPosition]);
+
+  // Animar / Variar num bloco: o resultado nasce ao lado, ligado ao bloco de origem.
+  const blocosRef = useRef(blocos);
+  blocosRef.current = blocos;
+  useEffect(() => {
+    const aoPedir = async (ev: Event) => {
+      const { origem, acao, extra, proporcao } = (ev as CustomEvent<AcaoBloco>).detail;
+      const o = blocosRef.current.find((b) => b.id === origem);
+      if (!o) return;
+      let id: string;
+      try {
+        id = await gerarAPartir({
+          acao,
+          arquivo: o.data.arquivo ?? null,
+          descricao: acao === "animar" ? extra : (o.data.descricao ?? null),
+          titulo: o.data.titulo,
+          proporcao,
+        });
+      } catch (err) {
+        setBlocos((b) => b.map((x) => (x.id === origem ? { ...x, data: { ...x.data, erro: String(err) } } : x)));
+        return;
+      }
+      // O evento "gerando" pode chegar antes desta resposta e já ter criado o bloco: reaproveita.
+      const existente = blocosRef.current.find((x) => x.data.geracao === id);
+      const destino = existente?.id ?? novoId(acao === "animar" ? "video" : "imagem");
+      if (!existente) {
+        setBlocos((b) => {
+          const outro = b.find((x) => x.data.geracao === id);
+          if (outro) return b.map((x) => (x.id === outro.id ? { ...x, id: destino } : x));
+          const alvo = { x: o.position.x + 290, y: o.position.y };
+          return [
+            ...b,
+            {
+              id: destino,
+              type: "bloco",
+              position: posicaoLivre(b.map((x) => x.position), alvo),
+              data: { tipo: acao === "animar" ? "video" : "imagem", titulo: o.data.titulo, gerando: true, geracao: id },
+            },
+          ];
+        });
+      }
+      setLigacoes((l) => addEdge({ source: origem, target: destino, sourceHandle: null, targetHandle: null }, l));
+    };
+    window.addEventListener(EVENTO_ACAO, aoPedir);
+    return () => window.removeEventListener(EVENTO_ACAO, aoPedir);
+  }, [setBlocos, setLigacoes]);
 
   useEffect(() => {
     if (!carregado || !dentroDoApp()) return;

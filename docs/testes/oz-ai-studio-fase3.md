@@ -58,3 +58,11 @@ uso, à parte da assinatura do Claude. Quem cadastra é o dono.
    mostra o grupo "IA local (Ollama, grátis)". Sem o Ollama: "Abra o Ollama para usar".
 2. Escolhida a IA local, o chat funciona sem chave de API; embaixo de cada resposta aparece
    "IA local · <modelo>". A memória do projeto continua a mesma ao trocar Claude ↔ local.
+
+## Animar e Variar direto no bloco (sem chat, sem chave)
+1. Num bloco de imagem (gerada ou solta), aparecem **Animar** e, se foi gerada pelo app, **Variar**.
+2. Animar → campo "O que acontece? (opcional)" → Gerar. Nasce um bloco de vídeo **ao lado, ligado**
+   à imagem de origem; vira um vídeo de 3 s que começa na imagem.
+3. Variar → nasce outra imagem ligada, com a mesma descrição e outro resultado.
+4. Precisa do Wan 2.2 5B (Animar) e do Z-Image Turbo (Variar) instalados e do ComfyUI ligado;
+   sem eles, o bloco novo explica o motivo.

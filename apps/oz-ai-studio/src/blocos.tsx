@@ -1,5 +1,16 @@
+import { useRef, useState } from "react";
 import { Handle, Position, useReactFlow, type NodeProps, type Node } from "@xyflow/react";
-import type { DadosBloco } from "./projeto";
+import { proporcaoDe, type DadosBloco, type Proporcao } from "./projeto";
+
+/** Pedido de ação num bloco; a tela (App) escuta e cria o bloco novo ligado a este. */
+export interface AcaoBloco {
+  origem: string;
+  acao: "animar" | "variar";
+  extra: string;
+  proporcao: Proporcao;
+}
+
+export const EVENTO_ACAO = "oz-acao-bloco";
 
 type Bloco = Node<DadosBloco>;
 
@@ -43,6 +54,22 @@ export function BlocoOZ({ id, data, selected }: NodeProps<Bloco>) {
       </div>
     );
   }
+  return <BlocoMidia id={id} data={data} selected={!!selected} />;
+}
+
+function BlocoMidia({ id, data, selected }: { id: string; data: DadosBloco; selected: boolean }) {
+  const img = useRef<HTMLImageElement>(null);
+  const [animando, setAnimando] = useState(false);
+  const [extra, setExtra] = useState("");
+  const pronta = data.tipo === "imagem" && !!data.url && !data.gerando;
+
+  function pedir(acao: AcaoBloco["acao"]) {
+    const proporcao = proporcaoDe(img.current?.naturalWidth ?? 0, img.current?.naturalHeight ?? 0);
+    window.dispatchEvent(new CustomEvent<AcaoBloco>(EVENTO_ACAO, { detail: { origem: id, acao, extra, proporcao } }));
+    setAnimando(false);
+    setExtra("");
+  }
+
   return (
     <div className={`bloco${selected ? " selecionado" : ""}`}>
       <Handle type="target" position={Position.Left} />
@@ -57,7 +84,7 @@ export function BlocoOZ({ id, data, selected }: NodeProps<Bloco>) {
           </div>
         )}
         {data.erro && <div className="erro pequeno">{data.erro}</div>}
-        {data.tipo === "imagem" && data.url && <img src={data.url} alt={data.titulo} draggable={false} />}
+        {data.tipo === "imagem" && data.url && <img ref={img} src={data.url} alt={data.titulo} draggable={false} />}
         {data.tipo === "video" && data.url && <video src={data.url} controls className="nodrag" />}
         {data.tipo === "audio" && data.url && <audio src={data.url} controls className="nodrag" />}
         {(data.tipo === "texto" || data.tipo === "arquivo") && (
@@ -67,6 +94,24 @@ export function BlocoOZ({ id, data, selected }: NodeProps<Bloco>) {
       <div className="bloco-rodape" title={data.titulo}>
         {data.titulo}
       </div>
+      {pronta && !animando && (
+        <div className="bloco-acoes nodrag">
+          <button onClick={() => setAnimando(true)}>Animar</button>
+          {data.descricao && <button onClick={() => pedir("variar")}>Variar</button>}
+        </div>
+      )}
+      {animando && (
+        <form
+          className="bloco-acoes nodrag"
+          onSubmit={(e) => {
+            e.preventDefault();
+            pedir("animar");
+          }}
+        >
+          <input autoFocus value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="O que acontece? (opcional)" aria-label="O que acontece no vídeo" />
+          <button type="submit">Gerar</button>
+        </form>
+      )}
       <Handle type="source" position={Position.Right} />
     </div>
   );

@@ -521,7 +521,7 @@ fn chat_enviar(
                         );
                     }
                     anotacoes.push(p.anotacao());
-                    gerar_na_tela(app.clone(), p, pasta.clone(), arquivos_tela.clone());
+                    let _ = gerar_na_tela(app.clone(), p, pasta.clone(), arquivos_tela.clone());
                 }
                 Err(e) => avisar(
                     Some(format!("\n(Não consegui pedir: {e})")),
@@ -582,6 +582,14 @@ impl Pedido {
         }
     }
 
+    fn descricao(&self) -> &str {
+        match self {
+            Pedido::Imagem(p) => &p.descricao,
+            Pedido::Video(p) => &p.descricao,
+            Pedido::Musica(p) => &p.estilo,
+        }
+    }
+
     fn anotacao(&self) -> String {
         match self {
             Pedido::Imagem(p) => format!("[gerou imagem: {} — {}]", p.titulo, p.descricao),
@@ -613,6 +621,8 @@ impl Pedido {
 struct EventoGeracao {
     id: String,
     titulo: String,
+    /// O pedido usado (inglês), guardado no bloco para "Variar" depois.
+    descricao: String,
     /// "imagem", "video" ou "audio".
     tipo: &'static str,
     /// "gerando", "pronto" ou "erro".
@@ -646,12 +656,13 @@ fn imagem_para_comfy(
     Ok(format!("oz/{nome}"))
 }
 
+/// Começa a geração em segundo plano e devolve o identificador dela (o mesmo dos eventos "geracao").
 fn gerar_na_tela(
     app: AppHandle,
     pedido: Pedido,
     pasta_projeto: PathBuf,
     arquivos_tela: Vec<Option<String>>,
-) {
+) -> String {
     let id = format!(
         "ger-{}",
         std::time::SystemTime::now()
@@ -664,6 +675,8 @@ fn gerar_na_tela(
         Pedido::Video(_) => "video",
         Pedido::Musica(_) => "audio",
     };
+    let descricao = pedido.descricao().to_string();
+    let id_devolvido = id.clone();
     let avisar = {
         let app = app.clone();
         let titulo = pedido.titulo().to_string();
@@ -673,6 +686,7 @@ fn gerar_na_tela(
                 EventoGeracao {
                     id: id.clone(),
                     titulo: titulo.clone(),
+                    descricao: descricao.clone(),
                     tipo,
                     estado,
                     arquivo,
@@ -762,6 +776,56 @@ fn gerar_na_tela(
             Err(e) => avisar("erro", None, Some(e)),
         }
     });
+    id_devolvido
+}
+
+/// Ação direta num bloco da tela, sem o chat: "animar" uma imagem (vídeo a partir dela) ou "variar"
+/// (mesma descrição, outra semente). Devolve o identificador da geração.
+#[tauri::command]
+fn gerar_a_partir(
+    app: AppHandle,
+    acao: String,
+    arquivo: Option<String>,
+    descricao: Option<String>,
+    titulo: String,
+    proporcao: geracao::Proporcao,
+) -> Result<String, String> {
+    let pasta = pasta_projeto(&app);
+    let titulo: String = titulo.trim().chars().take(70).collect();
+    let pedido = match acao.as_str() {
+        "animar" => {
+            let arquivo = arquivo.ok_or("Este bloco não tem imagem guardada.")?;
+            let extra = descricao.unwrap_or_default();
+            let descricao = if extra.trim().is_empty() {
+                "subtle natural motion, gentle slow camera push-in, cinematic lighting, high detail"
+                    .to_string()
+            } else {
+                format!("{}, cinematic, natural motion", extra.trim())
+            };
+            let p = geracao::PedidoVideo {
+                descricao,
+                proporcao,
+                segundos: 3,
+                titulo: format!("{titulo} (animado)"),
+                bloco_inicial: Some(1),
+            };
+            return Ok(gerar_na_tela(
+                app,
+                Pedido::Video(p),
+                pasta,
+                vec![Some(arquivo)],
+            ));
+        }
+        "variar" => Pedido::Imagem(geracao::PedidoImagem {
+            descricao: descricao
+                .filter(|d| !d.trim().is_empty())
+                .ok_or("Este bloco não tem a descrição usada.")?,
+            proporcao,
+            titulo: format!("{titulo} (variação)"),
+        }),
+        _ => return Err("ação desconhecida".into()),
+    };
+    Ok(gerar_na_tela(app, pedido, pasta, vec![]))
 }
 
 // ---------- Tela do projeto ----------
@@ -914,6 +978,7 @@ fn main() {
             tela_salvar,
             arquivo_guardar,
             loja_listar,
+            gerar_a_partir,
             loja_instalar
         ])
         .build(tauri::generate_context!())

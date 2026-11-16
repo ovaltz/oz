@@ -27,6 +27,7 @@
 - **Vídeo pelo chat (Wan 2.2 5B, fluxo oficial):** ferramenta `gerar_video` (1–5 s, 960×544 na 3060), inclusive animando uma imagem da tela pelo número do bloco (a imagem vai para `ComfyUI/input/oz`). Comando `oz-ai gerar-video`. Motor: 76 testes; tela: 31.
 - **Música pelo chat (ACE-Step 1.5 Turbo, fluxo oficial):** ferramenta `gerar_musica` (estilo em tags, letra com [Verse]/[Chorus] ou instrumental, 10–240 s, idioma). Comando `oz-ai gerar-musica`. Motor: 78 testes.
 - **IA local no chat (Ollama):** seletor mostra os modelos instalados no Ollama; sem chave; mesma memória e ferramentas. Comando `oz-ai chat local:<modelo>`. Formato do Ollama não testado de verdade (só com servidor de mentira): falta o PC. Motor: 85 testes; tela: 33.
+- **Animar / Variar nos blocos de imagem** (sem chat): o resultado nasce ao lado, ligado ao bloco de origem; blocos gerados guardam a descrição usada. Tela: 37 testes.
 - Próximos marcos: (4) voz/narração (precisa de nós extras no ComfyUI, ex.: Chatterbox) + bancada de testes com estrelas medidas
   + bancada de testes com estrelas. Pendente: termos da Anthropic sobre assinatura Pro/Max.
 - Nome provisório: OZ AI Studio.

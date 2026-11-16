@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aoAbrir, arquivosDaTela, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo } from "./projeto";
+import { aoAbrir, arquivosDaTela, proporcaoDe, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo } from "./projeto";
 
 describe("tipoDoArquivo", () => {
   it("reconhece mídia pelo tipo", () => {
@@ -82,5 +82,14 @@ describe("arquivosDaTela", () => {
         { id: "b", data: { tipo: "imagem", titulo: "k", arquivo: "arquivos/k.png" } },
       ]),
     ).toEqual([null, "arquivos/k.png"]);
+  });
+});
+
+describe("proporcaoDe", () => {
+  it("acha o formato pela medida", () => {
+    expect(proporcaoDe(1344, 768)).toBe("paisagem");
+    expect(proporcaoDe(768, 1344)).toBe("retrato");
+    expect(proporcaoDe(1024, 1000)).toBe("quadrado");
+    expect(proporcaoDe(0, 0)).toBe("paisagem");
   });
 });

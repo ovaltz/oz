@@ -303,6 +303,7 @@ export async function instalarDaLoja(id: string): Promise<void> {
 export interface EventoGeracao {
   id: string;
   titulo: string;
+  descricao: string;
   tipo: "imagem" | "video" | "audio";
   estado: "gerando" | "pronto" | "erro";
   arquivo: string | null;
@@ -310,3 +311,15 @@ export interface EventoGeracao {
 }
 
 export const ouvirGeracao = (fn: (e: EventoGeracao) => void) => ouvir<EventoGeracao>("geracao", fn);
+
+/** Ação direta num bloco (sem o chat). Devolve o identificador da geração. */
+export async function gerarAPartir(d: {
+  acao: "animar" | "variar";
+  arquivo: string | null;
+  descricao: string | null;
+  titulo: string;
+  proporcao: "quadrado" | "paisagem" | "retrato";
+}): Promise<string> {
+  if (!dentroDoApp()) return `ger-demo-${Date.now()}`;
+  return chamar<string>("gerar_a_partir", d);
+}

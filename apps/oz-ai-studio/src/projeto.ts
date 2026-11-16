@@ -18,6 +18,8 @@ export interface DadosBloco extends Record<string, unknown> {
   geracao?: string;
   /** Motivo, se a geração falhou. */
   erro?: string;
+  /** Descrição (inglês) usada para gerar; permite "Variar". */
+  descricao?: string;
 }
 
 /** Decide o tipo de bloco de um arquivo que a pessoa soltou na tela. */
@@ -137,4 +139,13 @@ export function aoAbrir(d: DadosBloco): DadosBloco {
 /** Arquivo guardado de cada bloco, na ordem dos números do resumo da tela ([1] é o primeiro). */
 export function arquivosDaTela(blocos: BlocoResumo[]): (string | null)[] {
   return blocos.map((b) => b.data.arquivo ?? null);
+}
+
+export type Proporcao = "quadrado" | "paisagem" | "retrato";
+
+/** Formato mais próximo de uma imagem, pelas medidas dela. */
+export function proporcaoDe(largura: number, altura: number): Proporcao {
+  if (!largura || !altura) return "paisagem";
+  const r = largura / altura;
+  return r > 1.15 ? "paisagem" : r < 0.87 ? "retrato" : "quadrado";
 }

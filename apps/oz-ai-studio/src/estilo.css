@@ -205,3 +205,14 @@ button, input, textarea { font: inherit; color: inherit; }
 }
 @keyframes brilho { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 @media (prefers-reduced-motion: reduce) { .gerando { animation: none; } }
+
+/* Ações do bloco (Animar, Variar) */
+.bloco-acoes { display: flex; gap: 6px; }
+.bloco-acoes button {
+  height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid #2a2a30; background: transparent;
+  color: #c9c9cf; cursor: pointer; font-size: 12px;
+}
+.bloco-acoes button:hover { background: #1f1f24; color: var(--texto); }
+.bloco-acoes input {
+  flex: 1; min-width: 0; height: 28px; background: #18181c; border: 1px solid #2a2a30; border-radius: 7px; padding: 0 8px; font-size: 12px; outline: none;
+}
