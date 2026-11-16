@@ -56,3 +56,13 @@ describe("textoAria2", () => {
     expect(textoAria2({ caminho: null, origem: null })).toContain("instala sozinho");
   });
 });
+
+describe("instalação em etapas", () => {
+  it("mostra a etapa no lugar do tamanho", () => {
+    const fila = aplicarEvento([], {
+      id: "chatterbox:instalacao", nome: "Voz", fim: null, etapa: "Passo 2 de 4: Python",
+      progresso: { baixado_mb: 0, total_mb: 0, porcento: 25, velocidade_mb_s: 0, restante_s: null },
+    });
+    expect(fila[0]).toMatchObject({ porcento: 25, detalhe: "Passo 2 de 4: Python" });
+  });
+});

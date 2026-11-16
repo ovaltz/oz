@@ -53,3 +53,10 @@ describe("andamentoDoPacote", () => {
     });
   });
 });
+
+describe("pacote com instalador próprio", () => {
+  it("usa o andamento que o motor mandou", () => {
+    const i = { ...item("chatterbox", "Voz", "voz"), situacao: { selo: "verde" as const, faltam: [], faltam_mb: 7000, instalado: false } };
+    expect(andamentoDoPacote(i, [{ id: "chatterbox:instalacao", nome: "Voz", porcento: 50, detalhe: "", estado: "baixando" }])).toEqual({ porcento: 50, falhou: null });
+  });
+});

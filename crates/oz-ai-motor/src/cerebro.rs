@@ -263,6 +263,23 @@ pub fn ferramentas() -> Value {
         },
         "strict": true,
         "eager_input_streaming": true
+    }, {
+        "name": "gerar_voz",
+        "description": "Gera uma NARRAÇÃO (voz falada) na tela com o Chatterbox, perto do nível do ElevenLabs. Escreva o texto exatamente como deve ser falado, no idioma pedido (português por padrão), com pontuação natural. Pode imitar a voz de um bloco de áudio da tela (bloco_voz, número do resumo da tela; uma amostra de 10 s basta).",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "texto": { "type": "string", "description": "O que deve ser falado, já no idioma certo." },
+                "idioma": { "type": "string", "enum": ["pt", "en", "es", "fr", "it", "de", "ja", "ko", "zh", "ru", "ar", "hi", "nl", "pl", "tr", "sv", "da", "fi", "no", "el", "he", "ms", "sw"] },
+                "titulo": { "type": "string", "description": "Nome curto em português para o bloco." },
+                "emocao": { "type": "number", "description": "0 = neutra, 0.5 = natural, 1 = bem expressiva." },
+                "bloco_voz": { "type": "integer", "description": "Número do bloco de áudio da tela cuja voz deve ser imitada (opcional)." }
+            },
+            "required": ["texto", "idioma", "titulo"],
+            "additionalProperties": false
+        },
+        "strict": true,
+        "eager_input_streaming": true
     }])
 }
 
@@ -510,6 +527,15 @@ mod testes {
         assert_eq!(g["name"], "gerar_imagem");
         assert_eq!(f[1]["name"], "gerar_video");
         assert_eq!(f[2]["name"], "gerar_musica");
+        assert_eq!(f[3]["name"], "gerar_voz");
+        let idiomas = f[3]["input_schema"]["properties"]["idioma"]["enum"]
+            .as_array()
+            .unwrap();
+        assert!(
+            idiomas
+                .iter()
+                .all(|i| crate::voz::IDIOMAS.contains(&i.as_str().unwrap()))
+        );
         assert_eq!(f[1]["input_schema"]["additionalProperties"], false);
         assert_eq!(g["input_schema"]["additionalProperties"], false);
         assert_eq!(g["strict"], true);

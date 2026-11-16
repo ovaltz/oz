@@ -12,10 +12,12 @@
 //! oz-ai gerar-musica <pasta_comfy> <pasta_modelos> <estilo> <saida.mp3> → 30 s instrumental com o ACE-Step
 //! oz-ai loja <pasta_modelos>             → pacotes da Loja e o que falta baixar
 //! oz-ai baixar <pacote> <pasta_modelos>   → baixa o que falta de um pacote (aria2c), como o botão da Loja
+//! oz-ai voz-instalar <pasta_dados>       → instala o motor de voz (uv, Python, PyTorch, Chatterbox)
+//! oz-ai falar <pasta_dados> <pasta_modelos> <texto> <saida.wav> → narra em português
 //! oz-ai comfy-testar <pasta>    → acha o ComfyUI instalado, liga escondido, lista os modelos e desliga
 
 use oz_ai_motor::{
-    aria2, cerebro, comfy, comfy_api, download, geracao, loja, maquina, pasta_modelos, selo,
+    aria2, cerebro, comfy, comfy_api, download, geracao, loja, maquina, pasta_modelos, selo, voz,
 };
 use std::path::Path;
 use std::process::ExitCode;
@@ -105,6 +107,27 @@ fn main() -> ExitCode {
                 );
             }
         }
+        ["voz-instalar", dados] => {
+            let p = voz::Pastas::em(Path::new(dados));
+            return match voz::instalar(&p, |i, n, t| println!("[{i}/{n}] {t}…")) {
+                Ok(()) => {
+                    println!("Motor de voz instalado em {}", p.raiz.display());
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("{e}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        ["falar", dados, modelos, texto, saida] => {
+            return falar(
+                Path::new(dados),
+                Path::new(modelos),
+                texto,
+                Path::new(saida),
+            );
+        }
         ["baixar", id, pasta] => return baixar_pacote(id, Path::new(pasta)),
         ["chat", modelo, mensagem] => return chat(modelo, mensagem),
         ["aria2"] => return achar_ou_instalar_aria2(None),
@@ -113,7 +136,7 @@ fn main() -> ExitCode {
         ["comfy-yaml", pasta] => print!("{}", comfy::yaml_caminhos(Path::new(pasta))),
         _ => {
             eprintln!(
-                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados] | loja <pasta> | baixar <pacote> <pasta> | chat <modelo> <mensagem> | gerar-imagem|gerar-video|gerar-musica <comfy> <modelos> <texto> <saida>"
+                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados] | loja <pasta> | baixar <pacote> <pasta> | voz-instalar <dados> | falar <dados> <modelos> <texto> <saida.wav> | chat <modelo> <mensagem> | gerar-imagem|gerar-video|gerar-musica <comfy> <modelos> <texto> <saida>"
             );
             return ExitCode::FAILURE;
         }
@@ -385,4 +408,68 @@ fn baixar_pacote(id: &str, pasta: &Path) -> ExitCode {
     }
     println!("{} instalado.", pacote.nome);
     ExitCode::SUCCESS
+}
+
+fn falar(dados: &Path, modelos: &Path, texto: &str, saida: &Path) -> ExitCode {
+    let p = voz::Pastas::em(dados);
+    if !p.instalado() {
+        eprintln!(
+            "Motor de voz não instalado. Rode antes: oz-ai voz-instalar {}",
+            dados.display()
+        );
+        return ExitCode::FAILURE;
+    }
+    let script = Path::new("apps/oz-ai-studio/voz/servidor_voz.py");
+    if !script.is_file() {
+        eprintln!(
+            "Rode na raiz do repositório (não achei {}).",
+            script.display()
+        );
+        return ExitCode::FAILURE;
+    }
+    let mut ligado_aqui = None;
+    if !voz::pronto(&voz::endereco()) {
+        let (prog, args) = voz::comando_servidor(&p, script, &modelos.join("voz"));
+        let mut cmd = std::process::Command::new(prog);
+        cmd.args(args).stdin(std::process::Stdio::null());
+        comfy::esconder_janela(&mut cmd);
+        match cmd.spawn() {
+            Ok(f) => ligado_aqui = Some(f),
+            Err(e) => {
+                eprintln!("Não consegui ligar o motor de voz: {e}");
+                return ExitCode::FAILURE;
+            }
+        }
+        println!("Ligando o motor de voz…");
+        let inicio = std::time::Instant::now();
+        while !voz::pronto(&voz::endereco()) {
+            if inicio.elapsed() > std::time::Duration::from_secs(180) {
+                eprintln!("O motor de voz não respondeu em 3 minutos.");
+                return ExitCode::FAILURE;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    }
+    println!("Falando (a primeira vez baixa o modelo, uns 3 GB)…");
+    let inicio = std::time::Instant::now();
+    let saida_abs = std::path::absolute(saida).unwrap_or_else(|_| saida.to_path_buf());
+    let r = voz::falar(&voz::endereco(), texto, "pt", None, 0.5, &saida_abs);
+    let codigo = match r {
+        Ok(s) => {
+            println!(
+                "Pronto em {:.0} s: {} ({s:.1} s de áudio)",
+                inicio.elapsed().as_secs_f32(),
+                saida_abs.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    };
+    if let Some(mut f) = ligado_aqui {
+        let _ = f.kill();
+    }
+    codigo
 }

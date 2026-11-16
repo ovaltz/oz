@@ -36,6 +36,10 @@ export function andamentoDoPacote(item: ItemLoja, fila: ItemFila[]): { porcento:
   if (doPacote.length === 0) return null;
   const falha = doPacote.find((f) => f.estado === "falhou");
   if (falha) return { porcento: 0, falhou: falha.detalhe };
+  // Pacote com instalador próprio (sem lista de arquivos): o andamento vem pronto do motor.
+  if (item.situacao.faltam.length === 0) {
+    return { porcento: Math.max(...doPacote.map((f) => f.porcento)), falhou: null };
+  }
   const total = item.situacao.faltam_mb || 1;
   const feito = item.situacao.faltam.reduce((soma, a) => {
     const f = doPacote.find((x) => x.id === `${item.pacote.id}:${a.nome}`);

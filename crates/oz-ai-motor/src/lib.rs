@@ -11,6 +11,7 @@
 //! - [`tela`]: guarda a tela infinita do projeto (`tela.json`) e os arquivos soltos nela;
 //! - [`loja`]: catálogo curado de modelos (estrelas, selo, licença, arquivos) e o que falta baixar;
 //! - [`geracao`]: monta os fluxos do ComfyUI (ex.: imagem com Z-Image Turbo), envia e busca o resultado;
+//! - [`voz`]: voz falada (Chatterbox) num ambiente Python próprio, instalado pelo app;
 //! - [`aria2`]: acha o aria2c (do OZ Downloader, do sistema ou do app) e instala se faltar;
 //! - [`download`]: downloads rápidos com o aria2c (vários pedaços ao mesmo tempo, retomada);
 //! - [`comfy`]: achar o ComfyUI já instalado e ligá-lo escondido, usando a nossa pasta de modelos;
@@ -32,3 +33,4 @@ pub mod memoria;
 pub mod pasta_modelos;
 pub mod selo;
 pub mod tela;
+pub mod voz;

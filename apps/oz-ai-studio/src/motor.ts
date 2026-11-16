@@ -64,6 +64,7 @@ export function aplicarEvento(fila: ItemFila[], e: EventoDownload): ItemFila[] {
     const resta = p.restante_s !== null ? ` · faltam ${tempoLegivel(p.restante_s)}` : "";
     novo = { ...atual, porcento: p.porcento, detalhe: `${tamanhoLegivel(p.baixado_mb)} de ${tamanhoLegivel(p.total_mb)}${vel}${resta}` };
   }
+  if (e.etapa) novo = { ...novo, detalhe: e.etapa };
   if (e.fim?.tipo === "concluido") novo = { ...novo, porcento: 100, estado: "concluido", detalhe: "Pronto" };
   if (e.fim?.tipo === "falhou") novo = { ...novo, estado: "falhou", detalhe: e.fim.motivo };
   return fila.some((i) => i.id === e.id) ? fila.map((i) => (i.id === e.id ? novo : i)) : [...fila, novo];

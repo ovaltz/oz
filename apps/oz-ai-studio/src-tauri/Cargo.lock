@@ -2631,6 +2631,7 @@ dependencies = [
  "sha2 0.11.1",
  "sysinfo",
  "ureq",
+ "windows-sys 0.61.2",
  "zip",
 ]
 

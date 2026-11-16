@@ -4,7 +4,7 @@
 
 use oz_ai_motor::{
     aria2, cerebro, cerebro_local, cofre, comfy, comfy_api, config::Config, download, geracao,
-    loja, maquina, memoria, pasta_modelos, tela,
+    loja, maquina, memoria, pasta_modelos, tela, voz,
 };
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -17,6 +17,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 struct Estado {
     /// O ComfyUI que o app ligou (para desligar ao fechar).
     comfy: Mutex<Option<Child>>,
+    /// O motor de voz que o app ligou (para desligar ao fechar).
+    voz: Mutex<Option<Child>>,
 }
 
 fn arquivo_config(app: &AppHandle) -> PathBuf {
@@ -231,6 +233,8 @@ struct EventoDownload {
     nome: String,
     progresso: Option<download::Progresso>,
     fim: Option<download::Fim>,
+    /// Etapa em texto, para instalações que não são um download só (ex.: a voz).
+    etapa: Option<String>,
 }
 
 fn pasta_dados(app: &AppHandle) -> Option<PathBuf> {
@@ -300,6 +304,7 @@ fn download_iniciar(
                     nome: nome.clone(),
                     progresso,
                     fim,
+                    etapa: None,
                 },
             );
         };
@@ -512,6 +517,7 @@ fn chat_enviar(
                 "gerar_musica" => {
                     geracao::validar_pedido_musica(chamada.entrada.as_ref()).map(Pedido::Musica)
                 }
+                "gerar_voz" => voz::validar_pedido(chamada.entrada.as_ref()).map(Pedido::Voz),
                 _ => continue,
             };
             match pedido {
@@ -575,6 +581,7 @@ enum Pedido {
     Imagem(geracao::PedidoImagem),
     Video(geracao::PedidoVideo),
     Musica(geracao::PedidoMusica),
+    Voz(voz::PedidoVoz),
 }
 
 impl Pedido {
@@ -583,6 +590,7 @@ impl Pedido {
             Pedido::Imagem(p) => &p.titulo,
             Pedido::Video(p) => &p.titulo,
             Pedido::Musica(p) => &p.titulo,
+            Pedido::Voz(p) => &p.titulo,
         }
     }
 
@@ -591,6 +599,7 @@ impl Pedido {
             Pedido::Imagem(p) => &p.descricao,
             Pedido::Video(p) => &p.descricao,
             Pedido::Musica(p) => &p.estilo,
+            Pedido::Voz(p) => &p.texto,
         }
     }
 
@@ -617,6 +626,7 @@ impl Pedido {
                     p.letra.trim()
                 }
             ),
+            Pedido::Voz(p) => format!("[gerou narração: {} — \"{}\"]", p.titulo, p.texto),
         }
     }
 }
@@ -660,6 +670,90 @@ fn imagem_para_comfy(
     Ok(format!("oz/{nome}"))
 }
 
+/// Liga o motor de voz se ainda não estiver respondendo (o servidor fica ligado até o app fechar).
+fn garantir_voz(app: &AppHandle) -> Result<(), String> {
+    if voz::pronto(&voz::endereco()) {
+        return Ok(());
+    }
+    let dados = dados_ou_erro(app)?;
+    let pastas = voz::Pastas::em(&dados);
+    if !pastas.instalado() {
+        return Err("Instale a voz (Chatterbox) na Loja de modelos (botão Modelos).".into());
+    }
+    let script = app
+        .path()
+        .resolve("voz/servidor_voz.py", tauri::path::BaseDirectory::Resource)
+        .map_err(|e| e.to_string())?;
+    let modelos_voz = pasta_modelos_atual(app)?.join("voz");
+    {
+        let estado = app.state::<Estado>();
+        let mut guarda = estado.voz.lock().map_err(|e| e.to_string())?;
+        let rodando = guarda
+            .as_mut()
+            .is_some_and(|f| matches!(f.try_wait(), Ok(None)));
+        if !rodando {
+            let (prog, args) = voz::comando_servidor(&pastas, &script, &modelos_voz);
+            let log = app
+                .path()
+                .app_log_dir()
+                .unwrap_or_else(|_| std::env::temp_dir())
+                .join("voz.log");
+            let _ = std::fs::create_dir_all(log.parent().unwrap_or(Path::new(".")));
+            let saida = std::fs::File::create(&log).map_err(|e| e.to_string())?;
+            let mut cmd = std::process::Command::new(prog);
+            cmd.args(args)
+                .stdin(std::process::Stdio::null())
+                .stdout(saida.try_clone().map_err(|e| e.to_string())?)
+                .stderr(saida);
+            comfy::esconder_janela(&mut cmd);
+            *guarda = Some(
+                cmd.spawn()
+                    .map_err(|e| format!("Não consegui ligar o motor de voz: {e}"))?,
+            );
+        }
+    }
+    let inicio = std::time::Instant::now();
+    while inicio.elapsed() < Duration::from_secs(180) {
+        if voz::pronto(&voz::endereco()) {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    Err("O motor de voz não respondeu em 3 minutos. Veja o voz.log.".into())
+}
+
+/// Narração pelo motor de voz; o áudio vai para a pasta do projeto.
+fn narrar(
+    app: &AppHandle,
+    p: &voz::PedidoVoz,
+    pasta_projeto: &Path,
+    arquivos_tela: &[Option<String>],
+) -> Result<String, String> {
+    garantir_voz(app)?;
+    let referencia = match p.bloco_voz {
+        None => None,
+        Some(n) => {
+            let rel = arquivos_tela
+                .get((n as usize).wrapping_sub(1))
+                .cloned()
+                .flatten()
+                .ok_or(format!("o bloco [{n}] não tem áudio guardado"))?;
+            Some(pasta_projeto.join(rel))
+        }
+    };
+    let temp = dados_ou_erro(app)?.join("voz").join("ultima.wav");
+    voz::falar(
+        &voz::endereco(),
+        &p.texto,
+        &p.idioma,
+        referencia.as_deref(),
+        p.emocao,
+        &temp,
+    )?;
+    let conteudo = std::fs::read(&temp).map_err(|e| e.to_string())?;
+    tela::guardar_arquivo(pasta_projeto, &format!("{}.wav", p.titulo), &conteudo)
+}
+
 /// Começa a geração em segundo plano e devolve o identificador dela (o mesmo dos eventos "geracao").
 fn gerar_na_tela(
     app: AppHandle,
@@ -677,7 +771,7 @@ fn gerar_na_tela(
     let tipo = match pedido {
         Pedido::Imagem(_) => "imagem",
         Pedido::Video(_) => "video",
-        Pedido::Musica(_) => "audio",
+        Pedido::Musica(_) | Pedido::Voz(_) => "audio",
     };
     let descricao = pedido.descricao().to_string();
     let id_devolvido = id.clone();
@@ -702,6 +796,9 @@ fn gerar_na_tela(
     avisar("gerando", None, None);
     std::thread::spawn(move || {
         let resultado = (|| -> Result<String, String> {
+            if let Pedido::Voz(p) = &pedido {
+                return narrar(&app, p, &pasta_projeto, &arquivos_tela);
+            }
             let cfg = comfy_da_config(&ler_config(&app))
                 .ok_or("Escolha a pasta do ComfyUI no painel Motor.")?;
             let modelos = cfg.pasta_modelos_efetiva();
@@ -755,6 +852,7 @@ fn gerar_na_tela(
                         Duration::from_secs(3600),
                     )
                 }
+                Pedido::Voz(_) => return Err("voz vai pelo motor de voz".into()),
                 Pedido::Musica(p) => {
                     if !arquivos_presentes(&modelos, &geracao::ACE_STEP_ARQUIVOS) {
                         return Err(
@@ -886,10 +984,20 @@ struct ItemLoja {
 #[tauri::command]
 async fn loja_listar(app: AppHandle) -> Result<Vec<ItemLoja>, String> {
     let pasta = pasta_modelos_atual(&app)?;
+    let dados = pasta_dados(&app);
     tauri::async_runtime::spawn_blocking(move || {
         let m = maquina::detectar();
         loja::situacao(&pasta, &m)
             .into_iter()
+            .map(|(p, mut s)| {
+                if p.instalador.as_deref() == Some("chatterbox") {
+                    s.instalado = dados
+                        .as_deref()
+                        .is_some_and(|d| voz::Pastas::em(d).instalado());
+                    s.faltam_mb = if s.instalado { 0 } else { p.tamanho_mb() };
+                }
+                (p, s)
+            })
             .map(|(p, s)| ItemLoja {
                 tamanho_mb: p.tamanho_mb(),
                 pacote: p,
@@ -910,6 +1018,43 @@ fn loja_instalar(app: AppHandle, id: String) -> Result<(), String> {
         .into_iter()
         .find(|p| p.id == id)
         .ok_or("Pacote não encontrado.")?;
+    if pacote.instalador.as_deref() == Some("chatterbox") {
+        let pastas = voz::Pastas::em(&dados_ou_erro(&app)?);
+        let id_fila = format!("{}:instalacao", pacote.id);
+        std::thread::spawn(move || {
+            let enviar = |porcento: u8, etapa: Option<String>, fim: Option<download::Fim>| {
+                let progresso = Some(download::Progresso {
+                    baixado_mb: 0.0,
+                    total_mb: 0.0,
+                    porcento,
+                    velocidade_mb_s: 0.0,
+                    restante_s: None,
+                });
+                let _ = app.emit(
+                    "download",
+                    EventoDownload {
+                        id: id_fila.clone(),
+                        nome: "Voz (Chatterbox)".into(),
+                        progresso,
+                        fim,
+                        etapa,
+                    },
+                );
+            };
+            let r = voz::instalar(&pastas, |i, n, t| {
+                enviar(
+                    ((i - 1) * 100 / n) as u8,
+                    Some(format!("Passo {i} de {n}: {t}")),
+                    None,
+                )
+            });
+            match r {
+                Ok(()) => enviar(100, Some("Pronto".into()), Some(download::Fim::Concluido)),
+                Err(motivo) => enviar(0, None, Some(download::Fim::Falhou { motivo })),
+            }
+        });
+        return Ok(());
+    }
     let c = ler_config(&app);
     let lugares = lugares_aria2(&app, &c);
     let dados = pasta_dados(&app);
@@ -926,6 +1071,7 @@ fn loja_instalar(app: AppHandle, id: String) -> Result<(), String> {
                         nome: a.nome.clone(),
                         progresso,
                         fim,
+                        etapa: None,
                     },
                 );
             };
@@ -989,11 +1135,15 @@ fn main() {
         .expect("não consegui abrir o OZ AI Studio")
         .run(|app, evento| {
             // Ao fechar o app, desliga o ComfyUI que ele ligou.
-            if let tauri::RunEvent::Exit = evento
-                && let Ok(mut guarda) = app.state::<Estado>().comfy.lock()
-                && let Some(mut filho) = guarda.take()
-            {
-                let _ = filho.kill();
+            if let tauri::RunEvent::Exit = evento {
+                let estado = app.state::<Estado>();
+                for trava in [&estado.comfy, &estado.voz] {
+                    if let Ok(mut guarda) = trava.lock()
+                        && let Some(mut filho) = guarda.take()
+                    {
+                        let _ = filho.kill();
+                    }
+                }
             }
         });
 }

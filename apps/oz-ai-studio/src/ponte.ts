@@ -49,6 +49,8 @@ export interface EventoDownload {
   nome: string;
   progresso: Progresso | null;
   fim: Fim | null;
+  /** Etapa em texto (instalações em vários passos, como a voz). */
+  etapa?: string | null;
 }
 
 export function dentroDoApp(): boolean {
@@ -286,6 +288,7 @@ const EXEMPLO_LOJA: ItemLoja[] = [
   ex("wan22-5b", "Wan 2.2 5B", "video", 3, "verde", 17304),
   ex("minimax-h3", "MiniMax H3", "video", 5, "vermelho", 53293, true, "wan22-5b"),
   ex("ace-step-15", "ACE-Step 1.5 Turbo", "musica", 4, "verde", 9561),
+  ex("chatterbox", "Chatterbox (voz)", "voz", 5, "verde", 7000),
 ];
 
 export async function listarLoja(): Promise<ItemLoja[]> {

@@ -37,12 +37,23 @@ pub struct Pacote {
     #[serde(default)]
     pub alternativa: Option<String>,
     pub requisitos: Requisitos,
+    #[serde(default)]
     pub arquivos: Vec<ArquivoLoja>,
+    /// Pacote que não é só arquivos e tem instalação própria (ex.: "chatterbox", a voz).
+    #[serde(default)]
+    pub instalador: Option<String>,
+    /// Tamanho aproximado, para pacotes com instalador (Python, PyTorch e modelo).
+    #[serde(default)]
+    pub tamanho_estimado_mb: u64,
 }
 
 impl Pacote {
     pub fn tamanho_mb(&self) -> u64 {
-        self.arquivos.iter().map(|a| a.tamanho_mb).sum()
+        self.arquivos
+            .iter()
+            .map(|a| a.tamanho_mb)
+            .sum::<u64>()
+            .max(self.tamanho_estimado_mb)
     }
 }
 
@@ -122,7 +133,7 @@ mod testes {
         let ids: Vec<&str> = c.iter().map(|p| p.id.as_str()).collect();
         for p in &c {
             assert!(p.estrelas <= 5, "{}", p.id);
-            assert!(!p.arquivos.is_empty(), "{}", p.id);
+            assert!(!p.arquivos.is_empty() || p.instalador.is_some(), "{}", p.id);
             for a in &p.arquivos {
                 assert!(a.url.starts_with("https://huggingface.co/"), "{}", a.url);
                 assert!(a.url.ends_with(&a.nome), "nome bate com o link: {}", a.url);

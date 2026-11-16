@@ -29,3 +29,5 @@
 - React Flow / @xyflow/react (MIT): https://github.com/xyflow/xyflow — tela infinita e blocos.
 - Tauri (MIT ou Apache-2.0): https://github.com/tauri-apps/tauri — casca do app de desktop.
 - Magnific MCP: https://docs.magnific.com/modelcontextprotocol — conexão com a conta do usuário.
+- Chatterbox (MIT, Resemble AI): https://github.com/resemble-ai/chatterbox — voz; roda num ambiente Python separado.
+- uv (MIT ou Apache-2.0, Astral): https://github.com/astral-sh/uv — instala o Python da voz.
