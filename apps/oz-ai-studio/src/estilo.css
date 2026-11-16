@@ -132,3 +132,15 @@ button, input, textarea { font: inherit; color: inherit; }
 .painel button.acao { height: 28px; font-size: 12px; justify-self: start; padding: 0 10px; }
 .react-flow__attribution { background: transparent !important; opacity: 0.35; }
 .react-flow__attribution a { color: var(--fraco) !important; }
+
+/* Excluir bloco (BUG-0016): sempre à mão, discreto até passar o mouse. */
+.bloco-topo { display: flex; justify-content: space-between; align-items: center; min-height: 22px; }
+.bloco-excluir {
+  width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--fraco); cursor: pointer; font-size: 15px; line-height: 1; opacity: 0.5;
+}
+.bloco:hover .bloco-excluir, .bloco.selecionado .bloco-excluir { opacity: 1; }
+.bloco-excluir:hover { background: #2a2a30; color: var(--texto); }
+.nota-topo { padding: 6px 6px 0 12px; color: #c9b98a; cursor: grab; }
+.bloco.nota .bloco-excluir { color: #c9b98a; }
+.bloco.nota textarea { padding-top: 4px; }

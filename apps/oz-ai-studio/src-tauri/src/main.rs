@@ -281,6 +281,15 @@ fn download_iniciar(
 
 fn main() {
     tauri::Builder::default()
+        // Só uma cópia do app aberta: abrir de novo traz a janela que já existe para a frente
+        // (cada cópia ligaria o próprio ComfyUI e disputaria a placa de vídeo).
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _pasta| {
+            if let Some(janela) = app.get_webview_window("main") {
+                let _ = janela.unminimize();
+                let _ = janela.show();
+                let _ = janela.set_focus();
+            }
+        }))
         .manage(Estado::default())
         .invoke_handler(tauri::generate_handler![
             maquina,

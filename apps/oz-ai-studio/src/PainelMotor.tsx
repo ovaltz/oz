@@ -45,6 +45,11 @@ export function PainelMotor({ fase, detalheFase, fila, aoLigar, aoFechar }: Prop
       setAria2c(c.aria2c ?? "");
     });
     void recarregarModelos();
+    // Modelo movido ou baixado por fora (Explorador, OZ Downloader): ao voltar para o app, a lista
+    // se atualiza sozinha. O ComfyUI também enxerga arquivos novos sem reiniciar.
+    const aoVoltar = () => void recarregarModelos();
+    window.addEventListener("focus", aoVoltar);
+    return () => window.removeEventListener("focus", aoVoltar);
   }, []);
 
   // Download que terminou: a lista de modelos muda.
@@ -164,9 +169,14 @@ export function PainelMotor({ fase, detalheFase, fila, aoLigar, aoFechar }: Prop
         </section>
 
         <section>
-          <h3>
-            Modelos na pasta <span className="fraco">({modelos.length})</span>
-          </h3>
+          <div className="linha-texto">
+            <h3>
+              Modelos na pasta <span className="fraco">({modelos.length})</span>
+            </h3>
+            <button className="acao" onClick={() => void recarregarModelos()}>
+              Atualizar
+            </button>
+          </div>
           {modelos.length === 0 && <div className="fraco pequeno">Nenhum modelo encontrado ainda.</div>}
           {agruparPorTipo(modelos).map(([grupo, lista]) => (
             <div key={grupo} className="grupo">

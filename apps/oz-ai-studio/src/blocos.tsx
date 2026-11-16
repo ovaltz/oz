@@ -1,4 +1,4 @@
-import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
+import { Handle, Position, useReactFlow, type NodeProps, type Node } from "@xyflow/react";
 import type { DadosBloco } from "./projeto";
 
 type Bloco = Node<DadosBloco>;
@@ -12,11 +12,26 @@ const ROTULO: Record<DadosBloco["tipo"], string> = {
   arquivo: "Arquivo",
 };
 
+/** Botão de excluir do bloco. Excluir também tira as ligações dele. */
+function Excluir({ id }: { id: string }) {
+  const { deleteElements } = useReactFlow();
+  return (
+    <button className="bloco-excluir nodrag" aria-label="Excluir bloco" title="Excluir" onClick={() => void deleteElements({ nodes: [{ id }] })}>
+      ×
+    </button>
+  );
+}
+
 /** Um bloco da tela. As alças dos lados ligam um bloco ao próximo (contexto). */
-export function BlocoOZ({ data, selected }: NodeProps<Bloco>) {
+export function BlocoOZ({ id, data, selected }: NodeProps<Bloco>) {
   if (data.tipo === "nota") {
+    // A faixa de cima serve para pegar, mover e excluir a nota (o texto ocupa o resto).
     return (
       <div className={`bloco nota${selected ? " selecionado" : ""}`}>
+        <div className="bloco-topo nota-topo">
+          <span>Nota</span>
+          <Excluir id={id} />
+        </div>
         <textarea className="nodrag" defaultValue={data.texto} aria-label="Nota" placeholder="Escreva uma nota…" />
       </div>
     );
@@ -26,6 +41,7 @@ export function BlocoOZ({ data, selected }: NodeProps<Bloco>) {
       <Handle type="target" position={Position.Left} />
       <div className="bloco-topo">
         <span>{ROTULO[data.tipo]}</span>
+        <Excluir id={id} />
       </div>
       <div className="bloco-corpo">
         {data.tipo === "imagem" && data.url && <img src={data.url} alt={data.titulo} draggable={false} />}

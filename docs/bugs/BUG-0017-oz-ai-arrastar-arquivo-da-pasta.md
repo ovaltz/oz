@@ -1,8 +1,8 @@
 # BUG-0017 — OZ AI Studio: arrastar arquivo do Explorador para a tela não funciona
 
-- **Status:** aberto
+- **Status:** corrigido (falta o dono conferir no PC)
 - **Aberto em:** 2026-11-15 · por: dono (teste no PC)
-- **Corrigido em:**
+- **Corrigido em:** 2026-11-16 · por: sessão da nuvem
 - **Módulo:** interface (OZ AI Studio, tela infinita)
 - **Gravidade:** resultado errado
 
@@ -21,10 +21,12 @@ Dica para investigar: no Tauri 2 o arrastar do sistema chega pelo evento de arra
 janela (`dragDropEnabled` / `onDragDropEvent`), não pelo `drop` do HTML.
 
 ## Teste que reproduz
-(a fazer pela sessão da nuvem)
+`apps/oz-ai-studio/src/config.test.ts` → "BUG-0017" (confere a opção da janela).
 
 ## Causa
+No Tauri 2 a janela captura sozinha os arquivos arrastados do sistema (`dragDropEnabled`, ligado por padrão) e a página nunca recebe o `drop`. No navegador funcionava; no app, não.
 
 ## Tentativas que não funcionaram
 
 ## Correção
+`"dragDropEnabled": false` na janela (`apps/oz-ai-studio/src-tauri/tauri.conf.json`): o arrastar chega à página e o código de soltar arquivos que já existia passa a funcionar.
