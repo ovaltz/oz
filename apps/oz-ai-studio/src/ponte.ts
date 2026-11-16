@@ -295,7 +295,7 @@ export async function instalarDaLoja(id: string): Promise<void> {
 export interface EventoGeracao {
   id: string;
   titulo: string;
-  tipo: "imagem" | "video";
+  tipo: "imagem" | "video" | "audio";
   estado: "gerando" | "pronto" | "erro";
   arquivo: string | null;
   detalhe: string | null;

@@ -47,3 +47,8 @@ uso, à parte da assinatura do Claude. Quem cadastra é o dono.
 2. Com uma imagem gerada ou solta na tela: "anima essa imagem do cavaleiro" (ou "anima a imagem 2")
    → o vídeo começa da imagem. O Claude usa o número do bloco, como no resumo da tela.
 3. Sem o Wan instalado: o bloco explica "Instale o Wan 2.2 5B na Loja…".
+
+## Música pelo chat (com chave e ACE-Step instalado)
+1. "faz uma trilha épica de 40 segundos para o trailer, sem voz" → bloco de áudio que toca na tela.
+2. "agora uma música em português sobre o Kael, estilo rock" → o Claude escreve a letra com
+   [Verse]/[Chorus] e gera com voz cantada.

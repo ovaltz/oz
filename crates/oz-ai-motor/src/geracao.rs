@@ -151,6 +151,88 @@ pub fn validar_pedido_video(entrada: Option<&Value>) -> Result<PedidoVideo, Stri
     })
 }
 
+/// Arquivo do ACE-Step 1.5 Turbo (tudo num só, como no pacote da Loja).
+pub const ACE_STEP_ARQUIVOS: [(&str, &str); 1] =
+    [("checkpoints", "ace_step_1.5_turbo_aio.safetensors")];
+
+/// Idiomas que o ACE-Step aceita e que oferecemos.
+pub const IDIOMAS_MUSICA: [&str; 6] = ["pt", "en", "es", "fr", "it", "ja"];
+
+/// Estilo + letra → música com o ACE-Step 1.5 Turbo. Segue o fluxo oficial do ComfyUI
+/// (shift 3, 8 passos, cfg 1, euler; o codificador gera os códigos de áudio).
+pub fn fluxo_ace_step(
+    estilo: &str,
+    letra: &str,
+    segundos: u32,
+    bpm: u32,
+    idioma: &str,
+    semente: u64,
+    prefixo: &str,
+) -> Value {
+    let segundos = segundos.clamp(10, 240) as f64;
+    let letra = if letra.trim().is_empty() {
+        "[Instrumental]"
+    } else {
+        letra
+    };
+    json!({
+        "1": { "class_type": "CheckpointLoaderSimple", "inputs": { "ckpt_name": ACE_STEP_ARQUIVOS[0].1 } },
+        "2": { "class_type": "TextEncodeAceStepAudio1.5", "inputs": {
+            "clip": ["1", 1], "tags": estilo, "lyrics": letra, "seed": semente, "bpm": bpm.clamp(40, 220),
+            "duration": segundos, "timesignature": "4", "language": idioma, "keyscale": "C major",
+            "generate_audio_codes": true, "cfg_scale": 2.0, "temperature": 0.85, "top_p": 0.9, "top_k": 0, "min_p": 0.0
+        } },
+        "3": { "class_type": "ModelSamplingAuraFlow", "inputs": { "model": ["1", 0], "shift": 3 } },
+        "4": { "class_type": "ConditioningZeroOut", "inputs": { "conditioning": ["2", 0] } },
+        "5": { "class_type": "EmptyAceStep1.5LatentAudio", "inputs": { "seconds": segundos, "batch_size": 1 } },
+        "6": { "class_type": "KSampler", "inputs": {
+            "model": ["3", 0], "seed": semente, "steps": 8, "cfg": 1, "sampler_name": "euler", "scheduler": "simple",
+            "positive": ["2", 0], "negative": ["4", 0], "latent_image": ["5", 0], "denoise": 1
+        } },
+        "7": { "class_type": "VAEDecodeAudio", "inputs": { "samples": ["6", 0], "vae": ["1", 2] } },
+        "8": { "class_type": "SaveAudioAdvanced", "inputs": {
+            "audio": ["7", 0], "filename_prefix": prefixo, "format": "mp3", "format.quality": "320k"
+        } }
+    })
+}
+
+/// Pedido de música feito pelo chat (ferramenta `gerar_musica`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PedidoMusica {
+    pub estilo: String,
+    pub letra: String,
+    pub segundos: u32,
+    pub bpm: u32,
+    pub idioma: String,
+    pub titulo: String,
+}
+
+pub fn validar_pedido_musica(entrada: Option<&Value>) -> Result<PedidoMusica, String> {
+    let entrada = entrada.ok_or("o pedido veio quebrado")?;
+    let p: PedidoMusica =
+        serde_json::from_value(entrada.clone()).map_err(|e| format!("pedido inválido: {e}"))?;
+    if p.estilo.trim().is_empty() || p.estilo.len() > 2000 || p.letra.len() > 8000 {
+        return Err("estilo vazio ou texto longo demais".into());
+    }
+    let titulo: String = p.titulo.trim().chars().take(80).collect();
+    Ok(PedidoMusica {
+        titulo: if titulo.is_empty() {
+            "Música".into()
+        } else {
+            titulo
+        },
+        segundos: p.segundos.clamp(10, 240),
+        bpm: p.bpm.clamp(40, 220),
+        idioma: if IDIOMAS_MUSICA.contains(&p.idioma.as_str()) {
+            p.idioma
+        } else {
+            "en".into()
+        },
+        ..p
+    })
+}
+
 /// Pedido de imagem feito pelo chat (ferramenta `gerar_imagem`).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -501,6 +583,34 @@ mod testes {
         assert!(
             matches!(ler_historico(pronto, "p1"), Andamento::Pronto(s) if s[0].nome.ends_with(".mp4"))
         );
+    }
+
+    #[test]
+    fn fluxo_do_ace_step_segue_o_oficial() {
+        let f = fluxo_ace_step("lofi, mellow piano", "", 60, 90, "pt", 5, "OZ");
+        assert_eq!(f["2"]["inputs"]["lyrics"], "[Instrumental]");
+        assert_eq!(f["2"]["inputs"]["language"], "pt");
+        assert_eq!(f["2"]["inputs"]["clip"], json!(["1", 1]));
+        assert_eq!(f["7"]["inputs"]["vae"], json!(["1", 2]));
+        assert_eq!(f["3"]["inputs"]["shift"], 3);
+        let k = &f["6"]["inputs"];
+        assert_eq!(
+            (k["steps"].as_u64(), k["sampler_name"].as_str()),
+            (Some(8), Some("euler"))
+        );
+        assert_eq!(f["5"]["inputs"]["seconds"], 60.0);
+        assert_eq!(f["8"]["inputs"]["format"], "mp3");
+        assert_eq!(
+            fluxo_ace_step("x", "y", 999, 1, "en", 1, "OZ")["5"]["inputs"]["seconds"],
+            240.0
+        );
+    }
+
+    #[test]
+    fn valida_o_pedido_de_musica() {
+        let p = validar_pedido_musica(Some(&json!({"estilo": "epic orchestral", "letra": "", "segundos": 5, "bpm": 500, "idioma": "xx", "titulo": "Tema"}))).unwrap();
+        assert_eq!((p.segundos, p.bpm, p.idioma.as_str()), (10, 220, "en"));
+        assert!(validar_pedido_musica(Some(&json!({"estilo": " ", "letra": "", "segundos": 30, "bpm": 90, "idioma": "pt", "titulo": "t"}))).is_err());
     }
 
     #[test]

@@ -473,6 +473,9 @@ fn chat_enviar(
                 "gerar_video" => {
                     geracao::validar_pedido_video(chamada.entrada.as_ref()).map(Pedido::Video)
                 }
+                "gerar_musica" => {
+                    geracao::validar_pedido_musica(chamada.entrada.as_ref()).map(Pedido::Musica)
+                }
                 _ => continue,
             };
             match pedido {
@@ -527,6 +530,7 @@ fn chat_enviar(
 enum Pedido {
     Imagem(geracao::PedidoImagem),
     Video(geracao::PedidoVideo),
+    Musica(geracao::PedidoMusica),
 }
 
 impl Pedido {
@@ -534,6 +538,7 @@ impl Pedido {
         match self {
             Pedido::Imagem(p) => &p.titulo,
             Pedido::Video(p) => &p.titulo,
+            Pedido::Musica(p) => &p.titulo,
         }
     }
 
@@ -549,6 +554,17 @@ impl Pedido {
                     .map(|n| format!(" (a partir do bloco [{n}])"))
                     .unwrap_or_default()
             ),
+            Pedido::Musica(p) => format!(
+                "[gerou música de {} s: {} — estilo: {}; letra: {}]",
+                p.segundos,
+                p.titulo,
+                p.estilo,
+                if p.letra.trim().is_empty() {
+                    "instrumental"
+                } else {
+                    p.letra.trim()
+                }
+            ),
         }
     }
 }
@@ -557,7 +573,7 @@ impl Pedido {
 struct EventoGeracao {
     id: String,
     titulo: String,
-    /// "imagem" ou "video".
+    /// "imagem", "video" ou "audio".
     tipo: &'static str,
     /// "gerando", "pronto" ou "erro".
     estado: &'static str,
@@ -606,6 +622,7 @@ fn gerar_na_tela(
     let tipo = match pedido {
         Pedido::Imagem(_) => "imagem",
         Pedido::Video(_) => "video",
+        Pedido::Musica(_) => "audio",
     };
     let avisar = {
         let app = app.clone();
@@ -678,6 +695,21 @@ fn gerar_na_tela(
                         ),
                         format!("{}.mp4", p.titulo),
                         Duration::from_secs(3600),
+                    )
+                }
+                Pedido::Musica(p) => {
+                    if !arquivos_presentes(&modelos, &geracao::ACE_STEP_ARQUIVOS) {
+                        return Err(
+                            "Instale o ACE-Step 1.5 Turbo na Loja de modelos (botão Modelos)."
+                                .into(),
+                        );
+                    }
+                    (
+                        geracao::fluxo_ace_step(
+                            &p.estilo, &p.letra, p.segundos, p.bpm, &p.idioma, semente, "OZ",
+                        ),
+                        format!("{}.mp3", p.titulo),
+                        Duration::from_secs(1800),
                     )
                 }
             };

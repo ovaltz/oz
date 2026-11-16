@@ -245,6 +245,24 @@ pub fn ferramentas() -> Value {
         },
         "strict": true,
         "eager_input_streaming": true
+    }, {
+        "name": "gerar_musica",
+        "description": "Gera UMA música (com voz cantada ou instrumental) na tela, com o modelo de música instalado (ACE-Step 1.5). O estilo vai em inglês, como tags (gênero, instrumentos, clima, voz). A letra usa marcações como [Verse], [Chorus], [Bridge]; deixe vazia para instrumental. Demora um pouco.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "estilo": { "type": "string", "description": "Tags em inglês: gênero, instrumentos, clima, tipo de voz." },
+                "letra": { "type": "string", "description": "Letra com [Verse]/[Chorus]… ou vazio para instrumental." },
+                "segundos": { "type": "integer", "description": "Duração, de 10 a 240." },
+                "bpm": { "type": "integer", "description": "Andamento, de 40 a 220." },
+                "idioma": { "type": "string", "enum": ["pt", "en", "es", "fr", "it", "ja"] },
+                "titulo": { "type": "string", "description": "Nome curto em português para o bloco." }
+            },
+            "required": ["estilo", "letra", "segundos", "bpm", "idioma", "titulo"],
+            "additionalProperties": false
+        },
+        "strict": true,
+        "eager_input_streaming": true
     }])
 }
 
@@ -491,6 +509,7 @@ mod testes {
         let g = &f[0];
         assert_eq!(g["name"], "gerar_imagem");
         assert_eq!(f[1]["name"], "gerar_video");
+        assert_eq!(f[2]["name"], "gerar_musica");
         assert_eq!(f[1]["input_schema"]["additionalProperties"], false);
         assert_eq!(g["input_schema"]["additionalProperties"], false);
         assert_eq!(g["strict"], true);

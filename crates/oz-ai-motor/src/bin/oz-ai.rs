@@ -8,6 +8,7 @@
 //! oz-ai chat <opus|sonnet|haiku> <mensagem> → pergunta ao Claude (chave em ANTHROPIC_API_KEY)
 //! oz-ai gerar-imagem <pasta_comfy> <pasta_modelos> <texto> <saida.png> → gera com o Z-Image Turbo
 //! oz-ai gerar-video <pasta_comfy> <pasta_modelos> <texto> <saida.mp4> → gera 3 s com o Wan 2.2 5B
+//! oz-ai gerar-musica <pasta_comfy> <pasta_modelos> <estilo> <saida.mp3> → 30 s instrumental com o ACE-Step
 //! oz-ai comfy-testar <pasta>    → acha o ComfyUI instalado, liga escondido, lista os modelos e desliga
 
 use oz_ai_motor::{aria2, cerebro, comfy, comfy_api, geracao, maquina, pasta_modelos, selo};
@@ -55,6 +56,16 @@ fn main() -> ExitCode {
                 900,
             );
         }
+        ["gerar-musica", comfy_pasta, modelos, estilo, saida] => {
+            let fluxo = geracao::fluxo_ace_step(estilo, "", 30, 100, "en", semente(), "OZ");
+            return gerar(
+                Path::new(comfy_pasta),
+                Path::new(modelos),
+                fluxo,
+                Path::new(saida),
+                1800,
+            );
+        }
         ["gerar-video", comfy_pasta, modelos, texto, saida] => {
             let fluxo = geracao::fluxo_wan_5b(
                 texto,
@@ -79,7 +90,7 @@ fn main() -> ExitCode {
         ["comfy-yaml", pasta] => print!("{}", comfy::yaml_caminhos(Path::new(pasta))),
         _ => {
             eprintln!(
-                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados] | chat <modelo> <mensagem> | gerar-imagem|gerar-video <comfy> <modelos> <texto> <saida>"
+                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados] | chat <modelo> <mensagem> | gerar-imagem|gerar-video|gerar-musica <comfy> <modelos> <texto> <saida>"
             );
             return ExitCode::FAILURE;
         }

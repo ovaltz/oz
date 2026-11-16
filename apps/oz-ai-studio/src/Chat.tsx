@@ -18,7 +18,7 @@ const BOAS_VINDAS: Bolha = {
   id: "boas-vindas",
   papel: "ia",
   texto:
-    "Oi! Me conte o que você quer criar, do seu jeito. Solte na tela referências, briefing e anotações: eu leio tudo que estiver lá. Já gero imagens e vídeos curtos; voz e música chegam em breve.",
+    "Oi! Me conte o que você quer criar, do seu jeito. Solte na tela referências, briefing e anotações: eu leio tudo que estiver lá. Já gero imagens, vídeos curtos e músicas; narração chega em breve.",
 };
 
 interface Props {

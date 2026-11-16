@@ -25,7 +25,8 @@
 - **Tela salva no projeto** (`tela.json` + cópias em `arquivos/`) e **Loja de modelos** (botão Modelos: busca, filtros, estrelas, selo, baixar com um clique, aviso de modelo pesado com sugestão). Falta testar no PC. Motor: 63 testes; tela: 29.
 - **Gerar imagem pelo chat (Z-Image Turbo):** o Claude chama a ferramenta `gerar_imagem` (escreve o prompt em inglês), o app manda o fluxo oficial para o ComfyUI e a imagem cai num bloco na tela ("Gerando…" → imagem, ou o motivo do erro). Comando `oz-ai gerar-imagem` para testar sem chave. Motor: 73 testes; tela: 30. BUG-0018 (teste instável no Linux) corrigido.
 - **Vídeo pelo chat (Wan 2.2 5B, fluxo oficial):** ferramenta `gerar_video` (1–5 s, 960×544 na 3060), inclusive animando uma imagem da tela pelo número do bloco (a imagem vai para `ComfyUI/input/oz`). Comando `oz-ai gerar-video`. Motor: 76 testes; tela: 31.
-- Próximos marcos: (4) primeiro motor (voz)
+- **Música pelo chat (ACE-Step 1.5 Turbo, fluxo oficial):** ferramenta `gerar_musica` (estilo em tags, letra com [Verse]/[Chorus] ou instrumental, 10–240 s, idioma). Comando `oz-ai gerar-musica`. Motor: 78 testes.
+- Próximos marcos: (4) voz/narração (precisa de nós extras no ComfyUI, ex.: Chatterbox) + bancada de testes com estrelas medidas
   + bancada de testes com estrelas. Pendente: termos da Anthropic sobre assinatura Pro/Max.
 - Nome provisório: OZ AI Studio.
 
