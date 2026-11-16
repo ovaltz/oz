@@ -196,3 +196,12 @@ button, input, textarea { font: inherit; color: inherit; }
 }
 .sugestao { border: 1px solid #2a2a30; border-radius: 12px; padding: 12px; display: grid; gap: 4px; background: var(--campo); }
 .aviso-pesado .linha { justify-content: flex-end; flex-wrap: wrap; }
+
+/* Bloco esperando a geração */
+.gerando {
+  height: 135px; border-radius: 8px; display: grid; place-items: center; color: var(--fraco); font-size: 12px;
+  background: linear-gradient(100deg, #141418 30%, #1f1f25 50%, #141418 70%); background-size: 300% 100%;
+  animation: brilho 1.6s linear infinite;
+}
+@keyframes brilho { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+@media (prefers-reduced-motion: reduce) { .gerando { animation: none; } }

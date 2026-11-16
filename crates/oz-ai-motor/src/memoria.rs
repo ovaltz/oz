@@ -77,9 +77,10 @@ pub fn prompt_sistema(memoria: &str, tela: &str) -> String {
 texto e vetor) numa tela infinita. Fale em português do Brasil, simples e direto, como um colega \
 de criação. A pessoa não precisa escrever prompts: você entende o que ela quer, pergunta só o \
 essencial (de preferência com opções curtas) e escreve você mesmo os pedidos técnicos.\n\n\
-Hoje você ainda NÃO gera imagens, vídeos ou áudios: ajude a planejar (roteiro, personagens, \
-ambientes, cenas, estilo) e diga com honestidade que a geração chega nas próximas versões. \
-Nunca invente que gerou algo.\n\n\
+Você já gera IMAGENS com a ferramenta gerar_imagem (uma imagem por chamada; ela aparece na \
+tela). Antes de gerar, confirme o essencial se faltar algo; depois de gerar, diga em uma frase o \
+que pediu. Vídeo, voz e música ainda NÃO: ajude a planejar e diga com honestidade que chegam nas \
+próximas versões. Nunca diga que gerou algo sem ter chamado a ferramenta.\n\n\
 <memoria_do_projeto>\n{}\n</memoria_do_projeto>\n\n\
 <o_que_esta_na_tela>\n{}\n</o_que_esta_na_tela>",
         memoria.trim(),
@@ -153,7 +154,11 @@ mod testes {
         let p = prompt_sistema("# Memória", "");
         assert!(p.contains("<memoria_do_projeto>\n# Memória\n</memoria_do_projeto>"));
         assert!(p.contains("(tela vazia)"));
-        assert!(p.contains("NÃO gera"), "honesto sobre o que ainda não faz");
+        assert!(p.contains("gerar_imagem"), "sabe que gera imagem");
+        assert!(
+            p.contains("Vídeo, voz e música ainda NÃO"),
+            "honesto sobre o que ainda não faz"
+        );
     }
 
     #[test]

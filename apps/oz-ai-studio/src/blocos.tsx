@@ -51,6 +51,12 @@ export function BlocoOZ({ id, data, selected }: NodeProps<Bloco>) {
         <Excluir id={id} />
       </div>
       <div className="bloco-corpo">
+        {data.gerando && (
+          <div className="gerando" role="status">
+            Gerando…
+          </div>
+        )}
+        {data.erro && <div className="erro pequeno">{data.erro}</div>}
         {data.tipo === "imagem" && data.url && <img src={data.url} alt={data.titulo} draggable={false} />}
         {data.tipo === "video" && data.url && <video src={data.url} controls className="nodrag" />}
         {data.tipo === "audio" && data.url && <audio src={data.url} controls className="nodrag" />}

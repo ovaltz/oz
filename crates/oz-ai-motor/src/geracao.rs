@@ -55,6 +55,35 @@ pub fn fluxo_z_image(texto: &str, proporcao: Proporcao, semente: u64, prefixo: &
     })
 }
 
+/// Pedido de imagem feito pelo chat (ferramenta `gerar_imagem`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PedidoImagem {
+    pub descricao: String,
+    pub proporcao: Proporcao,
+    pub titulo: String,
+}
+
+/// Confere a entrada que o Claude mandou antes de executar (com o JSON chegando aos pedaços, a
+/// API não garante o formato).
+pub fn validar_pedido_imagem(entrada: Option<&Value>) -> Result<PedidoImagem, String> {
+    let entrada = entrada.ok_or("o pedido veio quebrado")?;
+    let p: PedidoImagem =
+        serde_json::from_value(entrada.clone()).map_err(|e| format!("pedido inválido: {e}"))?;
+    if p.descricao.trim().is_empty() || p.descricao.len() > 4000 {
+        return Err("descrição vazia ou longa demais".into());
+    }
+    let titulo: String = p.titulo.trim().chars().take(80).collect();
+    Ok(PedidoImagem {
+        titulo: if titulo.is_empty() {
+            "Imagem".into()
+        } else {
+            titulo
+        },
+        ..p
+    })
+}
+
 fn agente(segundos: u64) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(segundos)))
@@ -287,6 +316,40 @@ mod testes {
                 }
             }
         }
+    }
+
+    #[test]
+    fn valida_o_pedido_do_chat() {
+        let ok = json!({"descricao": "a fox", "proporcao": "retrato", "titulo": "  Raposa  "});
+        let p = validar_pedido_imagem(Some(&ok)).unwrap();
+        assert_eq!(
+            (p.proporcao, p.titulo.as_str()),
+            (Proporcao::Retrato, "Raposa")
+        );
+        assert!(validar_pedido_imagem(None).is_err());
+        assert!(
+            validar_pedido_imagem(Some(
+                &json!({"descricao": "x", "proporcao": "panorama", "titulo": "t"})
+            ))
+            .is_err()
+        );
+        assert!(
+            validar_pedido_imagem(Some(
+                &json!({"descricao": " ", "proporcao": "quadrado", "titulo": "t"})
+            ))
+            .is_err()
+        );
+        assert!(
+            validar_pedido_imagem(Some(
+                &json!({"descricao": "x", "proporcao": "quadrado", "titulo": "t", "extra": 1})
+            ))
+            .is_err()
+        );
+        let sem_titulo = validar_pedido_imagem(Some(
+            &json!({"descricao": "x", "proporcao": "quadrado", "titulo": ""}),
+        ))
+        .unwrap();
+        assert_eq!(sem_titulo.titulo, "Imagem");
     }
 
     #[test]

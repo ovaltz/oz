@@ -101,7 +101,7 @@ pub fn baixar(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     crate::comfy::esconder_janela(&mut cmd);
-    let mut filho = match cmd.spawn() {
+    let mut filho = match abrir(&mut cmd) {
         Ok(f) => f,
         Err(e) => {
             return Fim::Falhou {
@@ -140,6 +140,22 @@ pub fn baixar(
         Err(e) => Fim::Falhou {
             motivo: e.to_string(),
         },
+    }
+}
+
+/// Abre o processo. No Linux, executar um arquivo recém-gravado pode falhar por um instante
+/// ("Text file busy") se outro processo foi aberto ao mesmo tempo; aí tenta de novo.
+fn abrir(cmd: &mut Command) -> std::io::Result<std::process::Child> {
+    const TEXTO_OCUPADO: i32 = 26;
+    let mut tentativa = 0;
+    loop {
+        match cmd.spawn() {
+            Err(e) if e.raw_os_error() == Some(TEXTO_OCUPADO) && tentativa < 5 => {
+                tentativa += 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            outro => return outro,
+        }
     }
 }
 

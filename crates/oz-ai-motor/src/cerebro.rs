@@ -111,6 +111,16 @@ pub enum Evento {
         modelo: String,
     },
     Texto(String),
+    /// Começo de um pedido de ferramenta (ex.: gerar_imagem).
+    FerramentaInicio {
+        indice: u64,
+        nome: String,
+    },
+    /// Pedaço do JSON da entrada da ferramenta.
+    FerramentaTrecho {
+        indice: u64,
+        json: String,
+    },
     Fim {
         motivo: String,
     },
@@ -128,6 +138,24 @@ pub fn ler_linha_sse(linha: &str) -> Option<Evento> {
         "content_block_delta" if v["delta"]["type"] == "text_delta" => Some(Evento::Texto(
             v["delta"]["text"].as_str().unwrap_or("").to_string(),
         )),
+        "content_block_start" if v["content_block"]["type"] == "tool_use" => {
+            Some(Evento::FerramentaInicio {
+                indice: v["index"].as_u64().unwrap_or(0),
+                nome: v["content_block"]["name"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string(),
+            })
+        }
+        "content_block_delta" if v["delta"]["type"] == "input_json_delta" => {
+            Some(Evento::FerramentaTrecho {
+                indice: v["index"].as_u64().unwrap_or(0),
+                json: v["delta"]["partial_json"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string(),
+            })
+        }
         "message_delta" => v["delta"]["stop_reason"].as_str().map(|m| Evento::Fim {
             motivo: m.to_string(),
         }),
@@ -172,6 +200,41 @@ pub struct Resposta {
     pub texto: String,
     pub modelo: String,
     pub motivo: String,
+    /// Ferramentas que o Claude pediu para usar, com a entrada já lida.
+    pub ferramentas: Vec<Chamada>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Chamada {
+    pub nome: String,
+    /// Entrada da ferramenta; `None` se o JSON veio quebrado (não executar).
+    pub entrada: Option<Value>,
+}
+
+/// Ferramentas que o assistente pode usar. A entrada é conferida no app antes de executar.
+pub fn ferramentas() -> Value {
+    json!([{
+        "name": "gerar_imagem",
+        "description": "Gera UMA imagem na tela infinita do projeto, com o modelo de imagem instalado (Z-Image Turbo). Use quando a pessoa pedir uma imagem ou aprovar uma ideia visual. Escreva a descrição em inglês, detalhada (assunto, ambiente, luz, estilo, enquadramento), respeitando a memória e o guia de estilo do projeto.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "descricao": { "type": "string", "description": "Prompt em inglês para o gerador de imagem." },
+                "proporcao": { "type": "string", "enum": ["quadrado", "paisagem", "retrato"] },
+                "titulo": { "type": "string", "description": "Nome curto em português para o bloco na tela." }
+            },
+            "required": ["descricao", "proporcao", "titulo"],
+            "additionalProperties": false
+        },
+        "strict": true,
+        "eager_input_streaming": true
+    }])
+}
+
+/// Acrescenta as ferramentas ao pedido.
+pub fn com_ferramentas(mut pedido: Value) -> Value {
+    pedido["tools"] = ferramentas();
+    pedido
 }
 
 fn agente() -> ureq::Agent {
@@ -215,7 +278,9 @@ pub fn conversar(
         texto: String::new(),
         modelo: String::new(),
         motivo: String::new(),
+        ferramentas: vec![],
     };
+    let mut em_andamento: Vec<(u64, String, String)> = Vec::new();
     for linha in BufReader::new(corpo.as_reader()).lines() {
         let linha = linha.map_err(|e| format!("A conexão caiu no meio da resposta: {e}"))?;
         match ler_linha_sse(&linha) {
@@ -224,11 +289,26 @@ pub fn conversar(
                 ao_texto(&t);
                 final_.texto.push_str(&t);
             }
+            Some(Evento::FerramentaInicio { indice, nome }) => {
+                em_andamento.push((indice, nome, String::new()))
+            }
+            Some(Evento::FerramentaTrecho { indice, json }) => {
+                if let Some(f) = em_andamento.iter_mut().find(|f| f.0 == indice) {
+                    f.2.push_str(&json);
+                }
+            }
             Some(Evento::Fim { motivo }) => final_.motivo = motivo,
             Some(Evento::Erro(e)) => return Err(e),
             None => {}
         }
     }
+    final_.ferramentas = em_andamento
+        .into_iter()
+        .map(|(_, nome, json)| Chamada {
+            nome,
+            entrada: serde_json::from_str(if json.is_empty() { "{}" } else { &json }).ok(),
+        })
+        .collect();
     if final_.motivo == "refusal" && final_.texto.trim().is_empty() {
         final_.texto = "Não posso ajudar com esse pedido.".into();
     }
@@ -367,6 +447,43 @@ mod testes {
     }
 
     #[test]
+    fn le_pedido_de_ferramenta() {
+        assert_eq!(
+            ler_linha_sse(
+                r#"data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"t1","name":"gerar_imagem","input":{}}}"#
+            ),
+            Some(Evento::FerramentaInicio {
+                indice: 1,
+                nome: "gerar_imagem".into()
+            })
+        );
+        assert_eq!(
+            ler_linha_sse(
+                r#"data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"descricao\":"}}"#
+            ),
+            Some(Evento::FerramentaTrecho {
+                indice: 1,
+                json: "{\"descricao\":".into()
+            })
+        );
+    }
+
+    #[test]
+    fn ferramentas_bem_definidas() {
+        let f = ferramentas();
+        let g = &f[0];
+        assert_eq!(g["name"], "gerar_imagem");
+        assert_eq!(g["input_schema"]["additionalProperties"], false);
+        assert_eq!(g["strict"], true);
+        let p = com_ferramentas(montar_pedido(Modelo::Opus, "s", &msgs(), true));
+        assert!(p["tools"].is_array());
+        assert!(
+            p.get("tool_choice").is_none(),
+            "Opus 5.5 recusa uso forçado"
+        );
+    }
+
+    #[test]
     fn explica_erros_em_portugues() {
         assert!(explicar_status(401, "").contains("chave"));
         assert!(explicar_status(429, "").contains("Limite"));
@@ -440,13 +557,36 @@ mod testes {
             Resposta {
                 texto: "Oi, Valter!".into(),
                 modelo: "claude-opus-5-5".into(),
-                motivo: "end_turn".into()
+                motivo: "end_turn".into(),
+                ferramentas: vec![]
             }
         );
         let pedido = h.join().unwrap().to_ascii_lowercase();
         assert!(pedido.contains("x-api-key: sk-ant-teste"));
         assert!(pedido.contains("anthropic-version: 2026-10-21"));
         assert!(pedido.contains("anthropic-beta: server-side-fallback-2026-07-01"));
+    }
+
+    #[test]
+    fn junta_a_entrada_da_ferramenta() {
+        let sse = "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-opus-5-5\"}}\n\
+                   data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Gerando!\"}}\n\
+                   data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"gerar_imagem\",\"input\":{}}}\n\
+                   data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"descricao\\\": \\\"a fox\\\", \"}}\n\
+                   data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"\\\"proporcao\\\": \\\"quadrado\\\", \\\"titulo\\\": \\\"Raposa\\\"}\"}}\n\
+                   data: {\"type\":\"content_block_start\",\"index\":2,\"content_block\":{\"type\":\"tool_use\",\"id\":\"u\",\"name\":\"gerar_imagem\",\"input\":{}}}\n\
+                   data: {\"type\":\"content_block_delta\",\"index\":2,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{quebrado\"}}\n\
+                   data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"}}\n";
+        let (url, _h) = servidor(200, sse);
+        let r = conversar(&url, "k", &json!({}), |_| {}).unwrap();
+        assert_eq!(r.texto, "Gerando!");
+        assert_eq!(r.motivo, "tool_use");
+        assert_eq!(r.ferramentas.len(), 2);
+        assert_eq!(
+            r.ferramentas[0].entrada,
+            Some(json!({"descricao": "a fox", "proporcao": "quadrado", "titulo": "Raposa"}))
+        );
+        assert_eq!(r.ferramentas[1].entrada, None, "JSON quebrado não executa");
     }
 
     #[test]

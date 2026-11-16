@@ -287,3 +287,15 @@ export async function instalarDaLoja(id: string): Promise<void> {
   if (!dentroDoApp()) return;
   return chamar<void>("loja_instalar", { id });
 }
+
+// ---------- Geração pedida pelo chat ----------
+
+export interface EventoGeracao {
+  id: string;
+  titulo: string;
+  estado: "gerando" | "pronto" | "erro";
+  arquivo: string | null;
+  detalhe: string | null;
+}
+
+export const ouvirGeracao = (fn: (e: EventoGeracao) => void) => ouvir<EventoGeracao>("geracao", fn);

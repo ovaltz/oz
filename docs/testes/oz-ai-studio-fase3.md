@@ -29,3 +29,14 @@ uso, à parte da assinatura do Claude. Quem cadastra é o dono.
 3. Em `Documentos\OZ AI Studio\Projetos\Novo projeto\` existem `tela.json` e a pasta `arquivos\`
    com uma cópia de cada arquivo solto (nome repetido vira "nome (2).png").
 4. Apague um bloco, feche e abra → continua apagado.
+
+## Gerar imagem pelo chat (com chave e Z-Image Turbo instalado)
+1. ComfyUI verde (painel Motor). Z-Image Turbo "Instalado" na Loja.
+2. No chat: **"faz uma imagem de um cavaleiro numa floresta queimada ao pôr do sol"**.
+   Esperado: o Claude responde e aparece um bloco **"Gerando…"** na tela; em seguida vira a imagem.
+   O chat não pediu para você escrever prompt.
+3. Peça "agora em retrato" → nova imagem vertical.
+4. Sem o Z-Image instalado (ou com o ComfyUI desligado): o bloco mostra o motivo em português
+   ("Instale o Z-Image Turbo na Loja…" / "O ComfyUI está desligado…").
+5. Feche o app durante uma geração e abra de novo → o bloco mostra "A geração foi interrompida".
+6. Memória: o `conversa.md` registra "[gerou imagem: …]" com a descrição usada.

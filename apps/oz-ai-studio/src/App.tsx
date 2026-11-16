@@ -29,10 +29,11 @@ import {
   ligarComfy,
   ouvirComfy,
   ouvirDownload,
+  ouvirGeracao,
   salvarTela,
   urlDoArquivo,
 } from "./ponte";
-import { lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo, type DadosBloco } from "./projeto";
+import { aoAbrir, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo, type DadosBloco } from "./projeto";
 
 type Bloco = Node<DadosBloco>;
 const tiposDeNo = { bloco: BlocoOZ };
@@ -94,9 +95,10 @@ function Tela() {
         pastaProjeto.current = projeto.pasta;
         const t = lerTelaSalva(await lerTela());
         const comUrl = await Promise.all(
-          t.blocos.map(async (b) =>
-            b.data.arquivo ? { ...b, data: { ...b.data, url: await urlDoArquivo(projeto.pasta, b.data.arquivo) } } : b,
-          ),
+          t.blocos.map(async (b) => {
+            const data = aoAbrir(b.data);
+            return data.arquivo ? { ...b, data: { ...data, url: await urlDoArquivo(projeto.pasta, data.arquivo) } } : { ...b, data };
+          }),
         );
         setBlocos(comUrl.map((b) => ({ ...b, type: "bloco" })));
         setLigacoes(t.ligacoes.map((l) => ({ ...l, sourceHandle: l.sourceHandle ?? null, targetHandle: l.targetHandle ?? null })));
@@ -105,6 +107,43 @@ function Tela() {
       }
     })();
   }, [setBlocos, setLigacoes]);
+
+  // Imagem pedida pelo chat: nasce um bloco "gerando…" e ele se completa quando o ComfyUI termina.
+  useEffect(() => {
+    const parar = ouvirGeracao(async (e) => {
+      if (e.estado === "gerando") {
+        const centro = screenToFlowPosition({ x: window.innerWidth / 2 + 120, y: window.innerHeight / 2 });
+        setBlocos((b) => [
+          ...b,
+          {
+            id: novoId("imagem"),
+            type: "bloco",
+            position: posicaoLivre(b.map((x) => x.position), centro),
+            data: { tipo: "imagem", titulo: e.titulo, gerando: true, geracao: e.id },
+          },
+        ]);
+        return;
+      }
+      const url = e.arquivo && pastaProjeto.current ? await urlDoArquivo(pastaProjeto.current, e.arquivo) : undefined;
+      setBlocos((b) =>
+        b.map((x) =>
+          x.data.geracao === e.id
+            ? {
+                ...x,
+                data: {
+                  ...x.data,
+                  gerando: false,
+                  arquivo: e.arquivo ?? undefined,
+                  url,
+                  erro: e.estado === "erro" ? (e.detalhe ?? "Erro na geração") : undefined,
+                },
+              }
+            : x,
+        ),
+      );
+    });
+    return () => void parar.then((f) => f());
+  }, [setBlocos, screenToFlowPosition]);
 
   useEffect(() => {
     if (!carregado || !dentroDoApp()) return;

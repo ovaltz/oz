@@ -3,8 +3,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use oz_ai_motor::{
-    aria2, cerebro, cofre, comfy, comfy_api, config::Config, download, loja, maquina, memoria,
-    pasta_modelos, tela,
+    aria2, cerebro, cofre, comfy, comfy_api, config::Config, download, geracao, loja, maquina,
+    memoria, pasta_modelos, tela,
 };
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -441,12 +441,12 @@ fn chat_enviar(
                 );
             };
         let mem = memoria::ler_ou_criar(&pasta).unwrap_or_default();
-        let pedido = cerebro::montar_pedido(
+        let pedido = cerebro::com_ferramentas(cerebro::montar_pedido(
             modelo,
             &memoria::prompt_sistema(&mem, &tela),
             &mensagens,
             true,
-        );
+        ));
         let resposta = cerebro::conversar(cerebro::URL, &chave, &pedido, |t| {
             avisar(Some(t.to_string()), None, false, None)
         });
@@ -462,6 +462,32 @@ fn chat_enviar(
         } else {
             &resposta.modelo
         });
+        // Pedidos de imagem: começam já, cada um no seu bloco na tela.
+        let mut anotacoes = Vec::new();
+        for chamada in &resposta.ferramentas {
+            if chamada.nome == "gerar_imagem" {
+                match geracao::validar_pedido_imagem(chamada.entrada.as_ref()) {
+                    Ok(p) => {
+                        if resposta.texto.trim().is_empty() {
+                            avisar(
+                                Some(format!("Gerando \"{}\"…", p.titulo)),
+                                None,
+                                false,
+                                None,
+                            );
+                        }
+                        anotacoes.push(format!("[gerou imagem: {} — {}]", p.titulo, p.descricao));
+                        gerar_imagem_na_tela(app.clone(), p, pasta.clone());
+                    }
+                    Err(e) => avisar(
+                        Some(format!("\n(Não consegui pedir a imagem: {e})")),
+                        None,
+                        false,
+                        None,
+                    ),
+                }
+            }
+        }
         avisar(None, Some(nome.clone()), true, None);
 
         // Histórico e memória: depois da resposta, sem segurar a tela.
@@ -472,8 +498,12 @@ fn chat_enviar(
             .map(|m| m.texto.clone())
             .unwrap_or_default();
         let _ = memoria::anotar_conversa(&pasta, &quando, "Pessoa", &pergunta);
-        let _ = memoria::anotar_conversa(&pasta, &quando, &nome, &resposta.texto);
-        let pedido_mem = memoria::pedido_atualizar(&mem, &pergunta, &resposta.texto);
+        let texto_ia = [resposta.texto.trim().to_string(), anotacoes.join("\n")]
+            .join("\n")
+            .trim()
+            .to_string();
+        let _ = memoria::anotar_conversa(&pasta, &quando, &nome, &texto_ia);
+        let pedido_mem = memoria::pedido_atualizar(&mem, &pergunta, &texto_ia);
         if let Ok(nova) = cerebro::perguntar(cerebro::URL, &chave, &pedido_mem)
             && memoria::memoria_valida(&nova)
             && memoria::salvar_memoria(&pasta, &nova).is_ok()
@@ -482,6 +512,79 @@ fn chat_enviar(
         }
     });
     Ok(())
+}
+
+// ---------- Geração de imagem pedida pelo chat ----------
+
+#[derive(Clone, Serialize)]
+struct EventoGeracao {
+    id: String,
+    titulo: String,
+    /// "gerando", "pronto" ou "erro".
+    estado: &'static str,
+    arquivo: Option<String>,
+    detalhe: Option<String>,
+}
+
+fn gerar_imagem_na_tela(app: AppHandle, p: geracao::PedidoImagem, pasta_projeto: PathBuf) {
+    let id = format!(
+        "ger-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    );
+    let avisar = {
+        let app = app.clone();
+        let id = id.clone();
+        let titulo = p.titulo.clone();
+        move |estado, arquivo, detalhe| {
+            let _ = app.emit(
+                "geracao",
+                EventoGeracao {
+                    id: id.clone(),
+                    titulo: titulo.clone(),
+                    estado,
+                    arquivo,
+                    detalhe,
+                },
+            );
+        }
+    };
+    avisar("gerando", None, None);
+    std::thread::spawn(move || {
+        let resultado = (|| -> Result<String, String> {
+            let cfg = comfy_da_config(&ler_config(&app))
+                .ok_or("Escolha a pasta do ComfyUI no painel Motor.")?;
+            let modelos = cfg.pasta_modelos_efetiva();
+            if !geracao::Z_IMAGE_ARQUIVOS
+                .iter()
+                .all(|(pasta, nome)| modelos.join(pasta).join(nome).is_file())
+            {
+                return Err("Instale o Z-Image Turbo na Loja de modelos (botão Modelos).".into());
+            }
+            if comfy_api::estado(&cfg.endereco()).is_none() {
+                return Err("O ComfyUI está desligado. Ligue no painel Motor.".into());
+            }
+            let semente = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(1);
+            let fluxo = geracao::fluxo_z_image(&p.descricao, p.proporcao, semente, "OZ");
+            let arquivos = geracao::gerar(
+                &cfg.endereco(),
+                &fluxo,
+                "oz-ai-studio",
+                Duration::from_secs(900),
+            )?;
+            let (_, conteudo) = arquivos.into_iter().next().ok_or("terminou sem imagem")?;
+            tela::guardar_arquivo(&pasta_projeto, &format!("{}.png", p.titulo), &conteudo)
+        })();
+        match resultado {
+            Ok(rel) => avisar("pronto", Some(rel), None),
+            Err(e) => avisar("erro", None, Some(e)),
+        }
+    });
 }
 
 // ---------- Tela do projeto ----------

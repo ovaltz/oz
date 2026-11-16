@@ -12,6 +12,12 @@ export interface DadosBloco extends Record<string, unknown> {
   url?: string;
   /** Cópia do arquivo dentro da pasta do projeto (`arquivos/…`). */
   arquivo?: string;
+  /** Geração em andamento (bloco criado pelo chat, esperando o ComfyUI). */
+  gerando?: boolean;
+  /** Identificador da geração que preenche este bloco. */
+  geracao?: string;
+  /** Motivo, se a geração falhou. */
+  erro?: string;
 }
 
 /** Decide o tipo de bloco de um arquivo que a pessoa soltou na tela. */
@@ -121,4 +127,9 @@ export function lerTelaSalva(json: string | null): TelaSalva {
   } catch {
     return vazia;
   }
+}
+
+/** Ao abrir o projeto: geração que estava em andamento quando o app fechou vira erro. */
+export function aoAbrir(d: DadosBloco): DadosBloco {
+  return d.gerando ? { ...d, gerando: false, erro: "A geração foi interrompida (o app fechou)." } : d;
 }

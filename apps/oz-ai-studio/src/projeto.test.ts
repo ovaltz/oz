@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo } from "./projeto";
+import { aoAbrir, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo } from "./projeto";
 
 describe("tipoDoArquivo", () => {
   it("reconhece mídia pelo tipo", () => {
@@ -63,5 +63,13 @@ describe("salvar e ler a tela", () => {
     expect(lerTelaSalva("{ ruim").blocos).toEqual([]);
     expect(lerTelaSalva(null).ligacoes).toEqual([]);
     expect(lerTelaSalva('{"versao":9,"blocos":[],"ligacoes":[]}').blocos).toEqual([]);
+  });
+});
+
+describe("aoAbrir", () => {
+  it("geração interrompida vira erro; o resto fica igual", () => {
+    expect(aoAbrir({ tipo: "imagem", titulo: "x", gerando: true })).toMatchObject({ gerando: false, erro: expect.stringContaining("interrompida") });
+    const ok = { tipo: "nota" as const, titulo: "n", texto: "oi" };
+    expect(aoAbrir(ok)).toBe(ok);
   });
 });
