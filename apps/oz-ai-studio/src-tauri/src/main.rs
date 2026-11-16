@@ -2,7 +2,10 @@
 // Todo trabalho demorado (nvidia-smi, ligar o ComfyUI, downloads) roda fora da thread da tela.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use oz_ai_motor::{aria2, comfy, comfy_api, config::Config, download, maquina, pasta_modelos};
+use oz_ai_motor::{
+    aria2, cerebro, cofre, comfy, comfy_api, config::Config, download, maquina, memoria,
+    pasta_modelos,
+};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::Child;
@@ -312,6 +315,174 @@ fn download_iniciar(
     Ok(())
 }
 
+// ---------- Cérebro do chat ----------
+
+fn dados_ou_erro(app: &AppHandle) -> Result<PathBuf, String> {
+    pasta_dados(app).ok_or_else(|| "sem pasta de dados do app".to_string())
+}
+
+/// Pasta do projeto aberto. Por enquanto um só: Documentos\OZ AI Studio\Projetos\Novo projeto.
+fn pasta_projeto(app: &AppHandle) -> PathBuf {
+    app.path()
+        .document_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("OZ AI Studio")
+        .join("Projetos")
+        .join("Novo projeto")
+}
+
+/// Chave guardada? Devolve só o começo e o fim dela.
+#[tauri::command]
+fn chave_estado(app: AppHandle) -> Option<String> {
+    cofre::ler(&dados_ou_erro(&app).ok()?).map(|c| cofre::mascarar(&c))
+}
+
+#[tauri::command]
+fn chave_salvar(app: AppHandle, chave: String) -> Result<String, String> {
+    if !cofre::parece_chave(&chave) {
+        return Err("Isso não parece uma chave de API da Anthropic (começa com sk-ant-).".into());
+    }
+    cofre::salvar(&dados_ou_erro(&app)?, &chave)?;
+    Ok(cofre::mascarar(&chave))
+}
+
+#[tauri::command]
+fn chave_apagar(app: AppHandle) -> Result<(), String> {
+    cofre::apagar(&dados_ou_erro(&app)?)
+}
+
+#[derive(Serialize)]
+struct ModeloParaTela {
+    id: cerebro::Modelo,
+    nome: &'static str,
+    descricao: &'static str,
+}
+
+#[tauri::command]
+fn chat_modelos() -> Vec<ModeloParaTela> {
+    cerebro::Modelo::TODOS
+        .iter()
+        .map(|m| ModeloParaTela {
+            id: *m,
+            nome: m.nome(),
+            descricao: m.descricao(),
+        })
+        .collect()
+}
+
+#[derive(Serialize)]
+struct Projeto {
+    pasta: String,
+    memoria: String,
+}
+
+#[tauri::command]
+async fn projeto_info(app: AppHandle) -> Result<Projeto, String> {
+    let pasta = pasta_projeto(&app);
+    let memoria = tauri::async_runtime::spawn_blocking({
+        let p = pasta.clone();
+        move || memoria::ler_ou_criar(&p)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    Ok(Projeto {
+        pasta: pasta.display().to_string(),
+        memoria,
+    })
+}
+
+#[derive(Clone, Serialize)]
+struct EventoChat {
+    id: String,
+    /// Pedaço de texto que acabou de chegar.
+    texto: Option<String>,
+    /// Nome do modelo que respondeu (no fim).
+    modelo: Option<String>,
+    fim: bool,
+    erro: Option<String>,
+}
+
+fn nome_do_modelo(id: &str) -> String {
+    cerebro::Modelo::TODOS
+        .iter()
+        .find(|m| m.id() == id)
+        .map(|m| m.nome().to_string())
+        .unwrap_or_else(|| id.to_string())
+}
+
+/// Envia a conversa ao Claude. A resposta chega aos poucos pelo evento "chat"; depois a conversa
+/// é anotada no conversa.md e a memória (projeto.md) é atualizada em segundo plano (evento "memoria").
+#[tauri::command]
+fn chat_enviar(
+    app: AppHandle,
+    id: String,
+    modelo: cerebro::Modelo,
+    mensagens: Vec<cerebro::Mensagem>,
+    tela: String,
+    quando: String,
+) -> Result<(), String> {
+    let chave = cofre::ler(&dados_ou_erro(&app)?)
+        .ok_or("Cadastre sua chave de API da Anthropic primeiro.")?;
+    let pasta = pasta_projeto(&app);
+    std::thread::spawn(move || {
+        let avisar =
+            |texto: Option<String>, modelo: Option<String>, fim: bool, erro: Option<String>| {
+                let _ = app.emit(
+                    "chat",
+                    EventoChat {
+                        id: id.clone(),
+                        texto,
+                        modelo,
+                        fim,
+                        erro,
+                    },
+                );
+            };
+        let mem = memoria::ler_ou_criar(&pasta).unwrap_or_default();
+        let pedido = cerebro::montar_pedido(
+            modelo,
+            &memoria::prompt_sistema(&mem, &tela),
+            &mensagens,
+            true,
+        );
+        let resposta = cerebro::conversar(cerebro::URL, &chave, &pedido, |t| {
+            avisar(Some(t.to_string()), None, false, None)
+        });
+        let resposta = match resposta {
+            Ok(r) => r,
+            Err(e) => {
+                avisar(None, None, true, Some(e));
+                return;
+            }
+        };
+        let nome = nome_do_modelo(if resposta.modelo.is_empty() {
+            modelo.id()
+        } else {
+            &resposta.modelo
+        });
+        avisar(None, Some(nome.clone()), true, None);
+
+        // Histórico e memória: depois da resposta, sem segurar a tela.
+        let pergunta = mensagens
+            .iter()
+            .rev()
+            .find(|m| m.papel == cerebro::Papel::Pessoa)
+            .map(|m| m.texto.clone())
+            .unwrap_or_default();
+        let _ = memoria::anotar_conversa(&pasta, &quando, "Pessoa", &pergunta);
+        let _ = memoria::anotar_conversa(&pasta, &quando, &nome, &resposta.texto);
+        let pedido_mem = memoria::pedido_atualizar(&mem, &pergunta, &resposta.texto);
+        if let Ok(nova) = cerebro::perguntar(cerebro::URL, &chave, &pedido_mem)
+            && memoria::memoria_valida(&nova)
+            && memoria::salvar_memoria(&pasta, &nova).is_ok()
+        {
+            let _ = app.emit("memoria", nova);
+        }
+    });
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         // Só uma cópia do app aberta: abrir de novo traz a janela que já existe para a frente
@@ -333,7 +504,13 @@ fn main() {
             modelo_organizar,
             modelo_corrigir_nome,
             aria2_estado,
-            download_iniciar
+            download_iniciar,
+            chave_estado,
+            chave_salvar,
+            chave_apagar,
+            chat_modelos,
+            projeto_info,
+            chat_enviar
         ])
         .build(tauri::generate_context!())
         .expect("não consegui abrir o OZ AI Studio")

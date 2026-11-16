@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { novoId, posicaoLivre, tipoDoArquivo } from "./projeto";
+import { novoId, posicaoLivre, resumoDaTela, tipoDoArquivo } from "./projeto";
 
 describe("tipoDoArquivo", () => {
   it("reconhece mídia pelo tipo", () => {
@@ -30,5 +30,21 @@ describe("posicaoLivre", () => {
   it("não coloca um bloco em cima do outro", () => {
     const p = posicaoLivre([{ x: 0, y: 0 }], { x: 10, y: 10 });
     expect(p).toEqual({ x: 10, y: 194 });
+  });
+});
+
+describe("resumoDaTela", () => {
+  it("descreve blocos e ligações para o chat", () => {
+    const r = resumoDaTela(
+      [
+        { id: "a", data: { tipo: "texto", titulo: "briefing.md", texto: "Curta de 60 s\ntom sombrio" } },
+        { id: "b", data: { tipo: "imagem", titulo: "kael.png" } },
+      ],
+      [{ source: "a", target: "b" }, { source: "a", target: "sumiu" }],
+    );
+    expect(r).toBe('[1] texto "briefing.md": Curta de 60 s / tom sombrio\n[2] imagem "kael.png"\nLigações (contexto): [1] → [2]');
+  });
+  it("tela vazia vira texto vazio", () => {
+    expect(resumoDaTela([], [])).toBe("");
   });
 });

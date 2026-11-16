@@ -135,3 +135,77 @@ export async function iniciarDownload(d: { id: string; url: string; tipo: string
 
 export const ouvirComfy = (fn: (e: EventoComfy) => void) => ouvir<EventoComfy>("comfy", fn);
 export const ouvirDownload = (fn: (e: EventoDownload) => void) => ouvir<EventoDownload>("download", fn);
+
+// ---------- Cérebro do chat ----------
+
+export type IdModelo = "opus" | "sonnet" | "haiku";
+
+export interface ModeloChat {
+  id: IdModelo;
+  nome: string;
+  descricao: string;
+}
+
+export interface MensagemChat {
+  papel: "pessoa" | "ia";
+  texto: string;
+}
+
+export interface EventoChat {
+  id: string;
+  texto: string | null;
+  modelo: string | null;
+  fim: boolean;
+  erro: string | null;
+}
+
+const EXEMPLO_MODELOS_CHAT: ModeloChat[] = [
+  { id: "opus", nome: "Claude Opus 5.5", descricao: "O mais capaz. Melhor para criar e planejar." },
+  { id: "sonnet", nome: "Claude Sonnet 5.5", descricao: "Rápido e esperto. Bom para o dia a dia." },
+  { id: "haiku", nome: "Claude Haiku 5.5", descricao: "O mais rápido e barato. Bom para pedidos simples." },
+];
+
+export async function lerChave(): Promise<string | null> {
+  if (!dentroDoApp()) return "sk-ant-…demo";
+  return chamar<string | null>("chave_estado");
+}
+
+export async function salvarChave(chave: string): Promise<string> {
+  if (!dentroDoApp()) return "sk-ant-…demo";
+  return chamar<string>("chave_salvar", { chave });
+}
+
+export async function apagarChave(): Promise<void> {
+  if (!dentroDoApp()) return;
+  return chamar<void>("chave_apagar");
+}
+
+export async function listarModelosChat(): Promise<ModeloChat[]> {
+  if (!dentroDoApp()) return EXEMPLO_MODELOS_CHAT;
+  return chamar<ModeloChat[]>("chat_modelos");
+}
+
+export async function lerProjeto(): Promise<{ pasta: string; memoria: string }> {
+  if (!dentroDoApp()) return { pasta: "Documentos\\OZ AI Studio\\Projetos\\Novo projeto", memoria: "# Novo projeto\n\n## Objetivo e briefing\n\n(nada ainda)\n" };
+  return chamar("projeto_info");
+}
+
+/** Envia a conversa. Fora do app, simula uma resposta (para ver a tela sem o motor). */
+export async function enviarChat(d: {
+  id: string;
+  modelo: IdModelo;
+  mensagens: MensagemChat[];
+  tela: string;
+  quando: string;
+}, simular?: (e: EventoChat) => void): Promise<void> {
+  if (!dentroDoApp()) {
+    const pedacos = ["Modo navegador: ", "aqui o Claude responderia ", "aos poucos."];
+    pedacos.forEach((t, i) => setTimeout(() => simular?.({ id: d.id, texto: t, modelo: null, fim: false, erro: null }), 80 * (i + 1)));
+    setTimeout(() => simular?.({ id: d.id, texto: null, modelo: "Claude Opus 5.5", fim: true, erro: null }), 400);
+    return;
+  }
+  return chamar<void>("chat_enviar", d);
+}
+
+export const ouvirChat = (fn: (e: EventoChat) => void) => ouvir<EventoChat>("chat", fn);
+export const ouvirMemoria = (fn: (m: string) => void) => ouvir<string>("memoria", fn);

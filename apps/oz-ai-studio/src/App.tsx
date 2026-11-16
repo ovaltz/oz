@@ -19,7 +19,7 @@ import { Chat } from "./Chat";
 import { aplicarEvento, type ItemFila } from "./motor";
 import { PainelMotor, type FaseComfy } from "./PainelMotor";
 import { dentroDoApp, lerConfig, lerMaquina, ligarComfy, ouvirComfy, ouvirDownload } from "./ponte";
-import { novoId, posicaoLivre, tipoDoArquivo, type DadosBloco } from "./projeto";
+import { novoId, posicaoLivre, resumoDaTela, tipoDoArquivo, type DadosBloco } from "./projeto";
 
 type Bloco = Node<DadosBloco>;
 const tiposDeNo = { bloco: BlocoOZ };
@@ -172,7 +172,7 @@ function Tela() {
         </div>
       )}
 
-      <Chat />
+      <Chat resumoDaTela={() => resumoDaTela(blocos, ligacoes)} />
     </div>
   );
 }

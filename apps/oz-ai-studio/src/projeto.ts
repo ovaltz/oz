@@ -51,3 +51,26 @@ export function novoId(prefixo: string): string {
   contador += 1;
   return `${prefixo}-${Date.now().toString(36)}-${contador}`;
 }
+
+interface BlocoResumo {
+  id: string;
+  data: DadosBloco;
+}
+
+/**
+ * Resumo em texto do que está na tela, para o cérebro do chat saber o contexto: cada bloco com o
+ * tipo, o nome e o texto (notas e textos), e as ligações entre eles.
+ */
+export function resumoDaTela(blocos: BlocoResumo[], ligacoes: { source: string; target: string }[]): string {
+  if (blocos.length === 0) return "";
+  const nomes = new Map(blocos.map((b, i) => [b.id, `[${i + 1}]`]));
+  const linhas = blocos.map((b, i) => {
+    const texto = (b.data.texto ?? "").trim().slice(0, 1500);
+    const corpo = texto ? `: ${texto.replace(/\n+/g, " / ")}` : "";
+    return `[${i + 1}] ${b.data.tipo} "${b.data.titulo}"${corpo}`;
+  });
+  const fios = ligacoes
+    .filter((l) => nomes.has(l.source) && nomes.has(l.target))
+    .map((l) => `${nomes.get(l.source)} → ${nomes.get(l.target)}`);
+  return [...linhas, ...(fios.length ? [`Ligações (contexto): ${fios.join(", ")}`] : [])].join("\n");
+}

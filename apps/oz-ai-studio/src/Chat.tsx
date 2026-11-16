@@ -1,32 +1,96 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { agoraLegivel, aplicarEventoChat, guardarModelo, historicoParaEnviar, modeloSalvo, type Bolha } from "./chat";
+import {
+  apagarChave,
+  enviarChat,
+  lerChave,
+  lerProjeto,
+  listarModelosChat,
+  ouvirChat,
+  ouvirMemoria,
+  salvarChave,
+  type IdModelo,
+  type ModeloChat,
+} from "./ponte";
+import { novoId } from "./projeto";
 
-interface Mensagem {
-  de: "pessoa" | "ia";
-  texto: string;
-}
-
-const BOAS_VINDAS: Mensagem = {
-  de: "ia",
+const BOAS_VINDAS: Bolha = {
+  id: "boas-vindas",
+  papel: "ia",
   texto:
-    "Oi! Solte na tela suas referências, briefing e anotações. Quando o cérebro estiver ligado, eu converso, escrevo os pedidos e gero as imagens, vídeos e áudios aqui.",
+    "Oi! Me conte o que você quer criar, do seu jeito. Solte na tela referências, briefing e anotações: eu leio tudo que estiver lá. (A geração de imagens, vídeos e áudios chega nas próximas versões.)",
 };
 
-/** Caixa de chat flutuante. O cérebro (Claude ou IA local) entra nos próximos marcos. */
-export function Chat() {
-  const [mensagens, setMensagens] = useState<Mensagem[]>([BOAS_VINDAS]);
+interface Props {
+  /** Resumo do que está na tela, enviado junto com cada mensagem. */
+  resumoDaTela: () => string;
+}
+
+/** Caixa de chat flutuante, ligada ao Claude. O modelo troca na hora, no seletor de cima. */
+export function Chat({ resumoDaTela }: Props) {
+  const [bolhas, setBolhas] = useState<Bolha[]>([BOAS_VINDAS]);
   const [texto, setTexto] = useState("");
   const [aberto, setAberto] = useState(true);
+  const [modelos, setModelos] = useState<ModeloChat[]>([]);
+  const [modelo, setModelo] = useState<IdModelo>(modeloSalvo());
+  const [chave, setChave] = useState<string | null | undefined>(undefined);
+  const [novaChave, setNovaChave] = useState("");
+  const [erroChave, setErroChave] = useState("");
+  const [memoria, setMemoria] = useState<string | null>(null);
+  const [verMemoria, setVerMemoria] = useState(false);
+  const fim = useRef<HTMLDivElement>(null);
 
-  function enviar(e: FormEvent) {
+  useEffect(() => {
+    void listarModelosChat().then(setModelos);
+    void lerChave().then(setChave);
+    void lerProjeto().then((p) => setMemoria(p.memoria)).catch(() => {});
+    const paraChat = ouvirChat((e) => setBolhas((b) => aplicarEventoChat(b, e)));
+    const paraMemoria = ouvirMemoria(setMemoria);
+    return () => {
+      void paraChat.then((f) => f());
+      void paraMemoria.then((f) => f());
+    };
+  }, []);
+
+  useEffect(() => {
+    fim.current?.scrollIntoView({ block: "end" });
+  }, [bolhas]);
+
+  const escrevendo = bolhas.some((b) => b.escrevendo);
+
+  function trocarModelo(m: IdModelo) {
+    setModelo(m);
+    guardarModelo(m);
+  }
+
+  async function enviar(e: FormEvent) {
     e.preventDefault();
     const t = texto.trim();
-    if (!t) return;
-    setMensagens((m) => [
-      ...m,
-      { de: "pessoa", texto: t },
-      { de: "ia", texto: "Ainda não estou ligado a um cérebro. Isso chega no próximo marco." },
-    ]);
+    if (!t || escrevendo) return;
+    const pergunta: Bolha = { id: novoId("p"), papel: "pessoa", texto: t };
+    const resposta: Bolha = { id: novoId("r"), papel: "ia", texto: "", escrevendo: true };
+    const historico = historicoParaEnviar([...bolhas, pergunta]);
+    setBolhas((b) => [...b, pergunta, resposta]);
     setTexto("");
+    try {
+      await enviarChat(
+        { id: resposta.id, modelo, mensagens: historico, tela: resumoDaTela(), quando: agoraLegivel() },
+        (ev) => setBolhas((b) => aplicarEventoChat(b, ev)),
+      );
+    } catch (err) {
+      setBolhas((b) => aplicarEventoChat(b, { id: resposta.id, texto: null, modelo: null, fim: true, erro: String(err) }));
+    }
+  }
+
+  async function guardarChave(e: FormEvent) {
+    e.preventDefault();
+    setErroChave("");
+    try {
+      setChave(await salvarChave(novaChave));
+      setNovaChave("");
+    } catch (err) {
+      setErroChave(String(err));
+    }
   }
 
   if (!aberto) {
@@ -40,27 +104,87 @@ export function Chat() {
   return (
     <section className="chat" aria-label="Chat">
       <header>
-        <span>Chat do projeto</span>
-        <button className="icone" aria-label="Minimizar chat" onClick={() => setAberto(false)}>
-          –
-        </button>
-      </header>
-      <div className="chat-mensagens">
-        {mensagens.map((m, i) => (
-          <div key={i} className={`msg ${m.de}`}>
-            {m.texto}
-          </div>
-        ))}
-      </div>
-      <form onSubmit={enviar}>
-        <label htmlFor="pedido" className="so-leitor">
-          Mensagem
+        <label className="seletor-modelo">
+          <span className="so-leitor">Modelo do chat</span>
+          <select value={modelo} onChange={(e) => trocarModelo(e.target.value as IdModelo)} title={modelos.find((m) => m.id === modelo)?.descricao}>
+            {modelos.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.nome}
+              </option>
+            ))}
+            <option disabled>IA local (em breve)</option>
+          </select>
         </label>
-        <input id="pedido" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Fale do seu jeito…" />
-        <button type="submit" aria-label="Enviar">
-          ↑
-        </button>
-      </form>
+        <div className="linha-icones">
+          <button className="icone texto" onClick={() => setVerMemoria((v) => !v)} aria-pressed={verMemoria} title="Memória do projeto (projeto.md)">
+            Memória
+          </button>
+          <button className="icone" aria-label="Minimizar chat" onClick={() => setAberto(false)}>
+            –
+          </button>
+        </div>
+      </header>
+
+      {verMemoria ? (
+        <div className="chat-memoria">
+          <div className="fraco pequeno">
+            O que a IA lembra deste projeto (atualiza sozinha a cada resposta). Qualquer modelo que você escolher lê isto.
+          </div>
+          <pre>{memoria ?? "Carregando…"}</pre>
+          {chave && (
+            <button
+              className="icone texto perigo"
+              onClick={() => {
+                void apagarChave().then(() => setChave(null));
+              }}
+            >
+              Remover chave de API ({chave})
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="chat-mensagens" aria-live="polite">
+          {bolhas.map((b) => (
+            <div key={b.id} className={`msg ${b.papel}`}>
+              {b.texto}
+              {b.escrevendo && !b.texto && <span className="fraco">escrevendo…</span>}
+              {b.erro && <div className="erro">{b.erro}</div>}
+              {b.modelo && <div className="msg-modelo">{b.modelo}</div>}
+            </div>
+          ))}
+          <div ref={fim} />
+        </div>
+      )}
+
+      {chave === null ? (
+        <form onSubmit={guardarChave} className="chat-chave">
+          <div>
+            <strong>Ligue o Claude</strong>
+            <div className="fraco pequeno">
+              Cole sua chave de API da Anthropic (crie em console.anthropic.com → API Keys). Ela fica guardada no cofre do
+              Windows, só neste computador. O uso é cobrado pela Anthropic, à parte da assinatura do Claude.
+            </div>
+          </div>
+          <label htmlFor="chave" className="so-leitor">
+            Chave de API
+          </label>
+          <input id="chave" type="password" value={novaChave} onChange={(e) => setNovaChave(e.target.value)} placeholder="sk-ant-…" autoComplete="off" />
+          {erroChave && <div className="erro">{erroChave}</div>}
+          <button type="submit" disabled={!novaChave.trim()}>
+            Salvar chave
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={enviar}>
+          <label htmlFor="pedido" className="so-leitor">
+            Mensagem
+          </label>
+          <input id="pedido" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Fale do seu jeito…" disabled={chave === undefined} />
+          <button type="submit" aria-label="Enviar" disabled={escrevendo || !texto.trim()}>
+            ↑
+          </button>
+        </form>
+      )}
     </section>
   );
 }

@@ -5,9 +5,10 @@
 //! oz-ai selo <vram_gb> <ram_gb> → selo de um modelo nesta máquina
 //! oz-ai comfy-yaml <pasta>      → extra_model_paths.yaml para a pasta de modelos
 //! oz-ai aria2 [pasta_dados]      → acha o aria2c; se não houver, instala em <pasta_dados>/aria2
+//! oz-ai chat <opus|sonnet|haiku> <mensagem> → pergunta ao Claude (chave em ANTHROPIC_API_KEY)
 //! oz-ai comfy-testar <pasta>    → acha o ComfyUI instalado, liga escondido, lista os modelos e desliga
 
-use oz_ai_motor::{aria2, comfy, comfy_api, maquina, pasta_modelos, selo};
+use oz_ai_motor::{aria2, cerebro, comfy, comfy_api, maquina, pasta_modelos, selo};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -41,13 +42,14 @@ fn main() -> ExitCode {
             );
             println!("{} ({})", s.texto(), m.resumo());
         }
+        ["chat", modelo, mensagem] => return chat(modelo, mensagem),
         ["aria2"] => return achar_ou_instalar_aria2(None),
         ["aria2", pasta] => return achar_ou_instalar_aria2(Some(Path::new(pasta))),
         ["comfy-testar", pasta] => return testar_comfy(Path::new(pasta)),
         ["comfy-yaml", pasta] => print!("{}", comfy::yaml_caminhos(Path::new(pasta))),
         _ => {
             eprintln!(
-                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados]"
+                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados] | chat <modelo> <mensagem>"
             );
             return ExitCode::FAILURE;
         }
@@ -118,6 +120,47 @@ fn achar_ou_instalar_aria2(dados: Option<&Path>) -> ExitCode {
         }
         Err(e) => {
             eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn chat(modelo: &str, mensagem: &str) -> ExitCode {
+    let modelo = match modelo {
+        "opus" => cerebro::Modelo::Opus,
+        "sonnet" => cerebro::Modelo::Sonnet,
+        "haiku" => cerebro::Modelo::Haiku,
+        _ => {
+            eprintln!("Modelo: opus, sonnet ou haiku");
+            return ExitCode::FAILURE;
+        }
+    };
+    let Ok(chave) = std::env::var("ANTHROPIC_API_KEY") else {
+        eprintln!("Defina a variável ANTHROPIC_API_KEY com a sua chave.");
+        return ExitCode::FAILURE;
+    };
+    let msgs = [cerebro::Mensagem {
+        papel: cerebro::Papel::Pessoa,
+        texto: mensagem.to_string(),
+    }];
+    let pedido = cerebro::montar_pedido(
+        modelo,
+        "Responda em português do Brasil, em uma ou duas frases.",
+        &msgs,
+        true,
+    );
+    let r = cerebro::conversar(cerebro::URL, &chave, &pedido, |t| {
+        use std::io::Write;
+        print!("{t}");
+        let _ = std::io::stdout().flush();
+    });
+    match r {
+        Ok(r) => {
+            println!("\n[{} · {}]", r.modelo, r.motivo);
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("\n{e}");
             ExitCode::FAILURE
         }
     }

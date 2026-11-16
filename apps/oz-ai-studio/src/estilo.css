@@ -144,3 +144,26 @@ button, input, textarea { font: inherit; color: inherit; }
 .nota-topo { padding: 6px 6px 0 12px; color: #c9b98a; cursor: grab; }
 .bloco.nota .bloco-excluir { color: #c9b98a; }
 .bloco.nota textarea { padding-top: 4px; }
+
+/* Chat com cérebro */
+.chat header { gap: 8px; }
+.seletor-modelo select {
+  height: 32px; background: var(--campo); border: 1px solid #2a2a30; border-radius: 8px;
+  padding: 0 8px; font-weight: 600; color: var(--texto); cursor: pointer; max-width: 200px;
+}
+.linha-icones { display: flex; gap: 4px; align-items: center; }
+.icone.texto { width: auto; padding: 0 10px; font-size: 12px; }
+.icone.texto[aria-pressed="true"] { background: #26262c; color: var(--texto); }
+.icone.perigo { color: #ff9592; justify-self: start; }
+.msg { white-space: pre-wrap; }
+.msg-modelo { font-size: 11px; color: #77777f; margin-top: 6px; }
+.msg .erro { margin-top: 6px; }
+.chat-memoria { flex: 1; overflow-y: auto; padding: 14px; display: grid; gap: 10px; align-content: start; }
+.chat-memoria pre {
+  margin: 0; white-space: pre-wrap; font: 12px/1.5 ui-monospace, Consolas, monospace; color: #c9c9cf;
+  background: var(--campo); border: 1px solid #1f1f24; border-radius: 8px; padding: 10px;
+}
+.chat-chave { display: grid !important; gap: 10px; }
+.chat-chave input { height: 36px; background: var(--campo); border: 1px solid #2a2a30 !important; border-radius: 8px; padding: 0 10px; }
+.chat-chave button { width: auto !important; height: 36px !important; justify-self: start; padding: 0 14px; }
+.chat form button:disabled { opacity: 0.4; cursor: default; }

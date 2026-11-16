@@ -24,6 +24,7 @@ function Excluir({ id }: { id: string }) {
 
 /** Um bloco da tela. As alças dos lados ligam um bloco ao próximo (contexto). */
 export function BlocoOZ({ id, data, selected }: NodeProps<Bloco>) {
+  const { updateNodeData } = useReactFlow();
   if (data.tipo === "nota") {
     // A faixa de cima serve para pegar, mover e excluir a nota (o texto ocupa o resto).
     return (
@@ -32,7 +33,13 @@ export function BlocoOZ({ id, data, selected }: NodeProps<Bloco>) {
           <span>Nota</span>
           <Excluir id={id} />
         </div>
-        <textarea className="nodrag" defaultValue={data.texto} aria-label="Nota" placeholder="Escreva uma nota…" />
+        <textarea
+          className="nodrag"
+          defaultValue={data.texto}
+          aria-label="Nota"
+          placeholder="Escreva uma nota…"
+          onChange={(e) => updateNodeData(id, { texto: e.target.value })}
+        />
       </div>
     );
   }
