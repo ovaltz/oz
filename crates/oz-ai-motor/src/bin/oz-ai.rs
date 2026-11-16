@@ -10,9 +10,13 @@
 //! oz-ai gerar-imagem <pasta_comfy> <pasta_modelos> <texto> <saida.png> → gera com o Z-Image Turbo
 //! oz-ai gerar-video <pasta_comfy> <pasta_modelos> <texto> <saida.mp4> → gera 3 s com o Wan 2.2 5B
 //! oz-ai gerar-musica <pasta_comfy> <pasta_modelos> <estilo> <saida.mp3> → 30 s instrumental com o ACE-Step
+//! oz-ai loja <pasta_modelos>             → pacotes da Loja e o que falta baixar
+//! oz-ai baixar <pacote> <pasta_modelos>   → baixa o que falta de um pacote (aria2c), como o botão da Loja
 //! oz-ai comfy-testar <pasta>    → acha o ComfyUI instalado, liga escondido, lista os modelos e desliga
 
-use oz_ai_motor::{aria2, cerebro, comfy, comfy_api, geracao, maquina, pasta_modelos, selo};
+use oz_ai_motor::{
+    aria2, cerebro, comfy, comfy_api, download, geracao, loja, maquina, pasta_modelos, selo,
+};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -84,6 +88,24 @@ fn main() -> ExitCode {
                 3600,
             );
         }
+        ["loja", pasta] => {
+            let m = maquina::detectar();
+            for (p, n) in loja::situacao(Path::new(pasta), &m) {
+                println!(
+                    "{:<16} {:<22} {:>6.1} GB  {}  {}",
+                    p.id,
+                    p.nome,
+                    p.tamanho_mb() as f64 / 1024.0,
+                    n.selo.texto(),
+                    if n.instalado {
+                        "instalado".to_string()
+                    } else {
+                        format!("faltam {:.1} GB", n.faltam_mb as f64 / 1024.0)
+                    }
+                );
+            }
+        }
+        ["baixar", id, pasta] => return baixar_pacote(id, Path::new(pasta)),
         ["chat", modelo, mensagem] => return chat(modelo, mensagem),
         ["aria2"] => return achar_ou_instalar_aria2(None),
         ["aria2", pasta] => return achar_ou_instalar_aria2(Some(Path::new(pasta))),
@@ -91,7 +113,7 @@ fn main() -> ExitCode {
         ["comfy-yaml", pasta] => print!("{}", comfy::yaml_caminhos(Path::new(pasta))),
         _ => {
             eprintln!(
-                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados] | chat <modelo> <mensagem> | gerar-imagem|gerar-video|gerar-musica <comfy> <modelos> <texto> <saida>"
+                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados] | loja <pasta> | baixar <pacote> <pasta> | chat <modelo> <mensagem> | gerar-imagem|gerar-video|gerar-musica <comfy> <modelos> <texto> <saida>"
             );
             return ExitCode::FAILURE;
         }
@@ -313,4 +335,53 @@ fn gerar(
         let _ = f.kill();
     }
     codigo
+}
+
+fn baixar_pacote(id: &str, pasta: &Path) -> ExitCode {
+    let Some(pacote) = loja::catalogo().into_iter().find(|p| p.id == id) else {
+        let ids: Vec<String> = loja::catalogo().into_iter().map(|p| p.id).collect();
+        eprintln!("Pacote desconhecido. Use um destes: {}", ids.join(", "));
+        return ExitCode::FAILURE;
+    };
+    let presentes = oz_ai_motor::pasta_modelos::ler(pasta).unwrap_or_default();
+    let n = loja::na_maquina(&pacote, &maquina::detectar(), &presentes);
+    if n.instalado {
+        println!("{} já está instalado.", pacote.nome);
+        return ExitCode::SUCCESS;
+    }
+    let dados = std::env::temp_dir().join("oz-ai-dados");
+    let aria2c = match aria2::localizar(&aria2::Lugares::desta_maquina(None, Some(dados.clone()))) {
+        Some((p, _)) => p,
+        None => match aria2::instalar(&dados) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("{e}");
+                return ExitCode::FAILURE;
+            }
+        },
+    };
+    for a in &n.faltam {
+        println!(
+            "Baixando {} ({:.1} GB) para {}…",
+            a.nome,
+            a.tamanho_mb as f64 / 1024.0,
+            a.pasta
+        );
+        let mut ultimo = 255u8;
+        let fim = download::baixar(&aria2c, &a.url, &pasta.join(&a.pasta), &a.nome, |p| {
+            if p.porcento / 10 != ultimo / 10 || ultimo == 255 {
+                ultimo = p.porcento;
+                println!("  {}% · {:.0} MB/s", p.porcento, p.velocidade_mb_s);
+            }
+        });
+        match fim {
+            download::Fim::Concluido => println!("  pronto."),
+            download::Fim::Falhou { motivo } => {
+                eprintln!("  falhou: {motivo}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    println!("{} instalado.", pacote.nome);
+    ExitCode::SUCCESS
 }
