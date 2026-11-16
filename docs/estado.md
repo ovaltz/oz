@@ -29,6 +29,7 @@
 - **IA local no chat (Ollama):** seletor mostra os modelos instalados no Ollama; sem chave; mesma memória e ferramentas. Comando `oz-ai chat local:<modelo>`. Formato do Ollama não testado de verdade (só com servidor de mentira): falta o PC. Motor: 85 testes; tela: 33.
 - **Animar / Variar nos blocos de imagem** (sem chat): o resultado nasce ao lado, ligado ao bloco de origem; blocos gerados guardam a descrição usada. Tela: 37 testes.
 - Comandos `oz-ai loja <pasta>` e `oz-ai baixar <pacote> <pasta>` (sugestão do PC, para baixar e testar sem a tela).
+- **Teste real no PC (16/11, madrugada, pelo terminal):** downloads da Loja ok (Z-Image 27 min, Wan 36 min, ACE 22 min); imagem Z-Image 10–20 s 1344×768 bonita; vídeo Wan 3 s em ~4 min; música ACE 30 s em 16 s; chat local qwen3.5:9b ok. BUG-0020 (selo vermelho com 15,9 GB) corrigido; o app liga o Ollama sozinho.
 - Próximos marcos: (4) voz/narração (precisa de nós extras no ComfyUI, ex.: Chatterbox) + bancada de testes com estrelas medidas
   + bancada de testes com estrelas. Pendente: termos da Anthropic sobre assinatura Pro/Max.
 - Nome provisório: OZ AI Studio.

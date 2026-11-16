@@ -415,9 +415,12 @@ fn nome_do_modelo(id: &str) -> String {
 /// Modelos instalados no Ollama (IA local). Vazio = Ollama fechado ou sem modelos.
 #[tauri::command]
 async fn chat_locais() -> Vec<String> {
-    tauri::async_runtime::spawn_blocking(|| cerebro_local::modelos(cerebro_local::ENDERECO_PADRAO))
-        .await
-        .unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(|| {
+        cerebro_local::garantir_ligado(cerebro_local::ENDERECO_PADRAO);
+        cerebro_local::modelos(cerebro_local::ENDERECO_PADRAO)
+    })
+    .await
+    .unwrap_or_default()
 }
 
 /// Envia a conversa ao Claude. A resposta chega aos poucos pelo evento "chat"; depois a conversa
@@ -462,6 +465,7 @@ fn chat_enviar(
         let sistema = memoria::prompt_sistema(&mem, &tela);
         let resposta = match (&modelo_local, &chave) {
             (Some(local), _) => {
+                cerebro_local::garantir_ligado(cerebro_local::ENDERECO_PADRAO);
                 let pedido = cerebro_local::montar_pedido(
                     local,
                     &sistema,

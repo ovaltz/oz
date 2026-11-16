@@ -1,8 +1,8 @@
 ﻿# BUG-0020 — OZ AI Studio: selo "Pesado demais" para tudo na 3060 com 16 GB
 
-- **Status:** aberto
+- **Status:** corrigido (falta conferir no PC)
 - **Aberto em:** 2026-11-16 · por: PC
-- **Corrigido em:**
+- **Corrigido em:** 2026-11-16 · por: sessão da nuvem
 - **Módulo:** outro (oz-ai-motor, selo)
 - **Gravidade:** resultado errado
 
@@ -34,10 +34,12 @@ Sugestão: tolerância (ex.: considerar a RAM arredondada para o GB mais próxim
 menos) e um teste com `ram_mb` = 16.251.
 
 ## Teste que reproduz
-(a fazer pela sessão da nuvem)
+`selo::testes::memoria_informada_um_pouco_abaixo_do_nominal` (RAM 16.251 MB e placa 12.282 MB; falhava, agora passa).
 
 ## Causa
+Confirmada: o selo comparava a RAM informada pelo Windows (sem a parte reservada pelo hardware) com o valor nominal pedido.
 
 ## Tentativas que não funcionaram
 
 ## Correção
+`selo::avaliar` compara a memória arredondada para o GB mais próximo (`nominal_mb`), tanto RAM quanto placa de vídeo. 15,9 GB conta como 16; 15,4 GB continua contando como 15.

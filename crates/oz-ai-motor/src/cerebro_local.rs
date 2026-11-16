@@ -39,6 +39,62 @@ pub fn modelos(endereco: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// O Ollama está respondendo (mesmo sem modelos)?
+pub fn ligado(endereco: &str) -> bool {
+    agente(2)
+        .get(format!("{endereco}/api/tags"))
+        .call()
+        .is_ok_and(|r| r.status() == 200)
+}
+
+/// Onde procurar o programa do Ollama: o PATH e a pasta padrão de instalação no Windows.
+pub fn localizar_programa(
+    path: &[std::path::PathBuf],
+    local_app_data: Option<&std::path::Path>,
+) -> Option<std::path::PathBuf> {
+    let nome = if cfg!(windows) {
+        "ollama.exe"
+    } else {
+        "ollama"
+    };
+    path.iter()
+        .map(|p| p.join(nome))
+        .chain(local_app_data.map(|l| l.join("Programs").join("Ollama").join(nome)))
+        .find(|p| p.is_file())
+}
+
+/// Se o Ollama não responde, tenta ligar o servidor (`ollama serve`, escondido) e espera até 20 s.
+/// No PC do dono o ícone da bandeja não subia o servidor sozinho (relatório 2026-11-16).
+pub fn garantir_ligado(endereco: &str) -> bool {
+    if ligado(endereco) {
+        return true;
+    }
+    let path: Vec<std::path::PathBuf> = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).collect())
+        .unwrap_or_default();
+    let local = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from);
+    let Some(programa) = localizar_programa(&path, local.as_deref()) else {
+        return false;
+    };
+    let mut cmd = std::process::Command::new(programa);
+    cmd.arg("serve")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    crate::comfy::esconder_janela(&mut cmd);
+    if cmd.spawn().is_err() {
+        return false;
+    }
+    let inicio = std::time::Instant::now();
+    while inicio.elapsed() < Duration::from_secs(20) {
+        if ligado(endereco) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    false
+}
+
 /// Converte as ferramentas do formato da Anthropic para o do Ollama (função com `parameters`).
 pub fn converter_ferramentas(anthropic: &Value) -> Value {
     Value::Array(
@@ -206,6 +262,33 @@ mod testes {
         let t = r#"{"models":[{"name":"qwen3.5:9b","size":1},{"name":"gemma4:12b"}]}"#;
         assert_eq!(ler_modelos(t), vec!["qwen3.5:9b", "gemma4:12b"]);
         assert!(ler_modelos("lixo").is_empty());
+    }
+
+    #[test]
+    fn acha_o_programa_do_ollama() {
+        let dir = tempfile::tempdir().unwrap();
+        let nome = if cfg!(windows) {
+            "ollama.exe"
+        } else {
+            "ollama"
+        };
+        let local = dir.path().join("local");
+        assert_eq!(localizar_programa(&[], Some(&local)), None);
+        let padrao = local.join("Programs").join("Ollama").join(nome);
+        std::fs::create_dir_all(padrao.parent().unwrap()).unwrap();
+        std::fs::write(&padrao, "").unwrap();
+        assert_eq!(
+            localizar_programa(&[dir.path().join("vazio")], Some(&local)),
+            Some(padrao)
+        );
+        let no_path = dir.path().join("bin");
+        std::fs::create_dir_all(&no_path).unwrap();
+        std::fs::write(no_path.join(nome), "").unwrap();
+        assert_eq!(
+            localizar_programa(std::slice::from_ref(&no_path), Some(&local)),
+            Some(no_path.join(nome)),
+            "PATH primeiro"
+        );
     }
 
     #[test]

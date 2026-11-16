@@ -35,14 +35,21 @@ impl Selo {
     }
 }
 
+/// Memória "nominal" (a da etiqueta): o Windows informa um pouco menos que o comprado (parte fica
+/// reservada pelo hardware; ex.: 16 GB → 16.251 MB). Arredonda para o GB mais próximo (BUG-0020).
+fn nominal_mb(mb: u64) -> u64 {
+    (mb + 512) / 1024 * 1024
+}
+
 pub fn avaliar(m: &Maquina, r: &Requisitos) -> Selo {
-    let vram = m.vram_mb();
-    if m.ram_mb < r.ram_mb {
+    let vram = nominal_mb(m.vram_mb());
+    let ram = nominal_mb(m.ram_mb);
+    if ram < r.ram_mb {
         return Selo::Vermelho;
     }
     if vram >= r.vram_mb {
         Selo::Verde
-    } else if vram > 0 && vram + m.ram_mb / 2 >= r.vram_mb {
+    } else if vram > 0 && vram + ram / 2 >= r.vram_mb {
         Selo::Amarelo
     } else {
         Selo::Vermelho
@@ -69,6 +76,27 @@ mod testes {
             vram_mb: vram_gb * 1024,
             ram_mb: ram_gb * 1024,
         }
+    }
+
+    /// BUG-0020: o Windows informa a RAM sem a parte reservada pelo hardware (16 GB → 16.251 MB),
+    /// e a placa às vezes um pouco menos que o nominal.
+    #[test]
+    fn memoria_informada_um_pouco_abaixo_do_nominal() {
+        let m = Maquina {
+            placas: vec![Placa {
+                nome: "NVIDIA GeForce RTX 3060".into(),
+                vram_mb: 12_282,
+            }],
+            ram_mb: 16_251,
+        };
+        assert_eq!(avaliar(&m, &req(10, 16)), Selo::Verde);
+        assert_eq!(avaliar(&m, &req(12, 16)), Selo::Verde);
+        assert_eq!(avaliar(&m, &req(24, 16)), Selo::Vermelho);
+        assert_eq!(
+            avaliar(&m, &req(8, 32)),
+            Selo::Vermelho,
+            "16 GB não passam por 32"
+        );
     }
 
     #[test]
