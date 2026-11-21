@@ -293,6 +293,14 @@ pub fn executar_trabalhador_em(pasta: &Path) {
     }
 }
 
+/// Ao abrir o OZ Vídeo: se há trabalho esperando (ou parado no meio), põe o trabalhador para rodar.
+pub fn retomar() {
+    let Some(p) = pasta_fila() else { return };
+    if listar_em(&p).iter().any(|t| matches!(t.estado, Estado::Esperando | Estado::Renderizando)) {
+        garantir_trabalhador(&p);
+    }
+}
+
 pub fn executar_trabalhador() {
     if let Some(p) = pasta_fila() {
         executar_trabalhador_em(&p);

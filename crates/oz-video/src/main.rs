@@ -51,6 +51,8 @@ fn main() -> eframe::Result {
         fila_export::executar_trabalhador();
         return Ok(());
     }
+    // ficou trabalho na fila (o trabalhador foi fechado no meio): retoma
+    fila_export::retomar();
     let opcoes = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_title("oz vídeo").with_inner_size([1440.0, 900.0]).with_min_inner_size([1100.0, 680.0]).with_drag_and_drop(true),
         ..Default::default()
