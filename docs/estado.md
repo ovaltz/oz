@@ -1,8 +1,17 @@
 # Estado do projeto
 
-> Atualizado em: 2026-11-15 · por: Claude Code (novo app: agregador de IA)
+> Atualizado em: 2026-11-21 · por: Claude Code (OZ AI Studio retomado: roteiro em cenas)
 
-## Novo app do Studio: OZ AI Studio, agregador de IA (15/11) — PAUSADO pelo dono em 16/11
+## Novo app do Studio: OZ AI Studio, agregador de IA (15/11) — RETOMADO pelo dono em 21/11
+
+- **Visão (21/11):** projeto inteiro do início ao fim dentro do app (texto, roteiro, imagem, vídeo,
+  voz, música, site, app). Ordem proposta: (1) roteiro e texto, (2) do roteiro para a mídia com fila
+  noturna, (3) vídeo (Wan2GP x MiniMax H3 GGUF), (4) site e app com prévia, (5) ponte com o OZ Vídeo.
+- **Fase 1 em andamento, roteiro em cenas pronto, falta testar no PC:** ferramenta do chat
+  `escrever_roteiro` → nota do roteiro + uma nota por cena ligadas, e `roteiro.md` no projeto.
+  Roteiro de teste: `docs/testes/oz-ai-studio-roteiro.md`. Motor: 104 testes; tela: 43.
+  Próximo: textos prontos (descrição, post, títulos) e "gerar a mídia de todas as cenas".
+
 
 - **Para retomar:** voz (Chatterbox) corrigida (BUG-0022/0023/0024), falta o PC reinstalar e testar
   (`docs/testes/relatorios/2026-11-16-1030-nuvem.md`); falta o dono testar a tela (Início, projetos,

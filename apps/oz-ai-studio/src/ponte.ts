@@ -357,3 +357,8 @@ export async function abrirProjeto(nome: string): Promise<void> {
   if (!dentroDoApp()) return;
   return chamar<void>("projeto_abrir", { nome });
 }
+
+// ---------- Roteiro escrito pelo chat ----------
+
+export const ouvirRoteiro = (fn: (r: import("./projeto").Roteiro) => void) =>
+  ouvir<import("./projeto").Roteiro>("roteiro", fn);

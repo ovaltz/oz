@@ -166,3 +166,37 @@ export function pastaMae(caminho: string): string {
   const i = Math.max(caminho.lastIndexOf("\\"), caminho.lastIndexOf("/"));
   return i > 0 ? caminho.slice(0, i) : caminho;
 }
+
+/** Roteiro escrito pelo chat (ferramenta `escrever_roteiro`). */
+export interface Roteiro {
+  titulo: string;
+  ideia: string;
+  cenas: { titulo: string; texto: string; visual: string }[];
+}
+
+/**
+ * Blocos de um roteiro: uma nota com o roteiro inteiro em `alvo` e, embaixo, uma nota por cena,
+ * em fila da esquerda para a direita, cada uma ligada ao roteiro. As notas podem ser editadas.
+ */
+export function blocosDoRoteiro(
+  r: Roteiro,
+  alvo: { x: number; y: number },
+  gerarId: (prefixo: string) => string = novoId,
+): { blocos: { id: string; position: { x: number; y: number }; data: DadosBloco }[]; ligacoes: { id: string; source: string; target: string }[] } {
+  const { largura, altura } = TAMANHO_BLOCO;
+  const idRoteiro = gerarId("roteiro");
+  const resumo = [r.ideia, ...r.cenas.map((c, i) => `Cena ${i + 1} · ${c.titulo}`)].filter(Boolean).join("\n");
+  const blocos = [{ id: idRoteiro, position: alvo, data: { tipo: "nota" as TipoBloco, titulo: r.titulo, texto: resumo } }];
+  const ligacoes: { id: string; source: string; target: string }[] = [];
+  r.cenas.forEach((c, i) => {
+    const id = gerarId("cena");
+    const texto = c.visual ? `${c.texto}\n\nVisual: ${c.visual}` : c.texto;
+    blocos.push({
+      id,
+      position: { x: alvo.x + i * (largura + 24), y: alvo.y + altura + 80 },
+      data: { tipo: "nota", titulo: `Cena ${i + 1} · ${c.titulo}`, texto },
+    });
+    ligacoes.push({ id: `l-${idRoteiro}-${id}`, source: idRoteiro, target: id });
+  });
+  return { blocos, ligacoes };
+}

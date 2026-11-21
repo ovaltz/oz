@@ -32,10 +32,11 @@ import {
   ouvirComfy,
   ouvirDownload,
   ouvirGeracao,
+  ouvirRoteiro,
   salvarTela,
   urlDoArquivo,
 } from "./ponte";
-import { aoAbrir, arquivosDaTela, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo, type DadosBloco } from "./projeto";
+import { aoAbrir, arquivosDaTela, blocosDoRoteiro, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo, type DadosBloco } from "./projeto";
 
 type Bloco = Node<DadosBloco>;
 const tiposDeNo = { bloco: BlocoOZ };
@@ -109,6 +110,22 @@ function Tela({ nomeProjeto, aoVoltar }: { nomeProjeto: string; aoVoltar: () => 
       }
     })();
   }, [setBlocos, setLigacoes]);
+
+  // Roteiro escrito pelo chat: uma nota com o roteiro e uma nota por cena, ligadas a ela.
+  useEffect(() => {
+    const parar = ouvirRoteiro((r) => {
+      const centro = screenToFlowPosition({ x: window.innerWidth / 2 - 200, y: window.innerHeight / 2 - 160 });
+      const novo = blocosDoRoteiro(r, centro);
+      setBlocos((b) => {
+        // Se já houver bloco onde o roteiro cairia, o roteiro inteiro anda junto para o lado livre.
+        const alvo = posicaoLivre(b.map((x) => x.position), centro);
+        const dx = alvo.x - centro.x, dy = alvo.y - centro.y;
+        return [...b, ...novo.blocos.map((x) => ({ ...x, type: "bloco", position: { x: x.position.x + dx, y: x.position.y + dy } }))];
+      });
+      setLigacoes((l) => [...l, ...novo.ligacoes]);
+    });
+    return () => void parar.then((f) => f());
+  }, [screenToFlowPosition, setBlocos, setLigacoes]);
 
   // Imagem pedida pelo chat: nasce um bloco "gerando…" e ele se completa quando o ComfyUI termina.
   useEffect(() => {

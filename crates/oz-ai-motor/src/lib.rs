@@ -33,6 +33,7 @@ pub mod maquina;
 pub mod memoria;
 pub mod pasta_modelos;
 pub mod projetos;
+pub mod roteiro;
 pub mod selo;
 pub mod tela;
 pub mod voz;

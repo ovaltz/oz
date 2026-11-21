@@ -142,6 +142,31 @@ fn main() -> ExitCode {
                 Path::new(saida),
             );
         }
+        ["roteiro", json, pasta] => {
+            // Confere um roteiro (JSON no formato da ferramenta) e grava o roteiro.md.
+            let lido = std::fs::read_to_string(json)
+                .map_err(|e| e.to_string())
+                .and_then(|t| {
+                    serde_json::from_str::<serde_json::Value>(&t).map_err(|e| e.to_string())
+                })
+                .and_then(|v| oz_ai_motor::roteiro::validar_pedido(Some(&v)));
+            return match lido {
+                Ok(r) => match oz_ai_motor::roteiro::salvar(Path::new(pasta), &r) {
+                    Ok(()) => {
+                        print!("{}", r.markdown());
+                        ExitCode::SUCCESS
+                    }
+                    Err(e) => {
+                        eprintln!("{e}");
+                        ExitCode::FAILURE
+                    }
+                },
+                Err(e) => {
+                    eprintln!("{e}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         ["baixar", id, pasta] => return baixar_pacote(id, Path::new(pasta)),
         ["chat", modelo, mensagem] => return chat(modelo, mensagem),
         ["aria2"] => return achar_ou_instalar_aria2(None),
@@ -150,7 +175,7 @@ fn main() -> ExitCode {
         ["comfy-yaml", pasta] => print!("{}", comfy::yaml_caminhos(Path::new(pasta))),
         _ => {
             eprintln!(
-                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados] | loja <pasta> | baixar <pacote> <pasta> | voz-instalar <dados> <modelos> | falar <dados> <modelos> <texto> <saida.wav> | chat <modelo> <mensagem> | gerar-imagem|gerar-video|gerar-musica <comfy> <modelos> <texto> <saida>"
+                "Uso: oz-ai maquina | modelos <pasta> | selo <vram_gb> <ram_gb> | comfy-yaml <pasta> | comfy-testar <pasta> | aria2 [pasta_dados] | loja <pasta> | baixar <pacote> <pasta> | voz-instalar <dados> <modelos> | falar <dados> <modelos> <texto> <saida.wav> | chat <modelo> <mensagem> | roteiro <arquivo.json> <pasta> | gerar-imagem|gerar-video|gerar-musica <comfy> <modelos> <texto> <saida>"
             );
             return ExitCode::FAILURE;
         }

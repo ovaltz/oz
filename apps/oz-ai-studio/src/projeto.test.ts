@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aoAbrir, arquivosDaTela, haQuanto, pastaMae, proporcaoDe, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo } from "./projeto";
+import { aoAbrir, arquivosDaTela, blocosDoRoteiro, haQuanto, pastaMae, proporcaoDe, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo } from "./projeto";
 
 describe("tipoDoArquivo", () => {
   it("reconhece mídia pelo tipo", () => {
@@ -106,5 +106,33 @@ describe("haQuanto e pastaMae", () => {
   it("pasta-mãe", () => {
     expect(pastaMae("C:\\Users\\V\\Documents\\OZ AI Studio\\Projetos\\Curta")).toBe("C:\\Users\\V\\Documents\\OZ AI Studio\\Projetos");
     expect(pastaMae("/a/b")).toBe("/a");
+  });
+});
+
+describe("blocosDoRoteiro", () => {
+  it("cria o roteiro e uma nota por cena, ligadas e sem sobrepor", () => {
+    let n = 0;
+    const { blocos, ligacoes } = blocosDoRoteiro(
+      {
+        titulo: "O urso",
+        ideia: "Um urso aprende a dividir.",
+        cenas: [
+          { titulo: "Biscoito", texto: "Acha um biscoito.", visual: "Quarto" },
+          { titulo: "Chuva", texto: "Divide o guarda-chuva.", visual: "" },
+        ],
+      },
+      { x: 0, y: 0 },
+      (p) => `${p}${++n}`,
+    );
+    expect(blocos).toHaveLength(3);
+    expect(blocos[0].data.titulo).toBe("O urso");
+    expect(blocos[0].data.texto).toContain("Cena 2 · Chuva");
+    expect(blocos[1].data.titulo).toBe("Cena 1 · Biscoito");
+    expect(blocos[1].data.texto).toContain("Visual: Quarto");
+    expect(blocos[2].data.texto).toBe("Divide o guarda-chuva.");
+    expect(ligacoes.map((l) => [l.source, l.target])).toEqual([["roteiro1", "cena2"], ["roteiro1", "cena3"]]);
+    const xs = blocos.slice(1).map((b) => b.position.x);
+    expect(xs[1] - xs[0]).toBeGreaterThanOrEqual(240);
+    expect(blocos[1].position.y).toBeGreaterThan(blocos[0].position.y);
   });
 });

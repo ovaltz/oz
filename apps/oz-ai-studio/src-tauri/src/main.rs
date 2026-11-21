@@ -4,7 +4,7 @@
 
 use oz_ai_motor::{
     aria2, cerebro, cerebro_local, cofre, comfy, comfy_api, config::Config, download, geracao,
-    loja, maquina, memoria, pasta_modelos, projetos, tela, voz,
+    loja, maquina, memoria, pasta_modelos, projetos, roteiro, tela, voz,
 };
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -547,6 +547,30 @@ fn chat_enviar(
         // Pedidos de imagem: começam já, cada um no seu bloco na tela.
         let mut anotacoes = Vec::new();
         for chamada in &resposta.ferramentas {
+            if chamada.nome == "escrever_roteiro" {
+                match roteiro::validar_pedido(chamada.entrada.as_ref()) {
+                    Ok(r) => {
+                        let _ = roteiro::salvar(&pasta, &r);
+                        anotacoes.push(r.anotacao());
+                        if resposta.texto.trim().is_empty() {
+                            avisar(
+                                Some(format!("Roteiro \"{}\" na tela.", r.titulo)),
+                                None,
+                                false,
+                                None,
+                            );
+                        }
+                        let _ = app.emit("roteiro", r);
+                    }
+                    Err(e) => avisar(
+                        Some(format!("\n(Não consegui montar o roteiro: {e})")),
+                        None,
+                        false,
+                        None,
+                    ),
+                }
+                continue;
+            }
             let pedido = match chamada.nome.as_str() {
                 "gerar_imagem" => {
                     geracao::validar_pedido_imagem(chamada.entrada.as_ref()).map(Pedido::Imagem)
