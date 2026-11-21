@@ -113,6 +113,10 @@ impl OzVideo {
                 }
                 ui.add_space(10.0);
                 cartao(ui, |ui| self.painel_transicao(ui, c));
+                if c.tipo == Tipo::Video {
+                    ui.add_space(10.0);
+                    cartao(ui, |ui| self.painel_receitas(ui, c, &crate::receitas_clipe::Receita::VIDEO));
+                }
             }
             Aba::Audio => {
                 let sub_id = egui::Id::new("sub-aba-audio");
@@ -130,7 +134,11 @@ impl OzVideo {
                 ui.data_mut(|d| d.insert_temp(sub_id, sub));
                 ui.add_space(12.0);
                 match sub {
-                    1 => cartao(ui, |ui| self.painel_voz(ui, c)),
+                    1 => {
+                        cartao(ui, |ui| self.painel_voz(ui, c));
+                        ui.add_space(10.0);
+                        cartao(ui, |ui| self.painel_receitas(ui, c, &crate::receitas_clipe::Receita::AUDIO));
+                    }
                     2 => {
                         cartao(ui, |ui| self.painel_musica(ui, c));
                         ui.add_space(10.0);

@@ -47,3 +47,25 @@ impl OzVideo {
         });
     }
 }
+
+impl OzVideo {
+    /// Cartão PRONTOS: receitas de um clique (stop motion, bordas, P&B, vozes…), ver
+    /// `crate::receitas_clipe`. Cada uma liga/desliga com um clique.
+    pub(super) fn painel_receitas(&mut self, ui: &mut Ui, c: &Clipe, lista: &[crate::receitas_clipe::Receita]) {
+        use crate::receitas_clipe as rc;
+        rotulo(ui, "PRONTOS");
+        ui.add_space(8.0);
+        for r in lista {
+            let ligada = rc::tem(&self.sessao, c.id, *r);
+            ui.horizontal(|ui| {
+                let mut v = ligada;
+                if chave(ui, &mut v).on_hover_text(r.dica()).changed() {
+                    let res = if v { rc::aplicar(&mut self.sessao, c.id, *r) } else { rc::tirar(&mut self.sessao, c.id, *r) };
+                    self.depois_de_editar(res);
+                }
+                ui.label(egui::RichText::new(r.nome()).size(12.5)).on_hover_text(r.dica());
+            });
+            ui.add_space(2.0);
+        }
+    }
+}

@@ -171,10 +171,20 @@ pub struct Partes {
     pub desfoque: f64,
     /// Rotação de partida (graus).
     pub rotacao: f64,
+    /// Deslocamento horizontal em fração do tamanho da letra (-2 = vem de 2 letras à esquerda).
+    #[serde(default)]
+    pub x: f64,
+    /// Largura de partida (%) sobre a escala: 300 = chega esticada na horizontal ("stretch").
+    #[serde(default = "cem")]
+    pub largura: f64,
+}
+
+fn cem() -> f64 {
+    100.0
 }
 
 impl Partes {
-    pub const NADA: Partes = Partes { opacidade: 100.0, y: 0.0, escala: 100.0, desfoque: 0.0, rotacao: 0.0 };
+    pub const NADA: Partes = Partes { opacidade: 100.0, y: 0.0, escala: 100.0, desfoque: 0.0, rotacao: 0.0, x: 0.0, largura: 100.0 };
 }
 
 /// O pedido completo.
@@ -292,17 +302,17 @@ pub fn aplicar(p: &mut EcProject, comp: EcItemId, i: usize, inicio: Tick, cfg: &
         }
         props.extend(v);
     }
-    if pt.y.abs() > 1e-6 {
+    if pt.y.abs() > 1e-6 || pt.x.abs() > 1e-6 {
         let mut v = build::text_anim_props(&mut ids, "position", false);
         if let Some(pr) = v.first_mut() {
-            pr.value = pr.value.with_components(&[0.0, pt.y * tamanho, 0.0][..pr.value.dims()]);
+            pr.value = pr.value.with_components(&[pt.x * tamanho, pt.y * tamanho, 0.0][..pr.value.dims()]);
         }
         props.extend(v);
     }
-    if (pt.escala - 100.0).abs() > 1e-6 {
+    if (pt.escala - 100.0).abs() > 1e-6 || (pt.largura - 100.0).abs() > 1e-6 {
         let mut v = build::text_anim_props(&mut ids, "scale", false);
         if let Some(pr) = v.first_mut() {
-            pr.value = pr.value.with_components(&[pt.escala, pt.escala, 100.0][..pr.value.dims()]);
+            pr.value = pr.value.with_components(&[pt.escala * pt.largura / 100.0, pt.escala, 100.0][..pr.value.dims()]);
         }
         props.extend(v);
     }

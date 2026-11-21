@@ -289,6 +289,23 @@ impl OzVideo {
                 }
             });
         }
+        egui::CollapsingHeader::new(egui::RichText::new("Efeitos sonoros").size(12.0).color(TEXTO_FRACO)).id_salt("sons-embutidos").show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for som in crate::sons::Som::TODOS {
+                    if ui.small_button(som.nome()).on_hover_text(format!("{} · entra no cursor", som.dica())).clicked() {
+                        match som.arquivo() {
+                            Ok(arq) => {
+                                let r = edicao::importar(&mut self.sessao, &arq.to_string_lossy(), self.cursor).map(|_| ());
+                                self.depois_de_editar(r);
+                                // vai para a pasta do projeto, como toda mídia
+                                self.organizar_midia();
+                            }
+                            Err(e) => self.aviso = Some(format!("Não consegui criar o som: {e}")),
+                        }
+                    }
+                }
+            });
+        });
         ui.add_space(8.0);
         let mut acao: Option<AcaoMidia> = None;
         let grade = ui.available_rect_before_wrap();

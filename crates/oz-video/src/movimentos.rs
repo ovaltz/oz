@@ -39,10 +39,11 @@ pub enum Movimento {
     MergulhoSaida,
     Balanco,
     ZoomDegraus,
+    ZoomRapidoSaindo,
 }
 
 impl Movimento {
-    pub const TODOS: [Movimento; 22] = [
+    pub const TODOS: [Movimento; 23] = [
         Movimento::ZoomLento,
         Movimento::ZoomSaindo,
         Movimento::Soco,
@@ -65,6 +66,7 @@ impl Movimento {
         Movimento::MergulhoSaida,
         Movimento::Balanco,
         Movimento::ZoomDegraus,
+        Movimento::ZoomRapidoSaindo,
     ];
 
     pub fn nome(self) -> &'static str {
@@ -91,6 +93,7 @@ impl Movimento {
             Movimento::MergulhoSaida => "Mergulho (saída)",
             Movimento::Balanco => "Balanço",
             Movimento::ZoomDegraus => "Zoom em degraus",
+            Movimento::ZoomRapidoSaindo => "Soco saindo",
         }
     }
 
@@ -118,6 +121,7 @@ impl Movimento {
             Movimento::MergulhoSaida => "Mergulha para dentro da imagem no fim",
             Movimento::Balanco => "Inclina de um lado para o outro, devagar",
             Movimento::ZoomDegraus => "Aproxima em saltos (nas batidas, se houver)",
+            Movimento::ZoomRapidoSaindo => "Começa perto (125%) e abre rápido até 100% em 6 quadros",
         }
     }
 
@@ -203,6 +207,7 @@ pub fn plano(m: Movimento, p: &Parametros) -> Plano {
     match m {
         Movimento::ZoomLento => pl.escala = vec![ch(0.0, 100.0, Curva::Suave), ch(d, esc(112.0), Curva::Suave)],
         Movimento::ZoomSaindo => pl.escala = vec![ch(0.0, esc(112.0), Curva::Suave), ch(d, 100.0, Curva::Suave)],
+        Movimento::ZoomRapidoSaindo => pl.escala = vec![ch(0.0, esc(125.0), Curva::Freia), ch((6.0 * q).min(d), 100.0, Curva::Parado)],
         Movimento::Soco => match &batidas {
             Some(b) => {
                 for (i, t) in b.iter().enumerate() {

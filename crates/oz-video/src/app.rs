@@ -235,6 +235,8 @@ pub struct OzVideo {
     ima: bool,
     /// Guias de área segura no visor.
     area_segura: bool,
+    /// Guia da rede (Reels, TikTok, Shorts) sobre o visor.
+    guia_rede: crate::guias_redes::Rede,
     /// Altura das trilhas da timeline e rolagem vertical (quando não cabem).
     altura_trilha: f32,
     rolagem_trilhas: f32,
@@ -417,6 +419,7 @@ impl OzVideo {
             aba_esquerda: AbaEsquerda::Camadas,
             ima: true,
             area_segura: false,
+            guia_rede: crate::guias_redes::Rede::Nenhuma,
             altura_trilha: ALTURA_TRILHA,
             rolagem_trilhas: 0.0,
             marcador_nota: None,
@@ -1564,6 +1567,15 @@ impl OzVideo {
                     let g = Rect::from_center_size(r.center(), r.size() * f);
                     ui.painter_at(palco).rect_stroke(g, 0.0, Stroke::new(1.0, Color32::from_white_alpha(a)), StrokeKind::Middle);
                 }
+            }
+            for a in self.guia_rede.areas() {
+                let g = Rect::from_min_max(r.lerp_inside(vec2(a[0], a[1])), r.lerp_inside(vec2(a[2], a[3])));
+                let p = ui.painter_at(palco);
+                p.rect_filled(g, 0.0, Color32::from_black_alpha(110));
+                p.rect_stroke(g, 0.0, Stroke::new(1.0, Color32::from_rgba_unmultiplied(246, 166, 35, 150)), StrokeKind::Inside);
+            }
+            if self.guia_rede != crate::guias_redes::Rede::Nenhuma {
+                ui.painter_at(palco).text(r.left_top() + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, format!("Guia {} (aproximada)", self.guia_rede.nome()), tema::mono(10.5), Color32::from_white_alpha(170));
             }
             self.aviso_qualidade_visor(ui, palco, r);
             imagem = Some(r);
@@ -5981,6 +5993,14 @@ impl OzVideo {
         if ui.add(egui::Button::new(mono("ÁREA SEGURA".into(), self.area_segura))).on_hover_text("Guias de área segura (90% e 80%)").clicked() {
             self.area_segura = !self.area_segura;
         }
+        let atual = self.guia_rede;
+        egui::ComboBox::from_id_salt("guia-rede").selected_text(mono(if atual == crate::guias_redes::Rede::Nenhuma { "REDES".into() } else { atual.nome().to_uppercase() }, atual != crate::guias_redes::Rede::Nenhuma)).width(90.0).show_ui(ui, |ui| {
+            for r in crate::guias_redes::Rede::TODAS {
+                ui.selectable_value(&mut self.guia_rede, r, r.nome());
+            }
+        })
+        .response
+        .on_hover_text("Mostra onde a interface do Reels, TikTok ou Shorts cobre o vídeo vertical");
     }
 }
 

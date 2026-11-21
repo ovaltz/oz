@@ -575,6 +575,122 @@ fn neon_piscando() -> String {
     t.fim()
 }
 
+// ------------------------------------------------------------------ estilo Reels (curtos e diretos)
+
+/// Glitch curto (picos de distorção e aberração de cor) na entrada e na saída.
+fn glitch_curto(t: &mut Tx, nome: &str, ate: f64) {
+    let g = t.efeito(nome, "ec.vr.digitalglitch");
+    t.param_anim(nome, g, "masterAmplitude", &[(0.0, V::S(90.0)), (ate * 0.5, V::S(60.0)), (ate, V::S(0.0)), (TOTAL - 10.0, V::S(0.0)), (TOTAL - 5.0, V::S(80.0))], C::Seco);
+    t.param_anim(nome, g, "distortionEvolution", &[(0.0, V::S(0.0)), (TOTAL, V::S(1440.0))], C::Linear);
+    let c = t.efeito(nome, "ec.vr.chromaticaberrations");
+    t.param_anim(nome, c, "aberrationRed", &[(0.0, V::S(24.0)), (ate, V::S(0.0)), (TOTAL - 10.0, V::S(0.0)), (TOTAL - 5.0, V::S(24.0))], C::Seco);
+    t.param_anim(nome, c, "aberrationBlue", &[(0.0, V::S(-24.0)), (ate, V::S(0.0)), (TOTAL - 10.0, V::S(0.0)), (TOTAL - 5.0, V::S(-24.0))], C::Seco);
+}
+
+/// A frase inteira desliza da esquerda e assenta.
+fn da_esquerda() -> String {
+    let mut t = Tx::novo();
+    titulo(&mut t, "Vem da esquerda", 120.0, "Bold");
+    t.por_parte("Título", 0.0, &cfg(Unidade::Linha, Efeito::Aparecer, Partes { opacidade: 0.0, x: -4.0, ..Partes::NADA }, 0.0, 14.0, Ordem::Esquerda, CurvaParte::Chegada));
+    t.saida("Título", 10.0, 0.0);
+    t.fim()
+}
+
+/// Cada palavra chega da esquerda, uma depois da outra.
+fn palavras_da_esquerda() -> String {
+    let mut t = Tx::novo();
+    titulo(&mut t, "Uma palavra por vez", 110.0, "Bold");
+    t.por_parte("Título", 0.0, &cfg(Unidade::Palavra, Efeito::Aparecer, Partes { opacidade: 0.0, x: -1.2, ..Partes::NADA }, 5.0, 10.0, Ordem::Esquerda, CurvaParte::Chegada));
+    t.saida("Título", 10.0, 0.0);
+    t.fim()
+}
+
+/// Cada palavra sobe de baixo.
+fn palavras_de_baixo() -> String {
+    let mut t = Tx::novo();
+    titulo(&mut t, "Sobe palavra por palavra", 105.0, "Bold");
+    t.por_parte("Título", 0.0, &cfg(Unidade::Palavra, Efeito::Subir, Partes { opacidade: 0.0, y: 0.9, ..Partes::NADA }, 5.0, 10.0, Ordem::Esquerda, CurvaParte::Chegada));
+    t.saida("Título", 10.0, -30.0);
+    t.fim()
+}
+
+/// Letras surgem rápidas e fora de ordem, como um código sendo decifrado.
+fn decodificar() -> String {
+    let mut t = Tx::novo();
+    titulo(&mut t, "DECIFRANDO", 140.0, "Bold");
+    t.mudar_texto("Título", |x| x.espacamento = 15.0);
+    t.por_parte("Título", 0.0, &cfg(Unidade::Letra, Efeito::Aparecer, Partes { opacidade: 0.0, escala: 160.0, ..Partes::NADA }, 1.5, 2.0, Ordem::Aleatoria, CurvaParte::Linear));
+    let c = t.efeito("Título", "ec.vr.chromaticaberrations");
+    t.param_anim("Título", c, "aberrationRed", &[(0.0, V::S(14.0)), (20.0, V::S(0.0))], C::Seco);
+    t.saida("Título", 8.0, 0.0);
+    t.fim()
+}
+
+/// Cada palavra sai do desfoque.
+fn desfoque_por_palavra() -> String {
+    let mut t = Tx::novo();
+    titulo(&mut t, "Sai do desfoque", 115.0, "SemiBold");
+    t.por_parte("Título", 0.0, &cfg(Unidade::Palavra, Efeito::Desfocar, Partes { opacidade: 0.0, desfoque: 0.4, ..Partes::NADA }, 5.0, 12.0, Ordem::Esquerda, CurvaParte::Suave));
+    t.saida("Título", 10.0, 0.0);
+    t.fim()
+}
+
+/// Cada letra chega grande e encolhe até o lugar.
+fn escala_por_letra() -> String {
+    let mut t = Tx::novo();
+    titulo(&mut t, "IMPACTO", 150.0, "Black");
+    t.por_parte("Título", 0.0, &cfg(Unidade::Letra, Efeito::Escalar, Partes { opacidade: 0.0, escala: 260.0, ..Partes::NADA }, 2.0, 8.0, Ordem::Esquerda, CurvaParte::Chegada));
+    t.saida("Título", 10.0, 0.0);
+    t.fim()
+}
+
+/// Letras aparecem fora de ordem com glitch.
+fn glitch_por_letra() -> String {
+    let mut t = Tx::novo();
+    titulo(&mut t, "GLITCH", 160.0, "Black");
+    t.por_parte("Título", 0.0, &cfg(Unidade::Letra, Efeito::Aparecer, Partes { opacidade: 0.0, x: 0.3, ..Partes::NADA }, 2.0, 1.0, Ordem::Aleatoria, CurvaParte::Linear));
+    glitch_curto(&mut t, "Título", 16.0);
+    t.saida("Título", 6.0, 0.0);
+    t.fim()
+}
+
+/// Palavras entram uma a uma com glitch.
+fn glitch_por_palavra() -> String {
+    let mut t = Tx::novo();
+    titulo(&mut t, "Erro no sistema", 120.0, "Bold");
+    t.por_parte("Título", 0.0, &cfg(Unidade::Palavra, Efeito::Aparecer, Partes { opacidade: 0.0, x: -0.3, ..Partes::NADA }, 5.0, 1.0, Ordem::Esquerda, CurvaParte::Linear));
+    glitch_curto(&mut t, "Título", 18.0);
+    t.saida("Título", 6.0, 0.0);
+    t.fim()
+}
+
+/// Letras acendem uma a uma, só na opacidade.
+fn opacidade_por_letra() -> String {
+    let mut t = Tx::novo();
+    titulo(&mut t, "Acendendo", 140.0, "Medium");
+    t.por_parte("Título", 0.0, &cfg(Unidade::Letra, Efeito::Aparecer, Partes { opacidade: 0.0, ..Partes::NADA }, 2.0, 8.0, Ordem::Esquerda, CurvaParte::Suave));
+    t.saida("Título", 10.0, 0.0);
+    t.fim()
+}
+
+/// Letras chegam esticadas na horizontal e encolhem até a forma certa.
+fn esticar_por_letra() -> String {
+    let mut t = Tx::novo();
+    titulo(&mut t, "ESTICA", 150.0, "Black");
+    t.por_parte("Título", 0.0, &cfg(Unidade::Letra, Efeito::Escalar, Partes { opacidade: 0.0, largura: 450.0, ..Partes::NADA }, 2.0, 10.0, Ordem::Esquerda, CurvaParte::Chegada));
+    t.saida("Título", 10.0, 0.0);
+    t.fim()
+}
+
+/// Palavras chegam esticadas e se ajustam.
+fn esticar_por_palavra() -> String {
+    let mut t = Tx::novo();
+    titulo(&mut t, "Estica cada palavra", 110.0, "Black");
+    t.por_parte("Título", 0.0, &cfg(Unidade::Palavra, Efeito::Escalar, Partes { opacidade: 0.0, largura: 350.0, ..Partes::NADA }, 5.0, 10.0, Ordem::Esquerda, CurvaParte::Chegada));
+    t.saida("Título", 10.0, 0.0);
+    t.fim()
+}
+
 /// Os presets do pack, por letra, por palavra, por linha e de impacto.
 pub fn presets() -> Vec<(&'static str, String)> {
     vec![
@@ -596,6 +712,17 @@ pub fn presets() -> Vec<(&'static str, String)> {
         ("Título Glitch", titulo_glitch()),
         ("Contorno que Enche", contorno_que_enche()),
         ("Neon Piscando", neon_piscando()),
+        ("Da Esquerda", da_esquerda()),
+        ("Palavras da Esquerda", palavras_da_esquerda()),
+        ("Palavras de Baixo", palavras_de_baixo()),
+        ("Decodificar", decodificar()),
+        ("Desfoque por Palavra", desfoque_por_palavra()),
+        ("Escala por Letra", escala_por_letra()),
+        ("Glitch por Letra", glitch_por_letra()),
+        ("Glitch por Palavra", glitch_por_palavra()),
+        ("Opacidade por Letra", opacidade_por_letra()),
+        ("Esticar por Letra", esticar_por_letra()),
+        ("Esticar por Palavra", esticar_por_palavra()),
     ]
 }
 
