@@ -98,6 +98,46 @@ fn ambiente_uv(p: &Pastas) -> Vec<(String, String)> {
 /// `pkg_resources` ele vira `None` em silêncio e a voz falha ao gerar (BUG-0024).
 const CONFERIR_PERTH: &str = "import perth, sys; sys.exit(0 if perth.PerthImplicitWatermarker else \"o marca-d'água (perth) não carregou\")";
 
+/// O `python` do Python 3.11 que o uv baixou para a pasta do app, pela pasta com a versão
+/// completa (`cpython-3.11.18-…`), sem passar pelo atalho `cpython-3.11-…` (BUG-0023).
+pub fn python_baixado(p: &Pastas) -> Option<PathBuf> {
+    let exe = if cfg!(windows) {
+        "python.exe"
+    } else {
+        "bin/python3"
+    };
+    let mut achados: Vec<PathBuf> = std::fs::read_dir(p.pythons())
+        .ok()?
+        .flatten()
+        .filter(|e| {
+            let n = e.file_name().to_string_lossy().to_string();
+            // "cpython-3.11.18-…": tem a versão de correção (o atalho é só "cpython-3.11-…").
+            n.strip_prefix("cpython-3.11.")
+                .is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit()))
+        })
+        .map(|e| e.path().join(exe))
+        .filter(|py| py.is_file())
+        .collect();
+    achados.sort();
+    achados.pop()
+}
+
+/// O mesmo "Preparando o Python da voz", mas com o caminho do Python em vez da versão.
+pub fn passo_venv_com(p: &Pastas, python: &Path) -> Passo {
+    Passo {
+        titulo: "Preparando o Python da voz".into(),
+        programa: p.uv(),
+        args: vec![
+            "venv".into(),
+            "--python".into(),
+            python.display().to_string(),
+            "--allow-existing".into(),
+            p.ambiente().display().to_string(),
+        ],
+        ambiente: ambiente_uv(p),
+    }
+}
+
 /// Passos depois de o `uv` estar na pasta.
 pub fn passos(p: &Pastas) -> Vec<Passo> {
     let amb = p.ambiente().display().to_string();
@@ -386,7 +426,16 @@ pub fn instalar(
     instalar_uv(p)?;
     for (i, passo) in ps.iter().enumerate() {
         ao_andar(i + 2, total, &passo.titulo);
-        rodar(passo, |_| {})?;
+        match rodar(passo, |_| {}) {
+            Ok(()) => {}
+            // BUG-0023: num app empacotado (MSIX) o atalho "cpython-3.11-…" que o uv cria aponta
+            // para o AppData real, que está vazio. O Python em si foi baixado; usa ele direto.
+            Err(e) if i == 0 => match python_baixado(p) {
+                Some(py) => rodar(&passo_venv_com(p, &py), |_| {})?,
+                None => return Err(e),
+            },
+            Err(e) => return Err(e),
+        }
     }
     ao_andar(total, total, "Baixando o modelo de voz (uns 3,2 GB)");
     baixar_modelo(aria2c, pasta_modelos_voz, |_| {})?;
@@ -602,6 +651,50 @@ mod testes {
                 Some("only-managed")
             );
         }
+    }
+
+    /// BUG-0023 (2ª parte): com o atalho do uv quebrado, acha o Python baixado pela pasta com
+    /// a versão completa e cria o ambiente com ele.
+    #[test]
+    fn acha_o_python_baixado_sem_o_atalho() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Pastas::em(dir.path());
+        assert_eq!(python_baixado(&p), None);
+        let exe = if cfg!(windows) {
+            "python.exe"
+        } else {
+            "bin/python3"
+        };
+        // O atalho "cpython-3.11-…" quebrado (pasta vazia) não conta.
+        std::fs::create_dir_all(p.pythons().join("cpython-3.11-windows-x86_64-none")).unwrap();
+        let certo = p
+            .pythons()
+            .join("cpython-3.11.18-windows-x86_64-none")
+            .join(exe);
+        std::fs::create_dir_all(certo.parent().unwrap()).unwrap();
+        std::fs::write(&certo, "").unwrap();
+        // Outra versão do Python não serve.
+        let outro = p
+            .pythons()
+            .join("cpython-3.12.9-windows-x86_64-none")
+            .join(exe);
+        std::fs::create_dir_all(outro.parent().unwrap()).unwrap();
+        std::fs::write(&outro, "").unwrap();
+        assert_eq!(python_baixado(&p), Some(certo.clone()));
+        let passo = passo_venv_com(&p, &certo);
+        assert_eq!(passo.programa, p.uv());
+        assert_eq!(
+            passo.args[0..3],
+            [
+                "venv".to_string(),
+                "--python".into(),
+                certo.display().to_string()
+            ]
+        );
+        assert_eq!(
+            passo.args.last().unwrap(),
+            &p.ambiente().display().to_string()
+        );
     }
 
     /// BUG-0024: o resemble-perth precisa do pkg_resources (setuptools < 81), e a instalação só

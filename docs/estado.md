@@ -1,6 +1,12 @@
 # Estado do projeto
 
-> Atualizado em: 2026-11-21 · por: Claude Code (OZ AI Studio retomado: roteiro em cenas)
+> Atualizado em: 2026-11-21 · por: Claude Code no PC (BUG-0023 corrigido; desenvolvimento passa a ser no PC)
+
+- **21/11 (noite):** o dono aprovou a ordem de 7 fases (`docs/decisoes.md`) e o trabalho passou
+  para o Claude Code no PC (a sessão da nuvem parou). **Fase 1:** BUG-0023 corrigido e conferido
+  (voz instala em `%APPDATA%\com.oz.aistudio` e fala). Falta o dono testar na tela: Início,
+  Salvar/Ctrl+S, Ctrl+Enter (`docs/testes/oz-ai-studio-fase3.md`) e o roteiro em cenas
+  (`docs/testes/oz-ai-studio-roteiro.md`).
 
 ## Novo app do Studio: OZ AI Studio, agregador de IA (15/11) — RETOMADO pelo dono em 21/11
 

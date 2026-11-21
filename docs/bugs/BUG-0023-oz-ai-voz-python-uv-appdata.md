@@ -1,6 +1,6 @@
-# BUG-0023 — OZ AI Studio: instalar a voz falha em "Preparando o Python da voz"
+﻿# BUG-0023 — OZ AI Studio: instalar a voz falha em "Preparando o Python da voz"
 
-- **Status:** corrigido (falta conferir no PC)
+- **Status:** corrigido (conferido no PC em 2026-11-21)
 - **Aberto em:** 2026-11-16 · por: dono (no app) e PC (terminal)
 - **Corrigido em:** 2026-11-16 · por: sessão da nuvem
 - **Módulo:** outro (voz / instalação)
@@ -47,3 +47,9 @@ Confirmada: o uv usava a pasta global `%APPDATA%\uv\python`, redirecionada em pr
 ## Tentativas que não funcionaram
 
 ## Correção
+
+## Tentativas que não funcionaram (2ª rodada)
+- Só mudar `UV_PYTHON_INSTALL_DIR` para `<dados do app>\voz\python`: no PC o app ainda está em `AppData\Roaming` e o atalho `cpython-3.11-…` continuou apontando para o caminho real vazio (relatório `2026-11-16-0954-pc.md`).
+
+## Correção (2ª rodada, 2026-11-21, Claude do PC)
+Se `uv venv --python 3.11` falhar, o motor procura o Python baixado pela pasta com a versão completa (`voz\python\cpython-3.11.18-…\python.exe`, que o próprio processo enxerga) e roda `uv venv --python <esse caminho>`, sem depender do atalho. Teste: `voz::testes::acha_o_python_baixado_sem_o_atalho`. Conferido no PC: `oz-ai voz-instalar "%APPDATA%\com.oz.aistudio"` instalou os 6 passos em 630 s e `oz-ai falar` gerou o áudio em 61 s.
