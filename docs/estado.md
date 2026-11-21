@@ -10,7 +10,8 @@
   adicionar Krea 2 Turbo, Qwen-Image 2.1 Turbo, LTX-2.3, Stable Audio 3 e MiniMax Music 3 à Loja?
   **Rumo novo decidido pelo dono** (ver `docs/decisoes.md` 16/11 e `docs/testes/relatorios/2026-11-16-1010-pc.md`):
   próximo é decidir o vídeo (MiniMax H3 GGUF, pedido `0954-pc.md`), depois sites/protótipos pelo chat.
-  Registrado para depois: DeepSeek V4 como opção de cérebro do chat (ver `docs/decisoes.md`).
+  Registrado para depois (ver `docs/decisoes.md`): DeepSeek V4, Gemini, orquestração (comandante/executor/revisor),
+  IA local na Loja e FLUX 3 Image Klein.
   A verificação automática de hora em hora foi desligada. — fase de ideia e protótipo
 
 - Decisões em `docs/decisoes.md` (2026-11-15); desenho em `docs/ideias/agregador-de-ia.md`;
