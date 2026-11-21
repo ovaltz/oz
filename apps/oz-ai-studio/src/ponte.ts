@@ -362,3 +362,11 @@ export async function abrirProjeto(nome: string): Promise<void> {
 
 export const ouvirRoteiro = (fn: (r: import("./projeto").Roteiro) => void) =>
   ouvir<import("./projeto").Roteiro>("roteiro", fn);
+
+/** Textos prontos (descrição, post, títulos…) escritos pelo chat: viram uma nota. */
+export interface TextosProntos {
+  titulo: string;
+  texto: string;
+}
+
+export const ouvirTextos = (fn: (t: TextosProntos) => void) => ouvir<TextosProntos>("textos", fn);

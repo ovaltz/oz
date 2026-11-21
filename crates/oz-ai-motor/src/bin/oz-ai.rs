@@ -169,6 +169,7 @@ fn main() -> ExitCode {
         }
         ["baixar", id, pasta] => return baixar_pacote(id, Path::new(pasta)),
         ["chat", modelo, mensagem] => return chat(modelo, mensagem),
+        ["chat-ferramentas", modelo, mensagem] => return chat_ferramentas(modelo, mensagem),
         ["aria2"] => return achar_ou_instalar_aria2(None),
         ["aria2", pasta] => return achar_ou_instalar_aria2(Some(Path::new(pasta))),
         ["comfy-testar", pasta] => return testar_comfy(Path::new(pasta)),
@@ -246,6 +247,73 @@ fn achar_ou_instalar_aria2(dados: Option<&Path>) -> ExitCode {
         }
         Err(e) => {
             eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Chat igual ao do app (memória vazia + ferramentas), mostrando as ferramentas pedidas.
+fn chat_ferramentas(modelo: &str, mensagem: &str) -> ExitCode {
+    let msgs = [cerebro::Mensagem {
+        papel: cerebro::Papel::Pessoa,
+        texto: mensagem.to_string(),
+    }];
+    let sistema = oz_ai_motor::memoria::prompt_sistema("", "(tela vazia)");
+    let mostrar = |t: &str| {
+        use std::io::Write;
+        print!("{t}");
+        let _ = std::io::stdout().flush();
+    };
+    let r = if let Some(local) = modelo.strip_prefix("local:") {
+        oz_ai_motor::cerebro_local::garantir_ligado(oz_ai_motor::cerebro_local::ENDERECO_PADRAO);
+        let pedido = oz_ai_motor::cerebro_local::montar_pedido(
+            local,
+            &sistema,
+            &msgs,
+            Some(&cerebro::ferramentas()),
+            true,
+        );
+        oz_ai_motor::cerebro_local::conversar(
+            oz_ai_motor::cerebro_local::ENDERECO_PADRAO,
+            &pedido,
+            mostrar,
+        )
+    } else {
+        let Ok(chave) = std::env::var("ANTHROPIC_API_KEY") else {
+            eprintln!("Defina ANTHROPIC_API_KEY ou use local:<modelo>.");
+            return ExitCode::FAILURE;
+        };
+        let m = match modelo {
+            "opus" => cerebro::Modelo::Opus,
+            "haiku" => cerebro::Modelo::Haiku,
+            _ => cerebro::Modelo::Sonnet,
+        };
+        let pedido = cerebro::com_ferramentas(cerebro::montar_pedido(m, &sistema, &msgs, true));
+        cerebro::conversar(cerebro::URL, &chave, &pedido, mostrar)
+    };
+    match r {
+        Ok(r) => {
+            println!("\n[{}]", r.modelo);
+            for f in &r.ferramentas {
+                println!(
+                    "ferramenta: {} {}",
+                    f.nome,
+                    f.entrada
+                        .as_ref()
+                        .map(|e| serde_json::to_string_pretty(e).unwrap_or_default())
+                        .unwrap_or_else(|| "(entrada quebrada)".into())
+                );
+                if f.nome == "escrever_textos" {
+                    match oz_ai_motor::textos::validar_pedido(f.entrada.as_ref()) {
+                        Ok(t) => println!("--- {}\n{}", t.titulo_do_bloco(), t.texto_do_bloco()),
+                        Err(e) => println!("(recusado: {e})"),
+                    }
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("\n{e}");
             ExitCode::FAILURE
         }
     }

@@ -33,6 +33,7 @@ import {
   ouvirDownload,
   ouvirGeracao,
   ouvirRoteiro,
+  ouvirTextos,
   salvarTela,
   urlDoArquivo,
 } from "./ponte";
@@ -126,6 +127,18 @@ function Tela({ nomeProjeto, aoVoltar }: { nomeProjeto: string; aoVoltar: () => 
     });
     return () => void parar.then((f) => f());
   }, [screenToFlowPosition, setBlocos, setLigacoes]);
+
+  // Textos prontos escritos pelo chat (descrição, post, títulos…): uma nota com as versões.
+  useEffect(() => {
+    const parar = ouvirTextos((t) => {
+      const centro = screenToFlowPosition({ x: window.innerWidth / 2 + 120, y: window.innerHeight / 2 - 120 });
+      setBlocos((b) => [
+        ...b,
+        { id: novoId("texto"), type: "bloco", position: posicaoLivre(b.map((x) => x.position), centro), data: { tipo: "nota", titulo: t.titulo, texto: t.texto } },
+      ]);
+    });
+    return () => void parar.then((f) => f());
+  }, [screenToFlowPosition, setBlocos]);
 
   // Imagem pedida pelo chat: nasce um bloco "gerando…" e ele se completa quando o ComfyUI termina.
   useEffect(() => {

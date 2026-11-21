@@ -4,7 +4,7 @@
 
 use oz_ai_motor::{
     aria2, cerebro, cerebro_local, cofre, comfy, comfy_api, config::Config, download, geracao,
-    loja, maquina, memoria, pasta_modelos, projetos, roteiro, tela, voz,
+    loja, maquina, memoria, pasta_modelos, projetos, roteiro, tela, textos, voz,
 };
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -571,6 +571,36 @@ fn chat_enviar(
                 }
                 continue;
             }
+            if chamada.nome == "escrever_textos" {
+                match textos::validar_pedido(chamada.entrada.as_ref()) {
+                    Ok(t) => {
+                        let _ = textos::salvar(&pasta, &t);
+                        anotacoes.push(t.anotacao());
+                        if resposta.texto.trim().is_empty() {
+                            avisar(
+                                Some(format!("\"{}\" na tela.", t.titulo_do_bloco())),
+                                None,
+                                false,
+                                None,
+                            );
+                        }
+                        let _ = app.emit(
+                            "textos",
+                            EventoTextos {
+                                titulo: t.titulo_do_bloco(),
+                                texto: t.texto_do_bloco(),
+                            },
+                        );
+                    }
+                    Err(e) => avisar(
+                        Some(format!("\n(Não consegui montar o texto: {e})")),
+                        None,
+                        false,
+                        None,
+                    ),
+                }
+                continue;
+            }
             let pedido = match chamada.nome.as_str() {
                 "gerar_imagem" => {
                     geracao::validar_pedido_imagem(chamada.entrada.as_ref()).map(Pedido::Imagem)
@@ -637,6 +667,13 @@ fn chat_enviar(
         }
     });
     Ok(())
+}
+
+/// Textos prontos para a tela: vira uma nota.
+#[derive(Clone, Serialize)]
+struct EventoTextos {
+    titulo: String,
+    texto: String,
 }
 
 // ---------- Geração de imagem pedida pelo chat ----------

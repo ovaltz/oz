@@ -35,9 +35,9 @@ fn limpar(s: &str, max: usize) -> String {
 
 /// Confere o pedido vindo do chat. Cenas vazias são descartadas.
 pub fn validar_pedido(entrada: Option<&Value>) -> Result<Roteiro, String> {
-    let entrada = entrada.ok_or("o pedido veio quebrado")?;
+    let entrada = crate::cerebro::desembrulhar(entrada).ok_or("o pedido veio quebrado")?;
     let r: Roteiro =
-        serde_json::from_value(entrada.clone()).map_err(|e| format!("pedido inválido: {e}"))?;
+        serde_json::from_value(entrada).map_err(|e| format!("pedido inválido: {e}"))?;
     let cenas: Vec<Cena> = r
         .cenas
         .into_iter()
@@ -143,6 +143,16 @@ mod testes {
         assert!(validar_pedido(None).is_err());
         assert!(validar_pedido(Some(&json!({"titulo":"x","ideia":"","cenas":[]}))).is_err());
         assert!(validar_pedido(Some(&json!({"titulo":"x"}))).is_err());
+    }
+
+    #[test]
+    fn aceita_cenas_mandadas_como_texto() {
+        let r = validar_pedido(Some(&json!({
+            "titulo": "x", "ideia": "",
+            "cenas": "[{\"titulo\":\"a\",\"texto\":\"t\",\"visual\":\"v\"}]"
+        })))
+        .unwrap();
+        assert_eq!(r.cenas.len(), 1);
     }
 
     #[test]

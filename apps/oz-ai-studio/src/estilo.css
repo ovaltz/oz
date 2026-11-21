@@ -141,7 +141,15 @@ button, input, textarea { font: inherit; color: inherit; }
 }
 .bloco:hover .bloco-excluir, .bloco.selecionado .bloco-excluir { opacity: 1; }
 .bloco-excluir:hover { background: #2a2a30; color: var(--texto); }
-.nota-topo { padding: 6px 6px 0 12px; color: #c9b98a; cursor: grab; }
+.nota-topo { padding: 6px 6px 0 12px; color: #c9b98a; cursor: grab; gap: 4px; }
+.nota-topo > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bloco-copiar {
+  height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent;
+  color: #c9b98a; font: inherit; font-size: 11px; cursor: pointer; opacity: 0;
+  transition: opacity 120ms ease-out, background-color 120ms ease-out;
+}
+.bloco:hover .bloco-copiar, .bloco.selecionado .bloco-copiar { opacity: 1; }
+.bloco-copiar:hover { background: rgba(201, 185, 138, 0.14); }
 .bloco.nota .bloco-excluir { color: #c9b98a; }
 .bloco.nota textarea { padding-top: 4px; }
 

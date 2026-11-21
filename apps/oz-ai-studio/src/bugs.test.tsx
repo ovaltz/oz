@@ -29,6 +29,35 @@ function TelaDeTeste({ iniciais }: { iniciais: Node<DadosBloco>[] }) {
   );
 }
 
+describe("nota com texto pronto", () => {
+  it("mostra o título e copia o texto", async () => {
+    let copiado = "";
+    Object.assign(navigator, { clipboard: { writeText: async (t: string) => void (copiado = t) } });
+    render(
+      <ReactFlowProvider>
+        <TelaDeTeste
+          iniciais={[{ id: "n1", type: "bloco", position: { x: 0, y: 0 }, data: { tipo: "nota", titulo: "Títulos · Vídeo do urso", texto: "1. O urso que divide" } }]}
+        />
+      </ReactFlowProvider>,
+    );
+    expect(screen.getByText("Títulos · Vídeo do urso")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Copiar texto"));
+    });
+    expect(copiado).toBe("1. O urso que divide");
+    expect(screen.getByText("Copiado")).toBeTruthy();
+  });
+
+  it("nota vazia não mostra o botão de copiar", () => {
+    render(
+      <ReactFlowProvider>
+        <TelaDeTeste iniciais={[{ id: "n2", type: "bloco", position: { x: 0, y: 0 }, data: { tipo: "nota", titulo: "Nota", texto: "" } }]} />
+      </ReactFlowProvider>,
+    );
+    expect(screen.queryByLabelText("Copiar texto")).toBeNull();
+  });
+});
+
 describe("BUG-0016: excluir nota", () => {
   it("a nota tem um botão de excluir que tira ela da tela", async () => {
     render(

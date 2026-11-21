@@ -23,6 +23,27 @@ const ROTULO: Record<DadosBloco["tipo"], string> = {
   arquivo: "Arquivo",
 };
 
+/** Copia o texto da nota (para colar no YouTube, Instagram…); mostra "Copiado" por um instante. */
+function Copiar({ texto }: { texto: string }) {
+  const [ok, setOk] = useState(false);
+  if (!texto.trim()) return null;
+  return (
+    <button
+      className="bloco-copiar nodrag"
+      aria-label="Copiar texto"
+      title="Copiar texto"
+      onClick={() => {
+        void navigator.clipboard?.writeText(texto).then(() => {
+          setOk(true);
+          setTimeout(() => setOk(false), 1200);
+        });
+      }}
+    >
+      {ok ? "Copiado" : "Copiar"}
+    </button>
+  );
+}
+
 /** Botão de excluir do bloco. Excluir também tira as ligações dele. */
 function Excluir({ id }: { id: string }) {
   const { deleteElements } = useReactFlow();
@@ -41,7 +62,8 @@ export function BlocoOZ({ id, data, selected }: NodeProps<Bloco>) {
     return (
       <div className={`bloco nota${selected ? " selecionado" : ""}`}>
         <div className="bloco-topo nota-topo">
-          <span>Nota</span>
+          <span title={data.titulo}>{data.titulo || "Nota"}</span>
+          <Copiar texto={data.texto ?? ""} />
           <Excluir id={id} />
         </div>
         <textarea

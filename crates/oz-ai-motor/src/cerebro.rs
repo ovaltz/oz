@@ -213,6 +213,35 @@ pub struct Chamada {
 
 /// Ferramentas que o assistente pode usar. A entrada é conferida no app antes de executar.
 pub fn ferramentas() -> Value {
+    let tipos: Vec<&str> = crate::textos::TIPOS.iter().map(|t| t.0).collect();
+    let mut lista = ferramentas_de_midia();
+    lista.as_array_mut().unwrap().push(json!({
+        "name": "escrever_textos",
+        "description": format!(
+            "Escreve TEXTOS PRONTOS para publicar (descrição do YouTube, post, títulos, anúncio, legenda, e-mail) e coloca numa nota na tela. Use quando a pessoa pedir qualquer um desses textos, ou depois de um roteiro aprovado ('agora a descrição e o post'). Escreva no idioma da pessoa, com o tom e o público da memória do projeto; aproveite o roteiro e as notas da tela. Faça 3 variações quando fizer sentido escolher (títulos: 5 a 10). Regras de cada tipo:\n{}",
+            crate::textos::regras()
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "tipo": { "type": "string", "enum": tipos },
+                "titulo": { "type": "string", "description": "Assunto curto, em português, para o nome do bloco." },
+                "variacoes": {
+                    "type": "array",
+                    "description": "As versões do texto, prontas para copiar (1 a 10).",
+                    "items": { "type": "string" }
+                }
+            },
+            "required": ["tipo", "titulo", "variacoes"],
+            "additionalProperties": false
+        },
+        "strict": true,
+        "eager_input_streaming": true
+    }));
+    lista
+}
+
+fn ferramentas_de_midia() -> Value {
     json!([{
         "name": "gerar_imagem",
         "description": "Gera UMA imagem na tela infinita do projeto, com o modelo de imagem instalado (Z-Image Turbo). Use quando a pessoa pedir uma imagem ou aprovar uma ideia visual. Escreva a descrição em inglês, detalhada (assunto, ambiente, luz, estilo, enquadramento), respeitando a memória e o guia de estilo do projeto.",
@@ -309,6 +338,27 @@ pub fn ferramentas() -> Value {
         "strict": true,
         "eager_input_streaming": true
     }])
+}
+
+/// Conserta a entrada de uma ferramenta: modelos locais pequenos às vezes mandam uma lista ou um
+/// objeto como texto (`"variacoes": "[\"a\", \"b\"]"`). Campos assim são lidos de volta como JSON.
+pub fn desembrulhar(entrada: Option<&Value>) -> Option<Value> {
+    let mut v = entrada?.clone();
+    if let Some(obj) = v.as_object_mut() {
+        for campo in obj.values_mut() {
+            if let Some(s) = campo.as_str() {
+                let t = s.trim();
+                if (t.starts_with('[') && t.ends_with(']'))
+                    || (t.starts_with('{') && t.ends_with('}'))
+                {
+                    if let Ok(lido) = serde_json::from_str::<Value>(t) {
+                        *campo = lido;
+                    }
+                }
+            }
+        }
+    }
+    Some(v)
 }
 
 /// Acrescenta as ferramentas ao pedido.
@@ -557,6 +607,20 @@ mod testes {
         assert_eq!(f[2]["name"], "gerar_musica");
         assert_eq!(f[3]["name"], "escrever_roteiro");
         assert_eq!(f[4]["name"], "gerar_voz");
+        assert_eq!(f[5]["name"], "escrever_textos");
+        assert!(
+            f[5]["description"]
+                .as_str()
+                .unwrap()
+                .contains("descricao_youtube")
+        );
+        assert_eq!(
+            f[5]["input_schema"]["properties"]["tipo"]["enum"]
+                .as_array()
+                .unwrap()
+                .len(),
+            8
+        );
         let idiomas = f[4]["input_schema"]["properties"]["idioma"]["enum"]
             .as_array()
             .unwrap();
