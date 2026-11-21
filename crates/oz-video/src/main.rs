@@ -39,12 +39,18 @@ mod receitas_clipe;
 mod guias_redes;
 mod sons;
 mod fontes_embutidas;
+mod fila_export;
 mod tema;
 mod transcricao;
 mod visor;
 
 fn main() -> eframe::Result {
     fontes_embutidas::preparar();
+    // `--fila`: o trabalhador da fila de exportação (sem janela), ver fila_export
+    if std::env::args().any(|a| a == "--fila") {
+        fila_export::executar_trabalhador();
+        return Ok(());
+    }
     let opcoes = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_title("oz vídeo").with_inner_size([1440.0, 900.0]).with_min_inner_size([1100.0, 680.0]).with_drag_and_drop(true),
         ..Default::default()

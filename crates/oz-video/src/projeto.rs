@@ -127,7 +127,7 @@ pub fn salvar(s: &mut Session, caminho: &Path) -> Result<PathBuf, String> {
 }
 
 /// Copia para `pasta` os motions usados que estão fora dela e aponta a timeline para as cópias.
-fn guardar_motions(s: &mut Session, pasta: &Path) -> Result<(), String> {
+pub(crate) fn guardar_motions(s: &mut Session, pasta: &Path) -> Result<(), String> {
     let fora: Vec<(filmcraft_project::ItemId, PathBuf)> = s
         .project
         .items

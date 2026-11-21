@@ -57,6 +57,7 @@ mod curva_ui;
 mod barra_timeline;
 mod batidas_ui;
 mod movimentos_ui;
+mod fila_ui;
 
 /// Documentos\OZ Vídeo (onde nascem os projetos e mora a biblioteca de sons).
 pub(crate) fn pasta_projetos_padrao() -> Option<std::path::PathBuf> {
@@ -1221,6 +1222,7 @@ impl eframe::App for OzVideo {
         }
         self.guardar_layout(&ctx);
         self.janela_exportar(&ctx);
+        self.janela_fila(&ctx);
         self.janela_legendas(&ctx);
         self.janela_analise(&ctx);
         self.janela_ia(&ctx);
@@ -1260,6 +1262,7 @@ impl OzVideo {
                 if botao_pilula(ui, "Exportar", true, None).on_hover_text("Ctrl+M").clicked() {
                     self.abrir_exportar();
                 }
+                self.botao_fila(ui);
                 if self.motion.is_some() {
                     if botao_pilula(ui, "Voltar à timeline", false, None).clicked() {
                         self.fechar_motion();
@@ -3212,6 +3215,11 @@ impl OzVideo {
                         let botao = egui::Button::new(egui::RichText::new("Exportar").color(FUNDO)).fill(DESTAQUE);
                         if ui.add(botao).clicked() {
                             proximo = Some(self.comecar_exportacao(&cfg));
+                        }
+                        if ui.button("Pôr na fila").on_hover_text("Renderiza em segundo plano: você continua editando, abre outro projeto ou cria um novo").clicked() {
+                            let p = self.pedido_exportacao(&cfg);
+                            self.por_na_fila(ctx, p);
+                            fechar = true;
                         }
                     });
                     if proximo.is_none() && !fechar {
@@ -5240,17 +5248,25 @@ fn gerar_pacote_after(arquivo: &str, pasta: &std::path::Path, nome: &str) -> Res
 impl OzVideo {
     /// Resolve as escolhas (cria o formato se for novo) e começa a exportar.
     fn comecar_exportacao(&mut self, cfg: &ConfigExport) -> JanelaExport {
+        let pedido = match self.pedido_exportacao(cfg) {
+            Ok(p) => p,
+            Err(e) => return JanelaExport::Falhou(e),
+        };
+        match exportar::iniciar(&mut self.sessao, &pedido) {
+            Ok(job) => JanelaExport::Andando { job },
+            Err(e) => JanelaExport::Falhou(e),
+        }
+    }
+
+    /// O pedido de exportação das escolhas da janela (cria o formato se for novo).
+    fn pedido_exportacao(&mut self, cfg: &ConfigExport) -> Result<exportar::Pedido, String> {
         let seq = match cfg.formato {
             EscolhaFormato::Existente(id) => id,
             EscolhaFormato::Novo(f) => {
-                let Some(p) = self.principal() else { return JanelaExport::Falhou("sem sequência".into()) };
-                match formatos::criar(&mut self.sessao, p, f) {
-                    Ok(id) => {
-                        self.recarregar();
-                        id
-                    }
-                    Err(e) => return JanelaExport::Falhou(e),
-                }
+                let p = self.principal().ok_or("sem sequência")?;
+                let id = formatos::criar(&mut self.sessao, p, f)?;
+                self.recarregar();
+                id
             }
         };
         let (w, h) = self.sessao.project.sequence(seq).map(|q| (q.settings.width, q.settings.height)).unwrap_or((1920, 1080));
@@ -5267,10 +5283,7 @@ impl OzVideo {
             tamanho,
             ajuste: cfg.ajuste,
         };
-        match exportar::iniciar(&mut self.sessao, &pedido) {
-            Ok(job) => JanelaExport::Andando { job },
-            Err(e) => JanelaExport::Falhou(e),
-        }
+        Ok(pedido)
     }
 }
 

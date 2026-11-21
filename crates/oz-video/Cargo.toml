@@ -39,7 +39,7 @@ rfd = "0.17"
 # painéis em abas que se arrastam e encaixam (como no Premiere/After)
 egui_dock = { version = "=0.21.1", features = ["serde"] }
 # memória total do computador (limite da memória em Configurações)
-windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] }
+windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation", "Win32_System_Threading"] }
 # som no play (o mesmo do FilmCraft)
 cpal = "0.16"
 # IA: pedido ao Claude por HTTPS (o mesmo cliente que baixa o modelo de transcrição)

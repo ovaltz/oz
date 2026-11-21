@@ -4,7 +4,7 @@ use filmcraft_engine::Session;
 use serde_json::json;
 
 /// Tipo de arquivo de saída.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TipoArquivo {
     /// MP4 H.264: abre em qualquer lugar.
     Mp4,
@@ -63,7 +63,7 @@ pub enum Resolucao {
 }
 
 /// Como o vídeo cabe num tamanho de outra proporção.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Ajuste {
     /// Mostra tudo, com barras pretas.
     Encaixar,

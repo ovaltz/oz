@@ -224,7 +224,7 @@ pub struct Item {
 /// Os sons da pasta (raiz e subpastas de um nível), em ordem de grupo e nome.
 pub fn listar(pasta: &std::path::Path) -> Vec<Item> {
     let mut v = Vec::new();
-    let mut ler = |dir: &std::path::Path, grupo: &str, v: &mut Vec<Item>| {
+    let ler = |dir: &std::path::Path, grupo: &str, v: &mut Vec<Item>| {
         let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
         let mut subs = Vec::new();
         for e in rd.flatten() {
