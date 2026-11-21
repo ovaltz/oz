@@ -57,6 +57,11 @@ mod curva_ui;
 mod barra_timeline;
 mod batidas_ui;
 mod movimentos_ui;
+
+/// Documentos\OZ Vídeo (onde nascem os projetos e mora a biblioteca de sons).
+pub(crate) fn pasta_projetos_padrao() -> Option<std::path::PathBuf> {
+    pasta_projeto::raiz_padrao()
+}
 mod animador_ui;
 mod midia_ui;
 mod copiar_colar;

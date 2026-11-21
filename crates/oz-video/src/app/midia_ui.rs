@@ -289,23 +289,7 @@ impl OzVideo {
                 }
             });
         }
-        egui::CollapsingHeader::new(egui::RichText::new("Efeitos sonoros").size(12.0).color(TEXTO_FRACO)).id_salt("sons-embutidos").show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for som in crate::sons::Som::TODOS {
-                    if ui.small_button(som.nome()).on_hover_text(format!("{} · entra no cursor", som.dica())).clicked() {
-                        match som.arquivo() {
-                            Ok(arq) => {
-                                let r = edicao::importar(&mut self.sessao, &arq.to_string_lossy(), self.cursor).map(|_| ());
-                                self.depois_de_editar(r);
-                                // vai para a pasta do projeto, como toda mídia
-                                self.organizar_midia();
-                            }
-                            Err(e) => self.aviso = Some(format!("Não consegui criar o som: {e}")),
-                        }
-                    }
-                }
-            });
-        });
+        egui::CollapsingHeader::new(egui::RichText::new("Efeitos sonoros").size(12.0).color(TEXTO_FRACO)).id_salt("sons-embutidos").show(ui, |ui| self.biblioteca_sons(ui));
         ui.add_space(8.0);
         let mut acao: Option<AcaoMidia> = None;
         let grade = ui.available_rect_before_wrap();
@@ -591,5 +575,79 @@ mod testes {
         assert_eq!(duracao_curta(regua::tick(12.4)), "0:12");
         assert_eq!(duracao_curta(regua::tick(65.0)), "1:05");
         assert_eq!(duracao_curta(regua::tick(3723.0)), "1:02:03");
+    }
+}
+
+impl OzVideo {
+    /// Biblioteca de efeitos sonoros: a pasta Documentos\OZ Vídeo\Efeitos sonoros, com os sons
+    /// que vêm no app e os que a pessoa vai pondo (subpasta = grupo). Clicou, entra no cursor.
+    fn biblioteca_sons(&mut self, ui: &mut Ui) {
+        let Some(pasta) = crate::sons::preparar_biblioteca() else {
+            ui.label(egui::RichText::new("Não achei a pasta Documentos.").small().color(TEXTO_FRACO));
+            return;
+        };
+        // a pasta é relida a cada 3 s (a pessoa pode pôr arquivos com o app aberto)
+        let id = egui::Id::new("lista-sons");
+        let agora = ui.input(|i| i.time);
+        let (lido, mut lista): (f64, Vec<crate::sons::Item>) = ui.data(|d| d.get_temp(id)).unwrap_or((-10.0, Vec::new()));
+        let mut reler = agora - lido > 3.0;
+        ui.horizontal(|ui| {
+            if ui.small_button("Abrir pasta").on_hover_text(format!("Ponha seus sons aqui (subpastas viram grupos)
+{}", pasta.display())).clicked() {
+                let _ = std::process::Command::new("explorer").arg(&pasta).spawn();
+            }
+            if ui.small_button("Adicionar sons…").on_hover_text("Copia arquivos de áudio para a biblioteca").clicked()
+                && let Some(arqs) = rfd::FileDialog::new().set_title("Adicionar sons à biblioteca").add_filter("Áudio", &["wav", "mp3", "aac", "m4a", "ogg", "flac", "opus", "aif"]).pick_files()
+            {
+                let n = crate::sons::adicionar(&pasta, &arqs);
+                self.aviso = Some(format!("{n} som(s) adicionado(s) à biblioteca."));
+                reler = true;
+            }
+        });
+        if reler {
+            lista = crate::sons::listar(&pasta);
+            ui.data_mut(|d| d.insert_temp(id, (agora, lista.clone())));
+        }
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs(3));
+        let busca_id = egui::Id::new("busca-sons");
+        let mut busca: String = ui.data(|d| d.get_temp(busca_id)).unwrap_or_default();
+        if lista.len() > 8 {
+            ui.add(egui::TextEdit::singleline(&mut busca).hint_text("Buscar som").desired_width(f32::INFINITY));
+            ui.data_mut(|d| d.insert_temp(busca_id, busca.clone()));
+        }
+        let b = busca.trim().to_lowercase();
+        let mut grupo_atual: Option<String> = None;
+        let mut escolhido: Option<std::path::PathBuf> = None;
+        let filtrados: Vec<&crate::sons::Item> = lista.iter().filter(|i| b.is_empty() || i.nome.to_lowercase().contains(&b) || i.grupo.to_lowercase().contains(&b)).collect();
+        if filtrados.is_empty() {
+            ui.label(egui::RichText::new(if lista.is_empty() { "Nenhum som ainda." } else { "Nada com esse nome." }).small().color(TEXTO_FRACO));
+        }
+        let mut k = 0;
+        while k < filtrados.len() {
+            let g = filtrados[k].grupo.clone();
+            if grupo_atual.as_ref() != Some(&g) {
+                if !g.is_empty() {
+                    ui.add_space(4.0);
+                    ui.label(egui::RichText::new(&g).size(11.0).color(TEXTO_FRACO));
+                }
+                grupo_atual = Some(g.clone());
+            }
+            ui.horizontal_wrapped(|ui| {
+                while k < filtrados.len() && filtrados[k].grupo == g {
+                    let it = filtrados[k];
+                    let dica = crate::sons::Som::TODOS.iter().find(|s| s.nome() == it.nome && it.grupo.is_empty()).map(|s| s.dica().to_string()).unwrap_or_else(|| it.arquivo.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+                    if ui.small_button(&it.nome).on_hover_text(format!("{dica} · entra no cursor")).clicked() {
+                        escolhido = Some(it.arquivo.clone());
+                    }
+                    k += 1;
+                }
+            });
+        }
+        if let Some(arq) = escolhido {
+            let r = edicao::importar(&mut self.sessao, &arq.to_string_lossy(), self.cursor).map(|_| ());
+            self.depois_de_editar(r);
+            // vai para a pasta do projeto, como toda mídia
+            self.organizar_midia();
+        }
     }
 }

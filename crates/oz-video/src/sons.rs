@@ -169,9 +169,9 @@ impl Som {
         v.iter().map(|x| (x / pico * 0.89) as f32).collect()
     }
 
-    /// O arquivo WAV do som (cria na primeira vez).
+    /// O arquivo WAV do som na biblioteca (cria se faltar).
     pub fn arquivo(self) -> Result<PathBuf, String> {
-        let pasta = pasta().ok_or("pasta de dados não encontrada")?;
+        let pasta = pasta().ok_or("pasta da biblioteca não encontrada")?;
         std::fs::create_dir_all(&pasta).map_err(|e| e.to_string())?;
         let arq = pasta.join(format!("{}.wav", self.nome()));
         if !arq.exists() {
@@ -183,11 +183,81 @@ impl Som {
     }
 }
 
-fn pasta() -> Option<PathBuf> {
+/// A biblioteca de efeitos sonoros: `Documentos\OZ Vídeo\Efeitos sonoros`. Vem com os sons
+/// embutidos e a pessoa vai colocando os dela (subpastas viram grupos).
+pub fn pasta() -> Option<PathBuf> {
     if cfg!(test) {
         return Some(std::env::temp_dir().join(format!("oz-video-sons-{}", std::process::id())));
     }
-    std::env::var("APPDATA").ok().map(|a| PathBuf::from(a).join("oz-video").join("sons"))
+    crate::app::pasta_projetos_padrao().map(|p| p.join("Efeitos sonoros"))
+}
+
+const EXTENSOES: [&str; 8] = ["wav", "mp3", "aac", "m4a", "ogg", "flac", "opus", "aif"];
+
+pub fn eh_audio(p: &std::path::Path) -> bool {
+    p.extension().and_then(|e| e.to_str()).is_some_and(|e| EXTENSOES.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// Cria a pasta e põe os sons embutidos na primeira vez (marca num arquivo oculto: se a pessoa
+/// apagar um som nosso, ele não volta sozinho).
+pub fn preparar_biblioteca() -> Option<PathBuf> {
+    let pasta = pasta()?;
+    std::fs::create_dir_all(&pasta).ok()?;
+    let marca = pasta.join(".oz-sons-1");
+    if !marca.exists() {
+        for s in Som::TODOS {
+            let _ = s.arquivo();
+        }
+        let _ = std::fs::write(&marca, b"sons embutidos do OZ Video ja gravados");
+    }
+    Some(pasta)
+}
+
+/// Um som da biblioteca: grupo (subpasta; vazio na raiz), nome e arquivo.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item {
+    pub grupo: String,
+    pub nome: String,
+    pub arquivo: PathBuf,
+}
+
+/// Os sons da pasta (raiz e subpastas de um nível), em ordem de grupo e nome.
+pub fn listar(pasta: &std::path::Path) -> Vec<Item> {
+    let mut v = Vec::new();
+    let mut ler = |dir: &std::path::Path, grupo: &str, v: &mut Vec<Item>| {
+        let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+        let mut subs = Vec::new();
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                subs.push(p);
+            } else if eh_audio(&p) {
+                let nome = p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                v.push(Item { grupo: grupo.to_string(), nome, arquivo: p });
+            }
+        }
+        subs
+    };
+    for sub in ler(pasta, "", &mut v) {
+        let g = sub.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        ler(&sub, &g, &mut v);
+    }
+    v.sort_by(|a, b| (a.grupo.to_lowercase(), a.nome.to_lowercase()).cmp(&(b.grupo.to_lowercase(), b.nome.to_lowercase())));
+    v
+}
+
+/// Copia arquivos de áudio para a biblioteca (nome livre se já existir). Devolve quantos entraram.
+pub fn adicionar(pasta: &std::path::Path, arquivos: &[PathBuf]) -> usize {
+    let _ = std::fs::create_dir_all(pasta);
+    arquivos
+        .iter()
+        .filter(|a| eh_audio(a))
+        .filter(|a| {
+            let Some(nome) = a.file_name() else { return false };
+            let alvo = crate::projeto::livre(&pasta.join(nome));
+            std::fs::copy(a, alvo).is_ok()
+        })
+        .count()
 }
 
 /// Ruído branco repetível.
@@ -235,18 +305,41 @@ mod tests {
             assert!(a.iter().all(|x| x.is_finite() && x.abs() <= 0.9), "{}", s.nome());
             let rms = (a.iter().map(|x| x * x).sum::<f32>() / a.len() as f32).sqrt();
             assert!(rms > 0.01, "{}: {rms}", s.nome());
-            let arq = s.arquivo().unwrap();
-            let b = std::fs::read(&arq).unwrap();
+            let b = wav(&a);
             assert_eq!(&b[..4], b"RIFF");
             assert_eq!(b.len(), 44 + a.len() * 2);
         }
     }
 
     #[test]
+    fn biblioteca_vem_com_os_nossos_e_aceita_os_da_pessoa() {
+        let pasta = preparar_biblioteca().unwrap();
+        let lista = listar(&pasta);
+        assert!(Som::TODOS.iter().all(|s| lista.iter().any(|i| i.nome == s.nome() && i.grupo.is_empty())));
+        // a pessoa põe um som dela numa subpasta e outro pelo "Adicionar"
+        let sub = pasta.join("Memes");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("risada.mp3"), b"x").unwrap();
+        std::fs::write(sub.join("leia-me.txt"), b"x").unwrap();
+        let fora = std::env::temp_dir().join(format!("oz-som-fora-{}.wav", std::process::id()));
+        std::fs::write(&fora, b"x").unwrap();
+        assert_eq!(adicionar(&pasta, &[fora.clone(), sub.join("leia-me.txt")]), 1);
+        let lista = listar(&pasta);
+        assert!(lista.iter().any(|i| i.grupo == "Memes" && i.nome == "risada"));
+        assert!(!lista.iter().any(|i| i.nome == "leia-me"));
+        assert!(lista.iter().any(|i| i.grupo.is_empty() && i.arquivo.file_name() == fora.file_name()));
+        // apagou um nosso: não volta sozinho
+        std::fs::remove_file(pasta.join("Pop.wav")).unwrap();
+        preparar_biblioteca();
+        assert!(!pasta.join("Pop.wav").exists());
+        let _ = std::fs::remove_file(fora);
+    }
+
+    #[test]
     fn som_entra_na_timeline_no_cursor() {
         let mut s = oz_motor::nova_sessao();
         s.execute("file.openDemoProject", serde_json::json!({})).unwrap();
-        let arq = Som::Pop.arquivo().unwrap();
+        let arq = Som::Clique.arquivo().unwrap();
         crate::edicao::importar(&mut s, &arq.to_string_lossy(), filmcraft_time::Tick(0)).unwrap();
     }
 }
