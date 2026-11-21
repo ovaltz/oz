@@ -7,6 +7,16 @@
   (voz instala em `%APPDATA%\com.oz.aistudio` e fala). **Fase 1 concluída:** o dono testou na tela
   e passou: Início e projetos, Salvar/Ctrl+S, Enter/Ctrl+Enter no chat e o roteiro em cenas
   (incl. gerar a imagem de uma cena e reabrir o app). Próximo: o dono quer ver voz e site depois.
+- **21/11: OZ AI Studio 0.1.0 PUBLICADO como Dark** (para o dono instalar em outro PC):
+  release `ozaistudio-v0.1.0` em ovaltz/oz-suite (sha E96B3976…, 4,29 MB, download conferido),
+  `apps` id `ozaistudio` (Creative · Estúdio de IA, sort 14, ícone `logos/ozaistudio_logo.png`),
+  `app_versions` 0.1.0 is_latest, `ozaistudio` em `logos/oz_dark.json` (antes do cadastro).
+  Instalador: `oz-ai-studio.iss` (`cargo tauri build --no-bundle` em apps/oz-ai-studio, depois ISCC);
+  leva o `voz\servidor_voz.py` ao lado do .exe. No PC novo o ComfyUI portátil ainda não é
+  instalado pelo app: apontar no painel Motor para um ComfyUI existente.
+- **Fase 2 (em andamento):** textos prontos pelo chat feitos (`escrever_textos`: descrição do
+  YouTube, post, títulos, anúncio, legenda, e-mail; nota com Copiar; `textos.md`). Conferido com o
+  qwen3.5:9b (`oz-ai chat-ferramentas`).
 
 ## Novo app do Studio: OZ AI Studio, agregador de IA (15/11) — RETOMADO pelo dono em 21/11
 
