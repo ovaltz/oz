@@ -4,9 +4,9 @@
 
 - **21/11 (noite):** o dono aprovou a ordem de 7 fases (`docs/decisoes.md`) e o trabalho passou
   para o Claude Code no PC (a sessão da nuvem parou). **Fase 1:** BUG-0023 corrigido e conferido
-  (voz instala em `%APPDATA%\com.oz.aistudio` e fala). Falta o dono testar na tela: Início,
-  Salvar/Ctrl+S, Ctrl+Enter (`docs/testes/oz-ai-studio-fase3.md`) e o roteiro em cenas
-  (`docs/testes/oz-ai-studio-roteiro.md`).
+  (voz instala em `%APPDATA%\com.oz.aistudio` e fala). **Fase 1 concluída:** o dono testou na tela
+  e passou: Início e projetos, Salvar/Ctrl+S, Enter/Ctrl+Enter no chat e o roteiro em cenas
+  (incl. gerar a imagem de uma cena e reabrir o app). Próximo: o dono quer ver voz e site depois.
 
 ## Novo app do Studio: OZ AI Studio, agregador de IA (15/11) — RETOMADO pelo dono em 21/11
 
