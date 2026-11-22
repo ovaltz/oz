@@ -140,12 +140,16 @@ export const ouvirDownload = (fn: (e: EventoDownload) => void) => ouvir<EventoDo
 
 // ---------- Cérebro do chat ----------
 
-export type IdModelo = "opus" | "sonnet" | "haiku";
+export type IdModelo = "opus" | "sonnet" | "haiku" | "deepseek_pro" | "deepseek_flash";
+
+/** De quem é a conta (e a chave) do modelo. */
+export type Provedor = "anthropic" | "deepseek";
 
 export interface ModeloChat {
   id: IdModelo;
   nome: string;
   descricao: string;
+  provedor: Provedor;
 }
 
 export interface MensagemChat {
@@ -162,24 +166,26 @@ export interface EventoChat {
 }
 
 const EXEMPLO_MODELOS_CHAT: ModeloChat[] = [
-  { id: "opus", nome: "Claude Opus 5.5", descricao: "O mais capaz. Melhor para criar e planejar." },
-  { id: "sonnet", nome: "Claude Sonnet 5.5", descricao: "Rápido e esperto. Bom para o dia a dia." },
-  { id: "haiku", nome: "Claude Haiku 5.5", descricao: "O mais rápido e barato. Bom para pedidos simples." },
+  { id: "opus", nome: "Claude Opus 5.5", descricao: "O mais capaz. Melhor para criar e planejar.", provedor: "anthropic" },
+  { id: "sonnet", nome: "Claude Sonnet 5.5", descricao: "Rápido e esperto. Bom para o dia a dia.", provedor: "anthropic" },
+  { id: "haiku", nome: "Claude Haiku 5.5", descricao: "O mais rápido e barato. Bom para pedidos simples.", provedor: "anthropic" },
+  { id: "deepseek_pro", nome: "DeepSeek V4 Pro", descricao: "Bom e barato. Servidores na China: evite material de cliente.", provedor: "deepseek" },
+  { id: "deepseek_flash", nome: "DeepSeek V4 Flash", descricao: "O mais barato. Servidores na China: evite material de cliente.", provedor: "deepseek" },
 ];
 
-export async function lerChave(): Promise<string | null> {
-  if (!dentroDoApp()) return "sk-ant-…demo";
-  return chamar<string | null>("chave_estado");
+export async function lerChave(provedor: Provedor = "anthropic"): Promise<string | null> {
+  if (!dentroDoApp()) return provedor === "anthropic" ? "sk-ant-…demo" : null;
+  return chamar<string | null>("chave_estado", { provedor });
 }
 
-export async function salvarChave(chave: string): Promise<string> {
-  if (!dentroDoApp()) return "sk-ant-…demo";
-  return chamar<string>("chave_salvar", { chave });
+export async function salvarChave(chave: string, provedor: Provedor = "anthropic"): Promise<string> {
+  if (!dentroDoApp()) return provedor === "anthropic" ? "sk-ant-…demo" : "sk-…demo";
+  return chamar<string>("chave_salvar", { chave, provedor });
 }
 
-export async function apagarChave(): Promise<void> {
+export async function apagarChave(provedor: Provedor = "anthropic"): Promise<void> {
   if (!dentroDoApp()) return;
-  return chamar<void>("chave_apagar");
+  return chamar<void>("chave_apagar", { provedor });
 }
 
 /** Modelos de IA local instalados no Ollama (vazio = Ollama fechado ou sem modelos). */

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { agoraLegivel, aplicarEventoChat, deveEnviar, guardarModelo, historicoParaEnviar, modeloSalvo, separarEscolha, type Bolha, type Escolha } from "./conversa";
+import { agoraLegivel, aplicarEventoChat, deveEnviar, guardarModelo, historicoParaEnviar, modeloSalvo, resolverAuto, separarEscolha, type Bolha, type Escolha } from "./conversa";
 import {
   apagarChave,
   enviarChat,
@@ -11,6 +11,7 @@ import {
   ouvirMemoria,
   salvarChave,
   type ModeloChat,
+  type Provedor,
 } from "./ponte";
 import { novoId } from "./projeto";
 
@@ -37,6 +38,7 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
   const [modelo, setModelo] = useState<Escolha>(modeloSalvo());
   const [locais, setLocais] = useState<string[]>([]);
   const [chave, setChave] = useState<string | null | undefined>(undefined);
+  const [chaveDs, setChaveDs] = useState<string | null | undefined>(undefined);
   const [novaChave, setNovaChave] = useState("");
   const [erroChave, setErroChave] = useState("");
   const [memoria, setMemoria] = useState<string | null>(null);
@@ -47,6 +49,7 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
     void listarModelosChat().then(setModelos);
     void listarModelosLocais().then(setLocais);
     void lerChave().then(setChave);
+    void lerChave("deepseek").then(setChaveDs);
     void lerProjeto().then((p) => setMemoria(p.memoria)).catch(() => {});
     const paraChat = ouvirChat((e) => setBolhas((b) => aplicarEventoChat(b, e)));
     const paraMemoria = ouvirMemoria(setMemoria);
@@ -61,6 +64,9 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
   }, [bolhas]);
 
   const escrevendo = bolhas.some((b) => b.escrevendo);
+  // Conta do modelo escolhido (nuvem); "auto" e IA local não pedem chave.
+  const provedor: Provedor | null = modelos.find((m) => m.id === modelo)?.provedor ?? null;
+  const chaveAtual = provedor === "deepseek" ? chaveDs : provedor === "anthropic" ? chave : "nao-precisa";
 
   function trocarModelo(m: Escolha) {
     setModelo(m);
@@ -76,9 +82,22 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
     const historico = historicoParaEnviar([...bolhas, pergunta]);
     setBolhas((b) => [...b, pergunta, resposta]);
     setTexto("");
+    const escolha = modelo === "auto" ? resolverAuto(t, !!chave, locais) : modelo;
+    if (!escolha) {
+      setBolhas((b) =>
+        aplicarEventoChat(b, {
+          id: resposta.id,
+          texto: null,
+          modelo: null,
+          fim: true,
+          erro: "Nenhuma IA ligada: abra o Ollama (IA local, grátis) ou cadastre a chave do Claude escolhendo um modelo do Claude.",
+        }),
+      );
+      return;
+    }
     try {
       await enviarChat(
-        { id: resposta.id, ...separarEscolha(modelo), mensagens: historico, tela: resumoDaTela(), arquivosTela: arquivosDaTela(), quando: agoraLegivel() },
+        { id: resposta.id, ...separarEscolha(escolha), mensagens: historico, tela: resumoDaTela(), arquivosTela: arquivosDaTela(), quando: agoraLegivel() },
         (ev) => setBolhas((b) => aplicarEventoChat(b, ev)),
       );
     } catch (err) {
@@ -90,7 +109,8 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
     e.preventDefault();
     setErroChave("");
     try {
-      setChave(await salvarChave(novaChave));
+      if (provedor === "deepseek") setChaveDs(await salvarChave(novaChave, "deepseek"));
+      else setChave(await salvarChave(novaChave));
       setNovaChave("");
     } catch (err) {
       setErroChave(String(err));
@@ -110,13 +130,33 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
       <header>
         <label className="seletor-modelo">
           <span className="so-leitor">Modelo do chat</span>
-          <select value={modelo} onChange={(e) => trocarModelo(e.target.value as Escolha)} title={modelos.find((m) => m.id === modelo)?.descricao ?? "Roda no seu PC, sem custo"}>
+          <select
+            value={modelo}
+            onChange={(e) => trocarModelo(e.target.value as Escolha)}
+            title={
+              modelo === "auto"
+                ? "Pedidos rápidos vão para a IA local (grátis); site, código, roteiro e textos importantes vão para o Claude."
+                : (modelos.find((m) => m.id === modelo)?.descricao ?? "Roda no seu PC, sem custo")
+            }
+          >
+            <option value="auto">Automático</option>
             <optgroup label="Claude (sua chave de API)">
-              {modelos.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.nome}
-                </option>
-              ))}
+              {modelos
+                .filter((m) => m.provedor === "anthropic")
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nome}
+                  </option>
+                ))}
+            </optgroup>
+            <optgroup label="DeepSeek (sua chave de API)">
+              {modelos
+                .filter((m) => m.provedor === "deepseek")
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nome}
+                  </option>
+                ))}
             </optgroup>
             <optgroup label="IA local (Ollama, grátis)">
               {locais.map((l) => (
@@ -151,7 +191,17 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
                 void apagarChave().then(() => setChave(null));
               }}
             >
-              Remover chave de API ({chave})
+              Remover chave do Claude ({chave})
+            </button>
+          )}
+          {chaveDs && (
+            <button
+              className="icone texto perigo"
+              onClick={() => {
+                void apagarChave("deepseek").then(() => setChaveDs(null));
+              }}
+            >
+              Remover chave da DeepSeek ({chaveDs})
             </button>
           )}
         </div>
@@ -169,19 +219,29 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
         </div>
       )}
 
-      {chave === null && !modelo.startsWith("local:") ? (
+      {chaveAtual === null ? (
         <form onSubmit={guardarChave} className="chat-chave">
-          <div>
-            <strong>Ligue o Claude</strong>
-            <div className="fraco pequeno">
-              Cole sua chave de API da Anthropic (crie em console.anthropic.com → API Keys). Ela fica guardada no cofre do
-              Windows, só neste computador. O uso é cobrado pela Anthropic, à parte da assinatura do Claude.
+          {provedor === "deepseek" ? (
+            <div>
+              <strong>Ligue a DeepSeek</strong>
+              <div className="fraco pequeno">
+                Cole sua chave de API da DeepSeek (crie em platform.deepseek.com → API Keys). Ela fica no cofre do Windows, só
+                neste computador. Atenção: os servidores da DeepSeek ficam na China; evite usar com material de cliente.
+              </div>
             </div>
-          </div>
+          ) : (
+            <div>
+              <strong>Ligue o Claude</strong>
+              <div className="fraco pequeno">
+                Cole sua chave de API da Anthropic (crie em console.anthropic.com → API Keys). Ela fica guardada no cofre do
+                Windows, só neste computador. O uso é cobrado pela Anthropic, à parte da assinatura do Claude.
+              </div>
+            </div>
+          )}
           <label htmlFor="chave" className="so-leitor">
             Chave de API
           </label>
-          <input id="chave" type="password" value={novaChave} onChange={(e) => setNovaChave(e.target.value)} placeholder="sk-ant-…" autoComplete="off" />
+          <input id="chave" type="password" value={novaChave} onChange={(e) => setNovaChave(e.target.value)} placeholder={provedor === "deepseek" ? "sk-…" : "sk-ant-…"} autoComplete="off" />
           {erroChave && <div className="erro">{erroChave}</div>}
           <button type="submit" disabled={!novaChave.trim()}>
             Salvar chave
@@ -201,7 +261,7 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
               if (deveEnviar(e.nativeEvent)) void enviar(e);
             }}
             placeholder="Fale do seu jeito… (Ctrl+Enter envia)"
-            disabled={chave === undefined && !modelo.startsWith("local:")}
+            disabled={chaveAtual === undefined}
           />
           <button type="submit" aria-label="Enviar" disabled={escrevendo || !texto.trim()}>
             ↑

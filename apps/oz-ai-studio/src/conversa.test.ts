@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoraLegivel, aplicarEventoChat, deveEnviar, historicoParaEnviar, separarEscolha, type Bolha } from "./conversa";
+import { agoraLegivel, aplicarEventoChat, deveEnviar, historicoParaEnviar, melhorLocal, pedidoComplexo, resolverAuto, separarEscolha, type Bolha } from "./conversa";
 
 const base: Bolha[] = [
   { id: "boas-vindas", papel: "ia", texto: "Oi!" },
@@ -38,6 +38,32 @@ describe("separarEscolha", () => {
   it("Claude ou IA local", () => {
     expect(separarEscolha("sonnet")).toEqual({ modelo: "sonnet", modeloLocal: null });
     expect(separarEscolha("local:qwen3.5:9b")).toEqual({ modelo: "opus", modeloLocal: "qwen3.5:9b" });
+  });
+});
+
+describe("modo Automático", () => {
+  const locais = ["qwen3.5:9b", "llama3.2:3b"];
+  it("pedido simples vai para a IA local (a maior instalada)", () => {
+    expect(resolverAuto("me dá 5 títulos para o vídeo do urso", true, locais)).toBe("local:qwen3.5:9b");
+  });
+  it("site, código e roteiro vão para o Claude Opus", () => {
+    expect(resolverAuto("cria uma landing page para o curso", true, locais)).toBe("opus");
+    expect(resolverAuto("Escreve um roteiro de 5 cenas", true, locais)).toBe("opus");
+    expect(resolverAuto("x".repeat(600), true, locais)).toBe("opus");
+  });
+  it("sem chave do Claude, tudo vai para a IA local", () => {
+    expect(resolverAuto("cria um site", false, locais)).toBe("local:qwen3.5:9b");
+  });
+  it("sem IA local, o simples vai para o Haiku", () => {
+    expect(resolverAuto("oi", true, [])).toBe("haiku");
+  });
+  it("sem nada ligado, não há cérebro", () => {
+    expect(resolverAuto("oi", false, [])).toBeNull();
+  });
+  it("acha a maior IA local", () => {
+    expect(melhorLocal(["qwen3.5:9b", "qwen3.5:27b", "gemma3:4b"])).toBe("qwen3.5:27b");
+    expect(melhorLocal([])).toBeNull();
+    expect(pedidoComplexo("faz um post")).toBe(false);
   });
 });
 

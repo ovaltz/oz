@@ -32,23 +32,51 @@ export function historicoParaEnviar(bolhas: Bolha[]): MensagemChat[] {
 
 const CHAVE_MODELO = "oz-ai-studio.modelo-chat";
 
-/** Escolha do seletor: um Claude ("opus"…) ou uma IA local ("local:qwen3.5:9b"). */
-export type Escolha = IdModelo | `local:${string}`;
+/** Escolha do seletor: um modelo de nuvem ("opus"…), uma IA local ("local:qwen3.5:9b") ou "auto". */
+export type Escolha = IdModelo | `local:${string}` | "auto";
 
-/** Separa a escolha no que vai para o motor. */
-export function separarEscolha(e: Escolha): { modelo: IdModelo; modeloLocal: string | null } {
+const NUVEM: IdModelo[] = ["opus", "sonnet", "haiku", "deepseek_pro", "deepseek_flash"];
+
+/** Separa a escolha (já resolvida, nunca "auto") no que vai para o motor. */
+export function separarEscolha(e: Exclude<Escolha, "auto">): { modelo: IdModelo; modeloLocal: string | null } {
   return e.startsWith("local:") ? { modelo: "opus", modeloLocal: e.slice(6) } : { modelo: e as IdModelo, modeloLocal: null };
 }
 
-/** Modelo escolhido da última vez (padrão: Opus). */
+/** Pedidos que pedem o Claude: site, app, código, roteiro, planejamento, textos longos. */
+const PEDIDO_COMPLEXO =
+  /\b(sites?|p[aá]ginas?|landing|apps?|aplicativos?|c[oó]digos?|html|css|javascript|prot[oó]tipos?|roteiros?|planej\w*|estrat[eé]gias?|campanhas?|briefings?|epis[oó]dios?)\b/i;
+
+/** O pedido é complexo o bastante para o Claude? */
+export function pedidoComplexo(texto: string): boolean {
+  return texto.length > 500 || PEDIDO_COMPLEXO.test(texto);
+}
+
+/** A melhor IA local instalada: a com mais parâmetros ("14b" > "9b"); empate fica com a primeira. */
+export function melhorLocal(locais: string[]): string | null {
+  const tamanho = (n: string) => Number(/(\d+(?:\.\d+)?)b\b/i.exec(n.split(":").pop() ?? "")?.[1] ?? 0);
+  return locais.reduce<string | null>((melhor, l) => (melhor === null || tamanho(l) > tamanho(melhor) ? l : melhor), null);
+}
+
+/**
+ * Modo Automático (pedido do dono): coisas rápidas vão para a IA local (grátis); site, código,
+ * roteiro e textos importantes vão para o Claude Opus. Sem a IA local, usa o Haiku; sem chave
+ * do Claude, tudo vai para a IA local. `null` = não há cérebro nenhum ligado.
+ */
+export function resolverAuto(texto: string, temChaveClaude: boolean, locais: string[]): Exclude<Escolha, "auto"> | null {
+  const local = melhorLocal(locais);
+  if (temChaveClaude && (pedidoComplexo(texto) || !local)) return pedidoComplexo(texto) ? "opus" : "haiku";
+  return local ? `local:${local}` : null;
+}
+
+/** Modelo escolhido da última vez (padrão: Automático). */
 export function modeloSalvo(): Escolha {
   try {
     const v = localStorage.getItem(CHAVE_MODELO);
-    if (v === "opus" || v === "sonnet" || v === "haiku" || (v && v.startsWith("local:") && v.length > 6)) return v as Escolha;
+    if (v === "auto" || NUVEM.includes(v as IdModelo) || (v && v.startsWith("local:") && v.length > 6)) return v as Escolha;
   } catch {
     /* sem armazenamento: usa o padrão */
   }
-  return "opus";
+  return "auto";
 }
 
 export function guardarModelo(m: Escolha): void {

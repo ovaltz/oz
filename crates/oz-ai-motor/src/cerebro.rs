@@ -18,16 +18,47 @@ pub enum Modelo {
     Opus,
     Sonnet,
     Haiku,
+    /// DeepSeek V4 Pro, pelo endereço da DeepSeek no formato da API do Claude.
+    DeepseekPro,
+    DeepseekFlash,
+}
+
+/// De quem é a conta (e a chave) que o modelo usa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Provedor {
+    Anthropic,
+    Deepseek,
+}
+
+/// Endereço oficial da DeepSeek no formato da API do Claude.
+pub const URL_DEEPSEEK: &str = "https://api.deepseek.com/anthropic/v1/messages";
+
+impl Provedor {
+    pub fn url(self) -> &'static str {
+        match self {
+            Provedor::Anthropic => URL,
+            Provedor::Deepseek => URL_DEEPSEEK,
+        }
+    }
 }
 
 impl Modelo {
-    pub const TODOS: [Modelo; 3] = [Modelo::Opus, Modelo::Sonnet, Modelo::Haiku];
+    pub const TODOS: [Modelo; 5] = [
+        Modelo::Opus,
+        Modelo::Sonnet,
+        Modelo::Haiku,
+        Modelo::DeepseekPro,
+        Modelo::DeepseekFlash,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {
             Modelo::Opus => "claude-opus-5-5",
             Modelo::Sonnet => "claude-sonnet-5-5",
             Modelo::Haiku => "claude-haiku-5-5",
+            Modelo::DeepseekPro => "deepseek-v4-pro",
+            Modelo::DeepseekFlash => "deepseek-v4-flash",
         }
     }
 
@@ -36,6 +67,8 @@ impl Modelo {
             Modelo::Opus => "Claude Opus 5.5",
             Modelo::Sonnet => "Claude Sonnet 5.5",
             Modelo::Haiku => "Claude Haiku 5.5",
+            Modelo::DeepseekPro => "DeepSeek V4 Pro",
+            Modelo::DeepseekFlash => "DeepSeek V4 Flash",
         }
     }
 
@@ -45,20 +78,33 @@ impl Modelo {
             Modelo::Opus => "O mais capaz. Melhor para criar e planejar.",
             Modelo::Sonnet => "Rápido e esperto. Bom para o dia a dia.",
             Modelo::Haiku => "O mais rápido e barato. Bom para pedidos simples.",
+            Modelo::DeepseekPro => "Bom e barato. Servidores na China: evite material de cliente.",
+            Modelo::DeepseekFlash => {
+                "O mais barato. Servidores na China: evite material de cliente."
+            }
+        }
+    }
+
+    pub fn provedor(self) -> Provedor {
+        match self {
+            Modelo::DeepseekPro | Modelo::DeepseekFlash => Provedor::Deepseek,
+            _ => Provedor::Anthropic,
         }
     }
 
     /// Esforço de raciocínio para conversa: o padrão do Opus (médio); baixo nos outros.
-    fn esforco(self) -> &'static str {
+    /// A DeepSeek não recebe esse campo (decisão de 16/11).
+    fn esforco(self) -> Option<&'static str> {
         match self {
-            Modelo::Opus => "medium",
-            Modelo::Sonnet | Modelo::Haiku => "low",
+            Modelo::Opus => Some("medium"),
+            Modelo::Sonnet | Modelo::Haiku => Some("low"),
+            Modelo::DeepseekPro | Modelo::DeepseekFlash => None,
         }
     }
 
-    /// O Haiku não tem a troca automática em caso de recusa.
+    /// Troca automática em caso de recusa: só Opus e Sonnet (é da Anthropic).
     fn tem_fallback(self) -> bool {
-        !matches!(self, Modelo::Haiku)
+        matches!(self, Modelo::Opus | Modelo::Sonnet)
     }
 }
 
@@ -92,13 +138,28 @@ pub fn montar_pedido(modelo: Modelo, sistema: &str, mensagens: &[Mensagem], stre
         "max_tokens": if stream { 32000 } else { 8000 },
         "system": sistema,
         "messages": msgs,
-        "output_config": { "effort": modelo.esforco() },
     });
+    if let Some(e) = modelo.esforco() {
+        pedido["output_config"] = json!({ "effort": e });
+    }
     if stream {
         pedido["stream"] = json!(true);
     }
     if modelo.tem_fallback() {
         pedido["fallbacks"] = json!("default");
+    }
+    pedido
+}
+
+/// Ajusta um pedido montado para o Claude (ex.: o de atualizar a memória, que usa o Haiku) para a
+/// conta da pessoa: na DeepSeek vira o V4 Flash, sem `fallbacks` nem `output_config`.
+pub fn para_provedor(p: Provedor, mut pedido: Value) -> Value {
+    if p == Provedor::Deepseek {
+        pedido["model"] = json!(Modelo::DeepseekFlash.id());
+        if let Some(o) = pedido.as_object_mut() {
+            o.remove("fallbacks");
+            o.remove("output_config");
+        }
     }
     pedido
 }
@@ -537,6 +598,32 @@ mod testes {
         assert!(p.get("fallbacks").is_none());
         assert!(p.get("stream").is_none());
         assert_eq!(p["output_config"]["effort"], "low");
+    }
+
+    /// DeepSeek: mesmo formato do Claude, sem fallbacks, sem anthropic-beta e sem effort.
+    #[test]
+    fn pedido_da_deepseek() {
+        let p = com_ferramentas(montar_pedido(Modelo::DeepseekPro, "s", &msgs(), true));
+        assert_eq!(p["model"], "deepseek-v4-pro");
+        assert!(p.get("fallbacks").is_none());
+        assert!(p.get("output_config").is_none());
+        assert!(p["tools"].is_array());
+        assert_eq!(Modelo::DeepseekFlash.provedor(), Provedor::Deepseek);
+        assert_eq!(Modelo::Opus.provedor(), Provedor::Anthropic);
+        assert!(
+            Provedor::Deepseek
+                .url()
+                .starts_with("https://api.deepseek.com/anthropic")
+        );
+        assert!(Modelo::DeepseekPro.descricao().contains("China"));
+        let mem = para_provedor(
+            Provedor::Deepseek,
+            montar_pedido(Modelo::Haiku, "s", &msgs(), false),
+        );
+        assert_eq!(mem["model"], "deepseek-v4-flash");
+        assert!(mem.get("output_config").is_none());
+        let igual = montar_pedido(Modelo::Haiku, "s", &msgs(), false);
+        assert_eq!(para_provedor(Provedor::Anthropic, igual.clone()), igual);
     }
 
     #[test]

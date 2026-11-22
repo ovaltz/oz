@@ -379,22 +379,39 @@ fn projeto_abrir(app: AppHandle, nome: String) -> Result<(), String> {
 
 /// Chave guardada? Devolve só o começo e o fim dela.
 #[tauri::command]
-fn chave_estado(app: AppHandle) -> Option<String> {
-    cofre::ler(&dados_ou_erro(&app).ok()?).map(|c| cofre::mascarar(&c))
+fn chave_estado(app: AppHandle, provedor: Option<cerebro::Provedor>) -> Option<String> {
+    let p = provedor.unwrap_or(cerebro::Provedor::Anthropic);
+    cofre::ler_de(p, &dados_ou_erro(&app).ok()?).map(|c| cofre::mascarar_de(p, &c))
 }
 
 #[tauri::command]
-fn chave_salvar(app: AppHandle, chave: String) -> Result<String, String> {
-    if !cofre::parece_chave(&chave) {
-        return Err("Isso não parece uma chave de API da Anthropic (começa com sk-ant-).".into());
+fn chave_salvar(
+    app: AppHandle,
+    chave: String,
+    provedor: Option<cerebro::Provedor>,
+) -> Result<String, String> {
+    let p = provedor.unwrap_or(cerebro::Provedor::Anthropic);
+    if !cofre::parece_chave_de(p, &chave) {
+        return Err(match p {
+            cerebro::Provedor::Anthropic => {
+                "Isso não parece uma chave de API da Anthropic (começa com sk-ant-)."
+            }
+            cerebro::Provedor::Deepseek => {
+                "Isso não parece uma chave de API da DeepSeek (começa com sk-)."
+            }
+        }
+        .into());
     }
-    cofre::salvar(&dados_ou_erro(&app)?, &chave)?;
-    Ok(cofre::mascarar(&chave))
+    cofre::salvar_de(p, &dados_ou_erro(&app)?, &chave)?;
+    Ok(cofre::mascarar_de(p, &chave))
 }
 
 #[tauri::command]
-fn chave_apagar(app: AppHandle) -> Result<(), String> {
-    cofre::apagar(&dados_ou_erro(&app)?)
+fn chave_apagar(app: AppHandle, provedor: Option<cerebro::Provedor>) -> Result<(), String> {
+    cofre::apagar_de(
+        provedor.unwrap_or(cerebro::Provedor::Anthropic),
+        &dados_ou_erro(&app)?,
+    )
 }
 
 #[derive(Serialize)]
@@ -402,6 +419,7 @@ struct ModeloParaTela {
     id: cerebro::Modelo,
     nome: &'static str,
     descricao: &'static str,
+    provedor: cerebro::Provedor,
 }
 
 #[tauri::command]
@@ -412,6 +430,7 @@ fn chat_modelos() -> Vec<ModeloParaTela> {
             id: *m,
             nome: m.nome(),
             descricao: m.descricao(),
+            provedor: m.provedor(),
         })
         .collect()
 }
@@ -483,12 +502,16 @@ fn chat_enviar(
     arquivos_tela: Vec<Option<String>>,
     quando: String,
 ) -> Result<(), String> {
-    // Com IA local (Ollama) não precisa de chave; com o Claude, precisa.
+    // Com IA local (Ollama) não precisa de chave; com o Claude ou a DeepSeek, a da conta certa.
+    let provedor = modelo.provedor();
+    let url = provedor.url();
     let chave = match &modelo_local {
         Some(_) => None,
         None => Some(
-            cofre::ler(&dados_ou_erro(&app)?)
-                .ok_or("Cadastre sua chave de API da Anthropic primeiro.")?,
+            cofre::ler_de(provedor, &dados_ou_erro(&app)?).ok_or(match provedor {
+                cerebro::Provedor::Anthropic => "Cadastre sua chave de API da Anthropic primeiro.",
+                cerebro::Provedor::Deepseek => "Cadastre sua chave de API da DeepSeek primeiro.",
+            })?,
         ),
     };
     let pasta = pasta_projeto(&app);
@@ -526,7 +549,7 @@ fn chat_enviar(
                 let pedido = cerebro::com_ferramentas(cerebro::montar_pedido(
                     modelo, &sistema, &mensagens, true,
                 ));
-                cerebro::conversar(cerebro::URL, chave, &pedido, |t| {
+                cerebro::conversar(url, chave, &pedido, |t| {
                     avisar(Some(t.to_string()), None, false, None)
                 })
             }
@@ -656,7 +679,11 @@ fn chat_enviar(
                 cerebro_local::ENDERECO_PADRAO,
                 &cerebro_local::de_pedido_anthropic(local, &pedido_mem),
             ),
-            (None, Some(chave)) => cerebro::perguntar(cerebro::URL, chave, &pedido_mem),
+            (None, Some(chave)) => cerebro::perguntar(
+                url,
+                chave,
+                &cerebro::para_provedor(provedor, pedido_mem.clone()),
+            ),
             (None, None) => Err("sem chave".into()),
         };
         if let Ok(nova) = nova
