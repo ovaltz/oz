@@ -41,6 +41,14 @@ Decisão de produto é do dono; a IA registra.
 - **Rumo novo do OZ AI Studio (decidido pelo dono em 16/11, via PC; detalhes em `docs/testes/relatorios/2026-11-16-1010-pc.md`):** foco em imagem, voz e texto; vídeo só se o MiniMax H3 reduzido (GGUF) rodar bem na 3060, senão vira opção paga ou sai. Ordem: (1) decidir o vídeo; (2) sites e protótipos pelo chat com o Claude, com prévia ao vivo num bloco e exportar a pasta; (3) ferramentas de texto prontas usando o `projeto.md`; (4) IA local de ~14B e escolha automática entre local e Claude (com "rascunho local, revisão no Claude"); (5) ajustes de voz (voz de referência, pontuação). A voz foi achada "meio estranha, mas passa".
 - **DeepSeek como mais um cérebro do chat (pedido do dono, 2026-11-16; fazer quando o projeto voltar).** A DeepSeek tem endereço oficial no formato da API do Claude (`https://api.deepseek.com/anthropic`), então reaproveita o `cerebro` trocando endereço, chave e modelo (`deepseek-v4-pro`, `deepseek-v4-flash`). No seletor: grupo "DeepSeek (sua chave de API)"; chave no cofre do Windows; mesma memória e ferramentas. Não mandar `fallbacks`/`anthropic-beta` nem `output_config.effort` para ela. Antes de liberar: conferir na prática o uso de ferramentas e comparar a qualidade lado a lado com o Claude. Avisar na tela que os servidores ficam na China (privacidade de projetos de cliente).
 - **Visão do OZ AI Studio (decidida pelo dono em 21/11):** ser a ferramenta de criação dele, onde um projeto inteiro nasce e termina dentro do app: texto, roteiro, imagem, vídeo, voz, música, site e aplicativo. A tela infinita (Studio) é o lugar do projeto; o chat é quem faz. Próximo passo: a IA propõe a ordem das fases para o dono escolher.
+- **Decisões do dono em 26/11 (respostas da nuvem; só anotar, não programar ainda):**
+  (1) **Vídeo MiniMax H3: opção A** — stable-diffusion.cpp (MIT) como 2º motor só para o H3, com
+  os GGUF do unsloth (ref2va para personagem fixo); ver `docs/ideias/video-minimax-h3.md`.
+  (2) **Flow: pode ser pelo Chrome logado** do dono (MCP de terceiros que controla o navegador),
+  aceitando o risco de quebrar quando o Google mudar o site. (3) Magnific: ainda não decidido.
+  Pergunta do dono: o resultado sai no site ou no app? Resposta: no app — o resultado volta para a
+  tela como bloco (e no Magnific também fica no histórico da conta dele; no Flow também fica no
+  projeto do Flow).
 - **Pedidos do dono em 26/11 (OZ AI Studio):** (1) adicionar o **Inkling 2 Mini** (Thinking
   Machines Lab, Apache-2.0, 26B total / ~3,4B ativos, lê texto e imagem; no Ollama como
   `inkling-2-mini`, 18–20 GB → 🟡 na 3060) como IA local, junto de uma categoria "IA local" na
