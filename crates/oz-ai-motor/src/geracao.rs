@@ -20,10 +20,51 @@ pub enum Proporcao {
 
 impl Proporcao {
     pub fn tamanho(self) -> (u32, u32) {
-        match self {
-            Proporcao::Quadrado => (1024, 1024),
-            Proporcao::Paisagem => (1344, 768),
-            Proporcao::Retrato => (768, 1344),
+        self.tamanho_com(Esforco::Normal)
+    }
+
+    /// Tamanho da imagem conforme o esforço (múltiplos de 16): rápido ~0,6 MP, normal ~1 MP,
+    /// caprichado ~2 MP (o Z-Image e o Klein vão bem até 2 MP).
+    pub fn tamanho_com(self, e: Esforco) -> (u32, u32) {
+        match (self, e) {
+            (Proporcao::Quadrado, Esforco::Rapido) => (768, 768),
+            (Proporcao::Paisagem, Esforco::Rapido) => (1024, 576),
+            (Proporcao::Retrato, Esforco::Rapido) => (576, 1024),
+            (Proporcao::Quadrado, Esforco::Normal) => (1024, 1024),
+            (Proporcao::Paisagem, Esforco::Normal) => (1344, 768),
+            (Proporcao::Retrato, Esforco::Normal) => (768, 1344),
+            (Proporcao::Quadrado, Esforco::Caprichado) => (1440, 1440),
+            (Proporcao::Paisagem, Esforco::Caprichado) => (1920, 1088),
+            (Proporcao::Retrato, Esforco::Caprichado) => (1088, 1920),
+        }
+    }
+}
+
+/// Esforço da geração (pedido do dono): qualidade × rapidez.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Esforco {
+    Rapido,
+    #[default]
+    Normal,
+    Caprichado,
+}
+
+/// Máximo de versões por pedido (cada uma é uma geração com semente própria).
+pub const MAX_QUANTIDADE: u32 = 4;
+
+/// Opções de geração escolhidas na tela (valem quando o pedido não diz outra coisa).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, Serialize)]
+pub struct Opcoes {
+    pub quantidade: u32,
+    pub esforco: Esforco,
+}
+
+impl Default for Opcoes {
+    fn default() -> Self {
+        Opcoes {
+            quantidade: 1,
+            esforco: Esforco::Normal,
         }
     }
 }
@@ -37,7 +78,18 @@ pub const Z_IMAGE_ARQUIVOS: [(&str, &str); 3] = [
 
 /// Texto → imagem com o Z-Image Turbo (8 passos, cfg 1, res_multistep, shift 3).
 pub fn fluxo_z_image(texto: &str, proporcao: Proporcao, semente: u64, prefixo: &str) -> Value {
-    let (w, h) = proporcao.tamanho();
+    fluxo_z_image_com(texto, proporcao, Esforco::Normal, semente, prefixo)
+}
+
+/// O mesmo, escolhendo o esforço (tamanho da imagem).
+pub fn fluxo_z_image_com(
+    texto: &str,
+    proporcao: Proporcao,
+    esforco: Esforco,
+    semente: u64,
+    prefixo: &str,
+) -> Value {
+    let (w, h) = proporcao.tamanho_com(esforco);
     json!({
         "1": { "class_type": "UNETLoader", "inputs": { "unet_name": Z_IMAGE_ARQUIVOS[0].1, "weight_dtype": "default" } },
         "2": { "class_type": "CLIPLoader", "inputs": { "clip_name": Z_IMAGE_ARQUIVOS[1].1, "type": "lumina2", "device": "default" } },
@@ -77,7 +129,26 @@ pub fn fluxo_flux2_klein(
     referencias: &[&str],
     prefixo: &str,
 ) -> Value {
-    let (w, h) = proporcao.tamanho();
+    fluxo_flux2_klein_com(
+        texto,
+        proporcao,
+        Esforco::Normal,
+        semente,
+        referencias,
+        prefixo,
+    )
+}
+
+/// O mesmo, escolhendo o esforço (tamanho da imagem).
+pub fn fluxo_flux2_klein_com(
+    texto: &str,
+    proporcao: Proporcao,
+    esforco: Esforco,
+    semente: u64,
+    referencias: &[&str],
+    prefixo: &str,
+) -> Value {
+    let (w, h) = proporcao.tamanho_com(esforco);
     let mut f = json!({
         "1": { "class_type": "UNETLoader", "inputs": { "unet_name": FLUX2_KLEIN_ARQUIVOS[0].1, "weight_dtype": "default" } },
         "2": { "class_type": "CLIPLoader", "inputs": { "clip_name": FLUX2_KLEIN_ARQUIVOS[1].1, "type": "flux2", "device": "default" } },
@@ -128,10 +199,31 @@ const NEGATIVO_WAN: &str = "色调艳丽，过曝，静态，细节模糊不清�
 /// Tamanho do vídeo do Wan 5B (múltiplos de 32). Menor que o 720p do fluxo oficial, para caber
 /// e não demorar demais numa placa de 12 GB.
 pub fn tamanho_video(p: Proporcao) -> (u32, u32) {
-    match p {
-        Proporcao::Quadrado => (736, 736),
-        Proporcao::Paisagem => (960, 544),
-        Proporcao::Retrato => (544, 960),
+    tamanho_video_com(p, Esforco::Normal)
+}
+
+/// Tamanho e passos do vídeo conforme o esforço: rápido = menor e 12 passos; normal = o de
+/// sempre (20 passos); caprichado = o 720p do fluxo oficial (1280×704) com 30 passos, bem mais
+/// lento na 3060.
+pub fn tamanho_video_com(p: Proporcao, e: Esforco) -> (u32, u32) {
+    match (p, e) {
+        (Proporcao::Quadrado, Esforco::Rapido) => (512, 512),
+        (Proporcao::Paisagem, Esforco::Rapido) => (704, 384),
+        (Proporcao::Retrato, Esforco::Rapido) => (384, 704),
+        (Proporcao::Quadrado, Esforco::Normal) => (736, 736),
+        (Proporcao::Paisagem, Esforco::Normal) => (960, 544),
+        (Proporcao::Retrato, Esforco::Normal) => (544, 960),
+        (Proporcao::Quadrado, Esforco::Caprichado) => (960, 960),
+        (Proporcao::Paisagem, Esforco::Caprichado) => (1280, 704),
+        (Proporcao::Retrato, Esforco::Caprichado) => (704, 1280),
+    }
+}
+
+pub fn passos_video(e: Esforco) -> u32 {
+    match e {
+        Esforco::Rapido => 12,
+        Esforco::Normal => 20,
+        Esforco::Caprichado => 30,
     }
 }
 
@@ -151,7 +243,29 @@ pub fn fluxo_wan_5b(
     imagem_inicial: Option<&str>,
     prefixo: &str,
 ) -> Value {
-    let (w, h) = tamanho_video(proporcao);
+    fluxo_wan_5b_com(
+        texto,
+        proporcao,
+        Esforco::Normal,
+        segundos,
+        semente,
+        imagem_inicial,
+        prefixo,
+    )
+}
+
+/// O mesmo, escolhendo o esforço (tamanho e passos).
+pub fn fluxo_wan_5b_com(
+    texto: &str,
+    proporcao: Proporcao,
+    esforco: Esforco,
+    segundos: u32,
+    semente: u64,
+    imagem_inicial: Option<&str>,
+    prefixo: &str,
+) -> Value {
+    let (w, h) = tamanho_video_com(proporcao, esforco);
+    let passos = passos_video(esforco);
     let mut f = json!({
         "1": { "class_type": "UNETLoader", "inputs": { "unet_name": WAN_5B_ARQUIVOS[0].1, "weight_dtype": "default" } },
         "2": { "class_type": "CLIPLoader", "inputs": { "clip_name": WAN_5B_ARQUIVOS[1].1, "type": "wan", "device": "default" } },
@@ -163,7 +277,7 @@ pub fn fluxo_wan_5b(
             "vae": ["3", 0], "width": w, "height": h, "length": quadros(segundos), "batch_size": 1
         } },
         "8": { "class_type": "KSampler", "inputs": {
-            "model": ["4", 0], "seed": semente, "steps": 20, "cfg": 5, "sampler_name": "uni_pc",
+            "model": ["4", 0], "seed": semente, "steps": passos, "cfg": 5, "sampler_name": "uni_pc",
             "scheduler": "simple", "positive": ["5", 0], "negative": ["6", 0], "latent_image": ["7", 0], "denoise": 1
         } },
         "9": { "class_type": "VAEDecode", "inputs": { "samples": ["8", 0], "vae": ["3", 0] } },
@@ -190,6 +304,12 @@ pub struct PedidoVideo {
     /// Número do bloco da tela (como no resumo da tela, [1], [2]…) cuja imagem abre o vídeo.
     #[serde(default)]
     pub bloco_inicial: Option<u32>,
+    /// Quantas versões (1 a 4). Sem valor = o escolhido na tela.
+    #[serde(default)]
+    pub quantidade: Option<u32>,
+    /// Sem valor = o escolhido na tela.
+    #[serde(default)]
+    pub esforco: Option<Esforco>,
 }
 
 pub fn validar_pedido_video(entrada: Option<&Value>) -> Result<PedidoVideo, String> {
@@ -304,6 +424,22 @@ pub struct PedidoImagem {
     /// Com referência, a imagem sai pelo FLUX.2 Klein.
     #[serde(default)]
     pub referencias: Vec<u32>,
+    /// Quantas versões (1 a 4). Sem valor = o escolhido na tela.
+    #[serde(default)]
+    pub quantidade: Option<u32>,
+    /// Sem valor = o escolhido na tela.
+    #[serde(default)]
+    pub esforco: Option<Esforco>,
+}
+
+/// Junta o que veio no pedido com as opções da tela: o pedido manda; a tela completa.
+pub fn resolver_opcoes(quantidade: Option<u32>, esforco: Option<Esforco>, tela: Opcoes) -> Opcoes {
+    Opcoes {
+        quantidade: quantidade
+            .unwrap_or(tela.quantidade)
+            .clamp(1, MAX_QUANTIDADE),
+        esforco: esforco.unwrap_or(tela.esforco),
+    }
 }
 
 /// Confere a entrada que o Claude mandou antes de executar (com o JSON chegando aos pedaços, a
@@ -588,6 +724,71 @@ pub(crate) mod testes {
             g.get("50").is_some() && g.get("60").is_none(),
             "no máximo 4 referências"
         );
+    }
+
+    #[test]
+    fn esforco_muda_tamanho_e_passos() {
+        let rapido = fluxo_z_image_com("x", Proporcao::Paisagem, Esforco::Rapido, 1, "OZ");
+        let capricho = fluxo_z_image_com("x", Proporcao::Paisagem, Esforco::Caprichado, 1, "OZ");
+        assert_eq!(rapido["7"]["inputs"]["width"], 1024);
+        assert_eq!(capricho["7"]["inputs"]["width"], 1920);
+        let k = fluxo_flux2_klein_com("x", Proporcao::Retrato, Esforco::Caprichado, 1, &[], "OZ");
+        assert_eq!(
+            (
+                k["6"]["inputs"]["height"].as_u64(),
+                k["7"]["inputs"]["height"].as_u64()
+            ),
+            (Some(1920), Some(1920))
+        );
+        let v = fluxo_wan_5b_com(
+            "x",
+            Proporcao::Paisagem,
+            Esforco::Caprichado,
+            3,
+            1,
+            None,
+            "OZ",
+        );
+        assert_eq!(
+            (
+                v["7"]["inputs"]["width"].as_u64(),
+                v["8"]["inputs"]["steps"].as_u64()
+            ),
+            (Some(1280), Some(30))
+        );
+        let r = fluxo_wan_5b_com("x", Proporcao::Paisagem, Esforco::Rapido, 3, 1, None, "OZ");
+        assert_eq!(r["8"]["inputs"]["steps"], 12);
+        // Todos os tamanhos em múltiplos de 16 (imagem) e de 32 (vídeo).
+        for p in [Proporcao::Quadrado, Proporcao::Paisagem, Proporcao::Retrato] {
+            for e in [Esforco::Rapido, Esforco::Normal, Esforco::Caprichado] {
+                let (w, h) = p.tamanho_com(e);
+                assert!(w % 16 == 0 && h % 16 == 0, "{w}x{h}");
+                let (w, h) = tamanho_video_com(p, e);
+                assert!(w % 32 == 0 && h % 32 == 0, "{w}x{h}");
+            }
+        }
+    }
+
+    #[test]
+    fn pedido_manda_e_tela_completa() {
+        let tela = Opcoes {
+            quantidade: 3,
+            esforco: Esforco::Caprichado,
+        };
+        assert_eq!(resolver_opcoes(None, None, tela), tela);
+        assert_eq!(
+            resolver_opcoes(Some(9), Some(Esforco::Rapido), tela),
+            Opcoes {
+                quantidade: MAX_QUANTIDADE,
+                esforco: Esforco::Rapido
+            }
+        );
+        assert_eq!(resolver_opcoes(Some(0), None, tela).quantidade, 1);
+        let p = validar_pedido_imagem(Some(&json!({
+            "descricao": "x", "proporcao": "quadrado", "titulo": "t", "quantidade": 2, "esforco": "rapido"
+        })))
+        .unwrap();
+        assert_eq!((p.quantidade, p.esforco), (Some(2), Some(Esforco::Rapido)));
     }
 
     #[test]

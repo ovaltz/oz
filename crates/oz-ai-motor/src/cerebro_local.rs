@@ -57,6 +57,11 @@ pub fn tem_modelo(instalados: &[String], modelo: &str) -> bool {
 pub fn ler_linha_pull(linha: &str) -> Option<Result<(u8, String), String>> {
     let v: Value = serde_json::from_str(linha.trim()).ok()?;
     if let Some(e) = v["error"].as_str() {
+        if e.contains("requires ollama version") {
+            return Some(Err(format!(
+                "Este modelo precisa de um Ollama mais novo. Atualize o Ollama (ícone na bandeja → Restart to update, ou ollama.com) e tente de novo. ({e})"
+            )));
+        }
         return Some(Err(format!("O Ollama recusou: {e}")));
     }
     let status = v["status"].as_str().unwrap_or("").to_string();
@@ -377,6 +382,10 @@ mod testes {
         assert!(matches!(
             ler_linha_pull(r#"{"error":"pull model manifest: file does not exist"}"#),
             Some(Err(e)) if e.contains("recusou")
+        ));
+        assert!(matches!(
+            ler_linha_pull(r#"{"error":"model requires ollama version v0.40.18 or newer (current version is v0.40.16)"}"#),
+            Some(Err(e)) if e.contains("Atualize o Ollama")
         ));
         assert_eq!(ler_linha_pull("lixo"), None);
     }

@@ -1056,6 +1056,8 @@ fn gerar_a_partir(
                 segundos: 3,
                 titulo: format!("{titulo} (animado)"),
                 bloco_inicial: Some(1),
+                quantidade: None,
+                esforco: None,
             };
             return Ok(gerar_na_tela(
                 app,
@@ -1071,6 +1073,8 @@ fn gerar_a_partir(
             proporcao,
             titulo: format!("{titulo} (variação)"),
             referencias: vec![],
+            quantidade: None,
+            esforco: None,
         }),
         _ => return Err("ação desconhecida".into()),
     };

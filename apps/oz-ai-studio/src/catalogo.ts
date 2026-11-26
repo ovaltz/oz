@@ -8,6 +8,7 @@ export const TIPOS_LOJA: { id: string; nome: string }[] = [
   { id: "video", nome: "Vídeo" },
   { id: "musica", nome: "Música" },
   { id: "voz", nome: "Voz" },
+  { id: "texto", nome: "IA local" },
   { id: "vetor", nome: "Vetor" },
 ];
 

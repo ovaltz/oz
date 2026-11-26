@@ -14,6 +14,23 @@
   Instalador: `oz-ai-studio.iss` (`cargo tauri build --no-bundle` em apps/oz-ai-studio, depois ISCC);
   leva o `voz\servidor_voz.py` ao lado do .exe. No PC novo o ComfyUI portátil ainda não é
   instalado pelo app: apontar no painel Motor para um ComfyUI existente.
+- **26/11 — onde parei (Claude do PC; o dono vai ficar fora e o PC pode ficar desligado):**
+  - Feito e no Git: textos prontos (`escrever_textos`), modo **Automático** no chat, **DeepSeek**
+    V4, imagem com **referências** pelo FLUX.2 Klein (personagem fixo; conferido no PC), **cena
+    por fios** (nota com imagens ligadas → botão "Gerar cena"; a IA local passou `referencias`
+    certo), **IA local na Loja** (Qwen 3.5 9B e Inkling 2 Mini pelo Ollama), BUG-0025.
+  - **Em andamento — quantidade e esforço:** o motor já tem `Esforco` (rápido/normal/caprichado),
+    `Opcoes`, `resolver_opcoes`, `fluxo_*_com` e os campos `quantidade`/`esforco` nos pedidos
+    (testado). **Falta:** (a) `chat_enviar` receber `opcoes` da tela e, em `gerar_na_tela`, usar
+    `fluxo_z_image_com` / `fluxo_flux2_klein_com` / `fluxo_wan_5b_com` com o esforço e repetir a
+    geração `quantidade` vezes (títulos "(1/3)"); (b) pôr `quantidade` e `esforco` no esquema de
+    `gerar_imagem`/`gerar_video` em `cerebro.rs`; (c) na tela, dois controles no chat (Quantidade
+    1–4, Esforço) guardados no localStorage e enviados no `enviarChat`.
+  - **Depois, na ordem dos pedidos de 26/11 (`docs/decisoes.md`):** seletor de elementos na tela
+    para o chat; mensagem de voz no chat (falar e gravar amostra); conexões por MCP (Magnific,
+    Flow…); fase 4 (MiniMax H3 reduzido GGUF + ref2va).
+  - **Precisa do dono no PC:** atualizar o Ollama (o Inkling 2 Mini pede v0.40.18+, o PC tem
+    0.40.16); testar o app na tela.
 - **Fase 2 (em andamento):** textos prontos pelo chat feitos (`escrever_textos`: descrição do
   YouTube, post, títulos, anúncio, legenda, e-mail; nota com Copiar; `textos.md`). Conferido com o
   qwen3.5:9b (`oz-ai chat-ferramentas`).
