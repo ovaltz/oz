@@ -50,7 +50,11 @@ Decisão de produto é do dono; a IA registra.
   gastar). (4) **PC do dono: 16 GB de RAM e 12 GB de vídeo (3060).** Consequência para o H3: o
   leitor de texto Q2_K_M (13,1 GB) mal cabe em 16 GB junto do Windows; testar primeiro e, se
   travar, usar o leitor menor de 4B (P-H3 / Qwen3-VL-4B com conector, que o stable-diffusion.cpp
-  aceita) — conferir se ele mantém o ref2va (precisa da parte de visão).
+  aceita) — conferir se ele mantém o ref2va (precisa da parte de visão). **Atenção (dono achou que
+  o arquivo de 13 GB serviria para programar):** não serve. É um Qwen3-VL-32B cortado (50 camadas,
+  sem a parte final) que só "lê" o pedido para o vídeo; não conversa nem escreve código. Para
+  texto, site e apps no PC dele, a IA local é outra (Qwen 3.5 9B ou ~14B reduzido, pelo Ollama),
+  e as duas não rodam ao mesmo tempo com 16 GB.
   Pergunta do dono: o resultado sai no site ou no app? Resposta: no app — o resultado volta para a
   tela como bloco (e no Magnific também fica no histórico da conta dele; no Flow também fica no
   projeto do Flow).
