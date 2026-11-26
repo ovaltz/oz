@@ -9,6 +9,8 @@ export interface Bolha {
   modelo?: string;
   escrevendo?: boolean;
   erro?: string;
+  /** Contexto que vai junto ao cérebro mas não aparece na bolha (ex.: blocos escolhidos na tela). */
+  contexto?: string;
 }
 
 /** Aplica um evento do motor à lista de bolhas: junta os pedaços, marca o fim ou o erro. */
@@ -27,7 +29,7 @@ export function aplicarEventoChat(bolhas: Bolha[], e: EventoChat): Bolha[] {
 export function historicoParaEnviar(bolhas: Bolha[]): MensagemChat[] {
   return bolhas
     .filter((b) => b.id !== "boas-vindas" && !b.erro && b.texto.trim() !== "")
-    .map((b) => ({ papel: b.papel, texto: b.texto }));
+    .map((b) => ({ papel: b.papel, texto: b.contexto ? `${b.texto}\n\n${b.contexto}` : b.texto }));
 }
 
 const CHAVE_MODELO = "oz-ai-studio.modelo-chat";

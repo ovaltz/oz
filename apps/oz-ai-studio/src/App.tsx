@@ -37,7 +37,7 @@ import {
   salvarTela,
   urlDoArquivo,
 } from "./ponte";
-import { aoAbrir, arquivosDaTela, blocosDoRoteiro, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo, type DadosBloco } from "./projeto";
+import { aoAbrir, arquivosDaTela, blocosDoRoteiro, escolhidosDaTela, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo, type DadosBloco } from "./projeto";
 
 type Bloco = Node<DadosBloco>;
 const tiposDeNo = { bloco: BlocoOZ };
@@ -302,6 +302,7 @@ function Tela({ nomeProjeto, aoVoltar }: { nomeProjeto: string; aoVoltar: () => 
         nodes={blocos}
         edges={ligacoes}
         nodeTypes={tiposDeNo}
+        multiSelectionKeyCode={["Control", "Meta"]}
         onNodesChange={aoMudarBlocos}
         onEdgesChange={aoMudarLigacoes}
         onConnect={aoLigar}
@@ -371,7 +372,13 @@ function Tela({ nomeProjeto, aoVoltar }: { nomeProjeto: string; aoVoltar: () => 
 
       {lojaAberta && <Loja fila={fila} aoFechar={() => setLojaAberta(false)} />}
 
-      <Chat resumoDaTela={() => resumoDaTela(blocos, ligacoes)} arquivosDaTela={() => arquivosDaTela(blocos)} />
+      <Chat
+        resumoDaTela={() => resumoDaTela(blocos, ligacoes)}
+        arquivosDaTela={() => arquivosDaTela(blocos)}
+        escolhidos={escolhidosDaTela(blocos)}
+        aoTirar={(id) => setBlocos((bs) => bs.map((b) => (b.id === id ? { ...b, selected: false } : b)))}
+        aoLimpar={() => setBlocos((bs) => bs.map((b) => (b.selected ? { ...b, selected: false } : b)))}
+      />
     </div>
   );
 }

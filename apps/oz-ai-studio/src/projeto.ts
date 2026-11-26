@@ -80,6 +80,29 @@ export function elementosLigados(id: string, blocos: BlocoResumo[], ligacoes: { 
   return blocos.filter((b) => origens.has(b.id) && b.data.tipo === "imagem" && !!b.data.arquivo);
 }
 
+/** Bloco escolhido na tela para o próximo pedido do chat. */
+export interface Escolhido {
+  id: string;
+  /** Número do bloco no resumo da tela ([1] é o primeiro). */
+  numero: number;
+  titulo: string;
+  tipo: string;
+}
+
+/** Blocos selecionados na tela (clique; Ctrl+clique ou arrastar com Shift para vários), com o número do resumo. */
+export function escolhidosDaTela(blocos: (BlocoResumo & { selected?: boolean })[]): Escolhido[] {
+  return blocos.flatMap((b, i) => (b.selected ? [{ id: b.id, numero: i + 1, titulo: b.data.titulo, tipo: b.data.tipo }] : []));
+}
+
+/** Aviso que vai junto do pedido (a pessoa não vê): quais blocos ela escolheu e como usar. */
+export function contextoEscolhidos(escolhidos: Escolhido[]): string {
+  if (escolhidos.length === 0) return "";
+  const lista = escolhidos.map((e) => `[${e.numero}] ${e.tipo} "${e.titulo}"`).join(", ");
+  const imagens = escolhidos.filter((e) => e.tipo === "imagem").map((e) => e.numero);
+  const dica = imagens.length ? ` Imagens escolhidas servem de referencia (referencias: [${imagens.slice(0, 4).join(", ")}]) ou de bloco_inicial de video.` : "";
+  return `(ELEMENTOS ESCOLHIDOS NA TELA para este pedido: ${lista}. Use-os como contexto principal.${dica})`;
+}
+
 export function resumoDaTela(blocos: BlocoResumo[], ligacoes: { source: string; target: string }[]): string {
   if (blocos.length === 0) return "";
   const nomes = new Map(blocos.map((b, i) => [b.id, `[${i + 1}]`]));

@@ -33,7 +33,7 @@ import {
   type ModeloChat,
   type Provedor,
 } from "./ponte";
-import { novoId } from "./projeto";
+import { contextoEscolhidos, novoId, type Escolhido } from "./projeto";
 import { EVENTO_CHAT } from "./blocos";
 
 const BOAS_VINDAS: Bolha = {
@@ -48,10 +48,16 @@ interface Props {
   resumoDaTela: () => string;
   /** Arquivo de cada bloco, na ordem do resumo (para "anima a imagem [2]"). */
   arquivosDaTela: () => (string | null)[];
+  /** Blocos selecionados na tela: vão como contexto do próximo pedido. */
+  escolhidos?: Escolhido[];
+  /** Tira um bloco da escolha (desseleciona na tela). */
+  aoTirar?: (id: string) => void;
+  /** Depois de enviar, limpa a escolha. */
+  aoLimpar?: () => void;
 }
 
 /** Caixa de chat flutuante, ligada ao Claude. O modelo troca na hora, no seletor de cima. */
-export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
+export function Chat({ resumoDaTela, arquivosDaTela, escolhidos = [], aoTirar, aoLimpar }: Props) {
   const [bolhas, setBolhas] = useState<Bolha[]>([BOAS_VINDAS]);
   const [texto, setTexto] = useState("");
   const [aberto, setAberto] = useState(true);
@@ -133,7 +139,14 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
 
   async function enviarTexto(t: string) {
     if (!t || escrevendo) return;
-    const pergunta: Bolha = { id: novoId("p"), papel: "pessoa", texto: t };
+    const contexto = contextoEscolhidos(escolhidos);
+    const pergunta: Bolha = {
+      id: novoId("p"),
+      papel: "pessoa",
+      texto: escolhidos.length ? `${t}\n↳ com ${escolhidos.map((e) => `[${e.numero}] ${e.titulo}`).join(", ")}` : t,
+      ...(contexto ? { contexto } : {}),
+    };
+    if (escolhidos.length) aoLimpar?.();
     const resposta: Bolha = {
       id: novoId("r"),
       papel: "ia",
@@ -354,6 +367,19 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
         </form>
       ) : (
         <>
+          {escolhidos.length > 0 && (
+            <div className="chat-escolhidos" aria-label="Elementos escolhidos na tela">
+              <span className="fraco">Usar neste pedido:</span>
+              {escolhidos.map((e) => (
+                <span key={e.id} className="chip-escolhido">
+                  [{e.numero}] {e.titulo || e.tipo}
+                  <button type="button" aria-label={`Tirar ${e.titulo || e.tipo}`} onClick={() => aoTirar?.(e.id)}>
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <div
             className="chat-opcoes"
             role="group"

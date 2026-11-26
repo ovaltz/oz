@@ -14,6 +14,11 @@
   Instalador: `oz-ai-studio.iss` (`cargo tauri build --no-bundle` em apps/oz-ai-studio, depois ISCC);
   leva o `voz\servidor_voz.py` ao lado do .exe. No PC novo o ComfyUI portátil ainda não é
   instalado pelo app: apontar no painel Motor para um ComfyUI existente.
+- **26/11 — nuvem (seguindo a lista):** item 1 (quantidade e esforço) feito por outra sessão
+  (bd7c60c). **Item 2 feito — seletor de elementos:** clique num bloco (Ctrl+clique ou Shift+arrastar
+  para vários) e ele aparece no chat em "Usar neste pedido" (× tira); ao enviar, a IA recebe quais
+  blocos foram escolhidos (imagens viram referência) e a seleção limpa. **Testar no PC:** escolher
+  uma imagem, pedir "faz ela de noite" e ver se a IA usa a imagem como referência.
 - **26/11 — onde parei (Claude do PC; o dono vai ficar fora e o PC pode ficar desligado):**
   - Feito e no Git: textos prontos (`escrever_textos`), modo **Automático** no chat, **DeepSeek**
     V4, imagem com **referências** pelo FLUX.2 Klein (personagem fixo; conferido no PC), **cena

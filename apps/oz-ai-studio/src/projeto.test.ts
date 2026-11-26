@@ -157,3 +157,25 @@ describe("blocosDoRoteiro", () => {
     expect(blocos[1].position.y).toBeGreaterThan(blocos[0].position.y);
   });
 });
+
+import { contextoEscolhidos, escolhidosDaTela } from "./projeto";
+
+describe("seletor de elementos para o chat", () => {
+  const blocos = [
+    { id: "a", data: { tipo: "nota", titulo: "Ideia" } },
+    { id: "b", data: { tipo: "imagem", titulo: "Urso", arquivo: "arquivos/urso.png" }, selected: true },
+    { id: "c", data: { tipo: "nota", titulo: "Cena 1" }, selected: true },
+  ] as never;
+  it("pega só os selecionados, com o número do resumo", () => {
+    expect(escolhidosDaTela(blocos)).toEqual([
+      { id: "b", numero: 2, titulo: "Urso", tipo: "imagem" },
+      { id: "c", numero: 3, titulo: "Cena 1", tipo: "nota" },
+    ]);
+  });
+  it("monta o aviso para a IA, com as imagens como referência", () => {
+    const t = contextoEscolhidos(escolhidosDaTela(blocos));
+    expect(t).toContain('[2] imagem "Urso", [3] nota "Cena 1"');
+    expect(t).toContain("referencias: [2]");
+    expect(contextoEscolhidos([])).toBe("");
+  });
+});

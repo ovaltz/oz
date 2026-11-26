@@ -84,3 +84,10 @@ describe("opcoesValidas", () => {
     expect(opcoesValidas({ quantidade: 0 }).quantidade).toBe(1);
   });
 });
+
+describe("contexto escondido da bolha", () => {
+  it("vai para a IA junto do texto, sem aparecer na bolha", () => {
+    const h = historicoParaEnviar([{ id: "p", papel: "pessoa", texto: "anima", contexto: "(ELEMENTOS [2])" }]);
+    expect(h).toEqual([{ papel: "pessoa", texto: "anima\n\n(ELEMENTOS [2])" }]);
+  });
+});
