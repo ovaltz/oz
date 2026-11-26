@@ -442,6 +442,28 @@ pub fn resolver_opcoes(quantidade: Option<u32>, esforco: Option<Esforco>, tela: 
     }
 }
 
+/// Títulos de uma série de versões: "Gato" sozinho, ou "Gato (1/3)", "Gato (2/3)"…
+pub fn titulos_da_serie(titulo: &str, quantidade: u32) -> Vec<String> {
+    let n = quantidade.clamp(1, MAX_QUANTIDADE);
+    if n == 1 {
+        return vec![titulo.to_string()];
+    }
+    (1..=n).map(|i| format!("{titulo} ({i}/{n})")).collect()
+}
+
+#[cfg(test)]
+mod testes_serie {
+    use super::*;
+
+    #[test]
+    fn titulos_numerados_e_limitados() {
+        assert_eq!(titulos_da_serie("Gato", 1), vec!["Gato"]);
+        assert_eq!(titulos_da_serie("Gato", 3)[2], "Gato (3/3)");
+        assert_eq!(titulos_da_serie("Gato", 9).len(), MAX_QUANTIDADE as usize);
+        assert_eq!(titulos_da_serie("Gato", 0), vec!["Gato"]);
+    }
+}
+
 /// Confere a entrada que o Claude mandou antes de executar (com o JSON chegando aos pedaços, a
 /// API não garante o formato).
 pub fn validar_pedido_imagem(entrada: Option<&Value>) -> Result<PedidoImagem, String> {

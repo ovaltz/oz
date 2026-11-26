@@ -264,3 +264,9 @@ button, input, textarea { font: inherit; color: inherit; }
 .cartao-projeto .capa { height: 124px; background: linear-gradient(135deg, #22232a, #0b0c10) center / cover; }
 .cartao-texto { padding: 10px 12px; display: grid; gap: 2px; }
 .inicio-topo .linha { align-items: center; }
+.chat-opcoes { display: flex; gap: 12px; padding: 6px 12px 0; font-size: 12px; }
+.chat-opcoes label { display: flex; gap: 6px; align-items: center; }
+.chat-opcoes select {
+  height: 26px; background: var(--campo); border: 1px solid #2a2a30; border-radius: 6px;
+  padding: 0 6px; color: var(--texto); font-size: 12px; cursor: pointer;
+}

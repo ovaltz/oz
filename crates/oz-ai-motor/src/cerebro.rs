@@ -316,7 +316,9 @@ fn ferramentas_de_midia() -> Value {
                     "type": "array",
                     "description": "Números dos blocos de imagem da tela usados como referência (até 4), na ordem image 1, image 2…",
                     "items": { "type": "integer" }
-                }
+                },
+                "quantidade": { "type": "integer", "description": "Quantas versões (1 a 4). Só use se a pessoa pedir um número; senão vale o que ela escolheu na tela." },
+                "esforco": { "type": "string", "enum": ["rapido", "normal", "caprichado"], "description": "Rápido (menor, mais veloz), normal ou caprichado (maior, mais lento). Só use se a pessoa pedir; senão vale o da tela." }
             },
             "required": ["descricao", "proporcao", "titulo"],
             "additionalProperties": false
@@ -333,7 +335,9 @@ fn ferramentas_de_midia() -> Value {
                 "proporcao": { "type": "string", "enum": ["quadrado", "paisagem", "retrato"] },
                 "segundos": { "type": "integer", "description": "Duração, de 1 a 5." },
                 "titulo": { "type": "string", "description": "Nome curto em português para o bloco." },
-                "bloco_inicial": { "type": "integer", "description": "Número do bloco de imagem da tela que abre o vídeo (opcional)." }
+                "bloco_inicial": { "type": "integer", "description": "Número do bloco de imagem da tela que abre o vídeo (opcional)." },
+                "quantidade": { "type": "integer", "description": "Quantas versões (1 a 4). Só use se a pessoa pedir um número; senão vale o que ela escolheu na tela." },
+                "esforco": { "type": "string", "enum": ["rapido", "normal", "caprichado"], "description": "Rápido (menor, mais veloz), normal ou caprichado (maior, mais lento). Só use se a pessoa pedir; senão vale o da tela." }
             },
             "required": ["descricao", "proporcao", "segundos", "titulo"],
             "additionalProperties": false
@@ -722,6 +726,13 @@ mod testes {
                 .all(|i| crate::voz::IDIOMAS.contains(&i.as_str().unwrap()))
         );
         assert_eq!(f[1]["input_schema"]["additionalProperties"], false);
+        for i in [0, 1] {
+            let props = &f[i]["input_schema"]["properties"];
+            assert_eq!(props["esforco"]["enum"][2], "caprichado");
+            assert!(props["quantidade"].is_object());
+            let req = f[i]["input_schema"]["required"].as_array().unwrap();
+            assert!(!req.iter().any(|r| r == "quantidade" || r == "esforco"));
+        }
         assert_eq!(g["input_schema"]["additionalProperties"], false);
         assert_eq!(g["strict"], true);
         let p = com_ferramentas(montar_pedido(Modelo::Opus, "s", &msgs(), true));

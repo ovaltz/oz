@@ -1,6 +1,6 @@
 # Estado do projeto
 
-> Atualizado em: 2026-11-21 · por: Claude Code no PC (BUG-0023 corrigido; desenvolvimento passa a ser no PC)
+> Atualizado em: 2026-11-26 · por: Claude Code na nuvem (pedidos de 26/11)
 
 - **21/11 (noite):** o dono aprovou a ordem de 7 fases (`docs/decisoes.md`) e o trabalho passou
   para o Claude Code no PC (a sessão da nuvem parou). **Fase 1:** BUG-0023 corrigido e conferido
@@ -19,13 +19,10 @@
     V4, imagem com **referências** pelo FLUX.2 Klein (personagem fixo; conferido no PC), **cena
     por fios** (nota com imagens ligadas → botão "Gerar cena"; a IA local passou `referencias`
     certo), **IA local na Loja** (Qwen 3.5 9B e Inkling 2 Mini pelo Ollama), BUG-0025.
-  - **Em andamento — quantidade e esforço:** o motor já tem `Esforco` (rápido/normal/caprichado),
-    `Opcoes`, `resolver_opcoes`, `fluxo_*_com` e os campos `quantidade`/`esforco` nos pedidos
-    (testado). **Falta:** (a) `chat_enviar` receber `opcoes` da tela e, em `gerar_na_tela`, usar
-    `fluxo_z_image_com` / `fluxo_flux2_klein_com` / `fluxo_wan_5b_com` com o esforço e repetir a
-    geração `quantidade` vezes (títulos "(1/3)"); (b) pôr `quantidade` e `esforco` no esquema de
-    `gerar_imagem`/`gerar_video` em `cerebro.rs`; (c) na tela, dois controles no chat (Quantidade
-    1–4, Esforço) guardados no localStorage e enviados no `enviarChat`.
+  - **Quantidade e esforço — pronto (26/11, nuvem), falta testar no PC:** no chat, "Versões"
+    (1–4) e "Esforço" (rápido/normal/caprichado), lembrados no app; vão no `chat_enviar` e valem
+    quando o pedido não diz outra coisa (`gerar_imagem`/`gerar_video` aceitam `quantidade` e
+    `esforco`). Cada versão é uma geração com semente própria, títulos "(1/3)".
   - **Depois, na ordem dos pedidos de 26/11 (`docs/decisoes.md`):** seletor de elementos na tela
     para o chat; mensagem de voz no chat (falar e gravar amostra); conexões por MCP (Magnific,
     Flow…); fase 4 (MiniMax H3 reduzido GGUF + ref2va).

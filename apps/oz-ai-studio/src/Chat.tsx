@@ -1,5 +1,25 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { agoraLegivel, aplicarEventoChat, deveEnviar, guardarModelo, historicoParaEnviar, modeloSalvo, resolverAuto, separarEscolha, type Bolha, type Escolha } from "./conversa";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
+import {
+  agoraLegivel,
+  aplicarEventoChat,
+  deveEnviar,
+  guardarModelo,
+  guardarOpcoes,
+  opcoesSalvas,
+  historicoParaEnviar,
+  modeloSalvo,
+  resolverAuto,
+  separarEscolha,
+  type Bolha,
+  type Escolha,
+  type Esforco,
+} from "./conversa";
 import {
   apagarChave,
   enviarChat,
@@ -44,6 +64,13 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
   const [erroChave, setErroChave] = useState("");
   const [memoria, setMemoria] = useState<string | null>(null);
   const [verMemoria, setVerMemoria] = useState(false);
+  const [opcoes, setOpcoes] = useState(opcoesSalvas());
+  const mudarOpcoes = (o: Partial<typeof opcoes>) =>
+    setOpcoes((atual) => {
+      const nova = { ...atual, ...o };
+      guardarOpcoes(nova);
+      return nova;
+    });
   const fim = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -51,8 +78,12 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
     void listarModelosLocais().then(setLocais);
     void lerChave().then(setChave);
     void lerChave("deepseek").then(setChaveDs);
-    void lerProjeto().then((p) => setMemoria(p.memoria)).catch(() => {});
-    const paraChat = ouvirChat((e) => setBolhas((b) => aplicarEventoChat(b, e)));
+    void lerProjeto()
+      .then((p) => setMemoria(p.memoria))
+      .catch(() => {});
+    const paraChat = ouvirChat((e) =>
+      setBolhas((b) => aplicarEventoChat(b, e)),
+    );
     const paraMemoria = ouvirMemoria(setMemoria);
     return () => {
       void paraChat.then((f) => f());
@@ -66,8 +97,14 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
 
   const escrevendo = bolhas.some((b) => b.escrevendo);
   // Conta do modelo escolhido (nuvem); "auto" e IA local não pedem chave.
-  const provedor: Provedor | null = modelos.find((m) => m.id === modelo)?.provedor ?? null;
-  const chaveAtual = provedor === "deepseek" ? chaveDs : provedor === "anthropic" ? chave : "nao-precisa";
+  const provedor: Provedor | null =
+    modelos.find((m) => m.id === modelo)?.provedor ?? null;
+  const chaveAtual =
+    provedor === "deepseek"
+      ? chaveDs
+      : provedor === "anthropic"
+        ? chave
+        : "nao-precisa";
 
   function trocarModelo(m: Escolha) {
     setModelo(m);
@@ -97,11 +134,17 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
   async function enviarTexto(t: string) {
     if (!t || escrevendo) return;
     const pergunta: Bolha = { id: novoId("p"), papel: "pessoa", texto: t };
-    const resposta: Bolha = { id: novoId("r"), papel: "ia", texto: "", escrevendo: true };
+    const resposta: Bolha = {
+      id: novoId("r"),
+      papel: "ia",
+      texto: "",
+      escrevendo: true,
+    };
     const historico = historicoParaEnviar([...bolhas, pergunta]);
     setBolhas((b) => [...b, pergunta, resposta]);
     setTexto("");
-    const escolha = modelo === "auto" ? resolverAuto(t, !!chave, locais) : modelo;
+    const escolha =
+      modelo === "auto" ? resolverAuto(t, !!chave, locais) : modelo;
     if (!escolha) {
       setBolhas((b) =>
         aplicarEventoChat(b, {
@@ -116,11 +159,27 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
     }
     try {
       await enviarChat(
-        { id: resposta.id, ...separarEscolha(escolha), mensagens: historico, tela: resumoDaTela(), arquivosTela: arquivosDaTela(), quando: agoraLegivel() },
+        {
+          id: resposta.id,
+          ...separarEscolha(escolha),
+          mensagens: historico,
+          tela: resumoDaTela(),
+          arquivosTela: arquivosDaTela(),
+          quando: agoraLegivel(),
+          opcoes,
+        },
         (ev) => setBolhas((b) => aplicarEventoChat(b, ev)),
       );
     } catch (err) {
-      setBolhas((b) => aplicarEventoChat(b, { id: resposta.id, texto: null, modelo: null, fim: true, erro: String(err) }));
+      setBolhas((b) =>
+        aplicarEventoChat(b, {
+          id: resposta.id,
+          texto: null,
+          modelo: null,
+          fim: true,
+          erro: String(err),
+        }),
+      );
     }
   }
 
@@ -128,7 +187,8 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
     e.preventDefault();
     setErroChave("");
     try {
-      if (provedor === "deepseek") setChaveDs(await salvarChave(novaChave, "deepseek"));
+      if (provedor === "deepseek")
+        setChaveDs(await salvarChave(novaChave, "deepseek"));
       else setChave(await salvarChave(novaChave));
       setNovaChave("");
     } catch (err) {
@@ -155,7 +215,8 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
             title={
               modelo === "auto"
                 ? "Pedidos rápidos vão para a IA local (grátis); site, código, roteiro e textos importantes vão para o Claude."
-                : (modelos.find((m) => m.id === modelo)?.descricao ?? "Roda no seu PC, sem custo")
+                : (modelos.find((m) => m.id === modelo)?.descricao ??
+                  "Roda no seu PC, sem custo")
             }
           >
             <option value="auto">Automático</option>
@@ -183,15 +244,26 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
                   {l}
                 </option>
               ))}
-              {locais.length === 0 && <option disabled>Abra o Ollama para usar</option>}
+              {locais.length === 0 && (
+                <option disabled>Abra o Ollama para usar</option>
+              )}
             </optgroup>
           </select>
         </label>
         <div className="linha-icones">
-          <button className="icone texto" onClick={() => setVerMemoria((v) => !v)} aria-pressed={verMemoria} title="Memória do projeto (projeto.md)">
+          <button
+            className="icone texto"
+            onClick={() => setVerMemoria((v) => !v)}
+            aria-pressed={verMemoria}
+            title="Memória do projeto (projeto.md)"
+          >
             Memória
           </button>
-          <button className="icone" aria-label="Minimizar chat" onClick={() => setAberto(false)}>
+          <button
+            className="icone"
+            aria-label="Minimizar chat"
+            onClick={() => setAberto(false)}
+          >
             –
           </button>
         </div>
@@ -200,7 +272,8 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
       {verMemoria ? (
         <div className="chat-memoria">
           <div className="fraco pequeno">
-            O que a IA lembra deste projeto (atualiza sozinha a cada resposta). Qualquer modelo que você escolher lê isto.
+            O que a IA lembra deste projeto (atualiza sozinha a cada resposta).
+            Qualquer modelo que você escolher lê isto.
           </div>
           <pre>{memoria ?? "Carregando…"}</pre>
           {chave && (
@@ -229,7 +302,9 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
           {bolhas.map((b) => (
             <div key={b.id} className={`msg ${b.papel}`}>
               {b.texto}
-              {b.escrevendo && !b.texto && <span className="fraco">escrevendo…</span>}
+              {b.escrevendo && !b.texto && (
+                <span className="fraco">escrevendo…</span>
+              )}
               {b.erro && <div className="erro">{b.erro}</div>}
               {b.modelo && <div className="msg-modelo">{b.modelo}</div>}
             </div>
@@ -244,48 +319,99 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
             <div>
               <strong>Ligue a DeepSeek</strong>
               <div className="fraco pequeno">
-                Cole sua chave de API da DeepSeek (crie em platform.deepseek.com → API Keys). Ela fica no cofre do Windows, só
-                neste computador. Atenção: os servidores da DeepSeek ficam na China; evite usar com material de cliente.
+                Cole sua chave de API da DeepSeek (crie em platform.deepseek.com
+                → API Keys). Ela fica no cofre do Windows, só neste computador.
+                Atenção: os servidores da DeepSeek ficam na China; evite usar
+                com material de cliente.
               </div>
             </div>
           ) : (
             <div>
               <strong>Ligue o Claude</strong>
               <div className="fraco pequeno">
-                Cole sua chave de API da Anthropic (crie em console.anthropic.com → API Keys). Ela fica guardada no cofre do
-                Windows, só neste computador. O uso é cobrado pela Anthropic, à parte da assinatura do Claude.
+                Cole sua chave de API da Anthropic (crie em
+                console.anthropic.com → API Keys). Ela fica guardada no cofre do
+                Windows, só neste computador. O uso é cobrado pela Anthropic, à
+                parte da assinatura do Claude.
               </div>
             </div>
           )}
           <label htmlFor="chave" className="so-leitor">
             Chave de API
           </label>
-          <input id="chave" type="password" value={novaChave} onChange={(e) => setNovaChave(e.target.value)} placeholder={provedor === "deepseek" ? "sk-…" : "sk-ant-…"} autoComplete="off" />
+          <input
+            id="chave"
+            type="password"
+            value={novaChave}
+            onChange={(e) => setNovaChave(e.target.value)}
+            placeholder={provedor === "deepseek" ? "sk-…" : "sk-ant-…"}
+            autoComplete="off"
+          />
           {erroChave && <div className="erro">{erroChave}</div>}
           <button type="submit" disabled={!novaChave.trim()}>
             Salvar chave
           </button>
         </form>
       ) : (
-        <form onSubmit={enviar}>
-          <label htmlFor="pedido" className="so-leitor">
-            Mensagem
-          </label>
-          <textarea
-            id="pedido"
-            rows={Math.min(8, Math.max(1, texto.split("\n").length))}
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            onKeyDown={(e) => {
-              if (deveEnviar(e.nativeEvent)) void enviar(e);
-            }}
-            placeholder="Fale do seu jeito… (Ctrl+Enter envia)"
-            disabled={chaveAtual === undefined}
-          />
-          <button type="submit" aria-label="Enviar" disabled={escrevendo || !texto.trim()}>
-            ↑
-          </button>
-        </form>
+        <>
+          <div
+            className="chat-opcoes"
+            role="group"
+            aria-label="Opções de imagem e vídeo"
+          >
+            <label title="Quantas versões de cada imagem ou vídeo">
+              <span className="fraco">Versões</span>
+              <select
+                value={opcoes.quantidade}
+                onChange={(e) =>
+                  mudarOpcoes({ quantidade: Number(e.target.value) })
+                }
+              >
+                {[1, 2, 3, 4].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label title="Rápido sai menor e mais veloz; caprichado, maior e mais lento">
+              <span className="fraco">Esforço</span>
+              <select
+                value={opcoes.esforco}
+                onChange={(e) =>
+                  mudarOpcoes({ esforco: e.target.value as Esforco })
+                }
+              >
+                <option value="rapido">Rápido</option>
+                <option value="normal">Normal</option>
+                <option value="caprichado">Caprichado</option>
+              </select>
+            </label>
+          </div>
+          <form onSubmit={enviar}>
+            <label htmlFor="pedido" className="so-leitor">
+              Mensagem
+            </label>
+            <textarea
+              id="pedido"
+              rows={Math.min(8, Math.max(1, texto.split("\n").length))}
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              onKeyDown={(e) => {
+                if (deveEnviar(e.nativeEvent)) void enviar(e);
+              }}
+              placeholder="Fale do seu jeito… (Ctrl+Enter envia)"
+              disabled={chaveAtual === undefined}
+            />
+            <button
+              type="submit"
+              aria-label="Enviar"
+              disabled={escrevendo || !texto.trim()}
+            >
+              ↑
+            </button>
+          </form>
+        </>
       )}
     </section>
   );

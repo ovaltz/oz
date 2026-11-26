@@ -501,7 +501,9 @@ fn chat_enviar(
     tela: String,
     arquivos_tela: Vec<Option<String>>,
     quando: String,
+    opcoes: Option<geracao::Opcoes>,
 ) -> Result<(), String> {
+    let opcoes = opcoes.unwrap_or_default();
     // Com IA local (Ollama) não precisa de chave; com o Claude ou a DeepSeek, a da conta certa.
     let provedor = modelo.provedor();
     let url = provedor.url();
@@ -648,7 +650,17 @@ fn chat_enviar(
                         );
                     }
                     anotacoes.push(p.anotacao());
-                    let _ = gerar_na_tela(app.clone(), p, pasta.clone(), arquivos_tela.clone());
+                    // Quantidade e esforço: o pedido manda; se não disser, vale o que está na tela.
+                    let op = p.opcoes(opcoes);
+                    for titulo in geracao::titulos_da_serie(p.titulo(), op.quantidade) {
+                        let _ = gerar_na_tela(
+                            app.clone(),
+                            p.clone().com_titulo(titulo),
+                            pasta.clone(),
+                            arquivos_tela.clone(),
+                            op.esforco,
+                        );
+                    }
                 }
                 Err(e) => avisar(
                     Some(format!("\n(Não consegui pedir: {e})")),
@@ -705,6 +717,7 @@ struct EventoTextos {
 
 // ---------- Geração de imagem pedida pelo chat ----------
 
+#[derive(Clone)]
 enum Pedido {
     Imagem(geracao::PedidoImagem),
     Video(geracao::PedidoVideo),
@@ -713,6 +726,25 @@ enum Pedido {
 }
 
 impl Pedido {
+    /// Quantidade e esforço deste pedido (música e voz: sempre uma, sem esforço).
+    fn opcoes(&self, tela: geracao::Opcoes) -> geracao::Opcoes {
+        match self {
+            Pedido::Imagem(p) => geracao::resolver_opcoes(p.quantidade, p.esforco, tela),
+            Pedido::Video(p) => geracao::resolver_opcoes(p.quantidade, p.esforco, tela),
+            Pedido::Musica(_) | Pedido::Voz(_) => geracao::Opcoes::default(),
+        }
+    }
+
+    fn com_titulo(mut self, t: String) -> Self {
+        match &mut self {
+            Pedido::Imagem(p) => p.titulo = t,
+            Pedido::Video(p) => p.titulo = t,
+            Pedido::Musica(p) => p.titulo = t,
+            Pedido::Voz(p) => p.titulo = t,
+        }
+        self
+    }
+
     fn titulo(&self) -> &str {
         match self {
             Pedido::Imagem(p) => &p.titulo,
@@ -888,6 +920,7 @@ fn gerar_na_tela(
     pedido: Pedido,
     pasta_projeto: PathBuf,
     arquivos_tela: Vec<Option<String>>,
+    esforco: geracao::Esforco,
 ) -> String {
     let id = format!(
         "ger-{}",
@@ -933,9 +966,10 @@ fn gerar_na_tela(
             if comfy_api::estado(&cfg.endereco()).is_none() {
                 return Err("O ComfyUI está desligado. Ligue no painel Motor.".into());
             }
+            // Nanossegundos: versões pedidas juntas saem com sementes diferentes.
             let semente = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
+                .map(|d| (d.as_nanos() % (1u128 << 53)) as u64)
                 .unwrap_or(1);
             let (fluxo, nome, limite) = match &pedido {
                 Pedido::Imagem(p) => {
@@ -962,9 +996,22 @@ fn gerar_na_tela(
                             refs.push(imagem_para_comfy(&cfg, &pasta_projeto, &rel)?);
                         }
                         let refs: Vec<&str> = refs.iter().map(String::as_str).collect();
-                        geracao::fluxo_flux2_klein(&p.descricao, p.proporcao, semente, &refs, "OZ")
+                        geracao::fluxo_flux2_klein_com(
+                            &p.descricao,
+                            p.proporcao,
+                            esforco,
+                            semente,
+                            &refs,
+                            "OZ",
+                        )
                     } else {
-                        geracao::fluxo_z_image(&p.descricao, p.proporcao, semente, "OZ")
+                        geracao::fluxo_z_image_com(
+                            &p.descricao,
+                            p.proporcao,
+                            esforco,
+                            semente,
+                            "OZ",
+                        )
                     };
                     (fluxo, format!("{}.png", p.titulo), Duration::from_secs(900))
                 }
@@ -986,9 +1033,10 @@ fn gerar_na_tela(
                         }
                     };
                     (
-                        geracao::fluxo_wan_5b(
+                        geracao::fluxo_wan_5b_com(
                             &p.descricao,
                             p.proporcao,
+                            esforco,
                             p.segundos,
                             semente,
                             inicial.as_deref(),
@@ -1064,6 +1112,7 @@ fn gerar_a_partir(
                 Pedido::Video(p),
                 pasta,
                 vec![Some(arquivo)],
+                geracao::Esforco::Normal,
             ));
         }
         "variar" => Pedido::Imagem(geracao::PedidoImagem {
@@ -1078,7 +1127,13 @@ fn gerar_a_partir(
         }),
         _ => return Err("ação desconhecida".into()),
     };
-    Ok(gerar_na_tela(app, pedido, pasta, vec![]))
+    Ok(gerar_na_tela(
+        app,
+        pedido,
+        pasta,
+        vec![],
+        geracao::Esforco::Normal,
+    ))
 }
 
 // ---------- Tela do projeto ----------

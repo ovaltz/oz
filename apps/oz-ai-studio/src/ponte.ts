@@ -215,6 +215,8 @@ export async function enviarChat(d: {
   /** Arquivo de cada bloco, na mesma ordem dos números [1], [2]… do resumo da tela. */
   arquivosTela: (string | null)[];
   quando: string;
+  /** Quantidade e esforço escolhidos no chat (valem quando o pedido não diz outra coisa). */
+  opcoes: import("./conversa").OpcoesGeracao;
 }, simular?: (e: EventoChat) => void): Promise<void> {
   if (!dentroDoApp()) {
     const pedacos = ["Modo navegador: ", "aqui o Claude responderia ", "aos poucos."];

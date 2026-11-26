@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoraLegivel, aplicarEventoChat, deveEnviar, historicoParaEnviar, melhorLocal, pedidoComplexo, resolverAuto, separarEscolha, type Bolha } from "./conversa";
+import { agoraLegivel, aplicarEventoChat, deveEnviar, historicoParaEnviar, opcoesValidas, melhorLocal, pedidoComplexo, resolverAuto, separarEscolha, type Bolha } from "./conversa";
 
 const base: Bolha[] = [
   { id: "boas-vindas", papel: "ia", texto: "Oi!" },
@@ -73,5 +73,14 @@ describe("deveEnviar", () => {
     expect(deveEnviar({ key: "Enter", ctrlKey: false, metaKey: true })).toBe(true);
     expect(deveEnviar({ key: "Enter", ctrlKey: false, metaKey: false })).toBe(false);
     expect(deveEnviar({ key: "a", ctrlKey: true, metaKey: false })).toBe(false);
+  });
+});
+
+describe("opcoesValidas", () => {
+  it("limita quantidade e aceita só esforços conhecidos", () => {
+    expect(opcoesValidas({ quantidade: 3, esforco: "caprichado" })).toEqual({ quantidade: 3, esforco: "caprichado" });
+    expect(opcoesValidas({ quantidade: 9, esforco: "turbo" })).toEqual({ quantidade: 4, esforco: "normal" });
+    expect(opcoesValidas(null)).toEqual({ quantidade: 1, esforco: "normal" });
+    expect(opcoesValidas({ quantidade: 0 }).quantidade).toBe(1);
   });
 });

@@ -87,6 +87,41 @@ export function guardarModelo(m: Escolha): void {
   }
 }
 
+/** Quantidade e esforço das imagens e vídeos (pedido do dono, 26/11). */
+export type Esforco = "rapido" | "normal" | "caprichado";
+export interface OpcoesGeracao {
+  quantidade: number;
+  esforco: Esforco;
+}
+const CHAVE_OPCOES = "oz-ai-opcoes";
+export const OPCOES_PADRAO: OpcoesGeracao = { quantidade: 1, esforco: "normal" };
+
+/** Confere opções vindas de fora (armazenamento): quantidade 1–4 e esforço conhecido. */
+export function opcoesValidas(v: unknown): OpcoesGeracao {
+  const o = (v ?? {}) as Partial<OpcoesGeracao>;
+  const q = Number(o.quantidade);
+  return {
+    quantidade: Number.isInteger(q) ? Math.min(4, Math.max(1, q)) : 1,
+    esforco: o.esforco === "rapido" || o.esforco === "caprichado" ? o.esforco : "normal",
+  };
+}
+
+export function opcoesSalvas(): OpcoesGeracao {
+  try {
+    return opcoesValidas(JSON.parse(localStorage.getItem(CHAVE_OPCOES) ?? "null"));
+  } catch {
+    return OPCOES_PADRAO;
+  }
+}
+
+export function guardarOpcoes(o: OpcoesGeracao): void {
+  try {
+    localStorage.setItem(CHAVE_OPCOES, JSON.stringify(o));
+  } catch {
+    /* sem armazenamento: só não lembra */
+  }
+}
+
 /** Data e hora para o histórico (conversa.md). */
 export function agoraLegivel(d = new Date()): string {
   const dois = (n: number) => String(n).padStart(2, "0");
