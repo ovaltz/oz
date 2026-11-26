@@ -28,6 +28,10 @@
   amostra e pedir narração com ela.
 - **Item 4 (MCP): só pesquisa e proposta** em `docs/ideias/conexoes-mcp.md`, com perguntas para o
   dono (Magnific tem MCP oficial pago; Flow não tem oficial). Nada programado até ele decidir.
+- **Item 5 (fase 4, MiniMax H3) parado para decisão do dono:** os GGUF do unsloth **não abrem
+  no ComfyUI-GGUF** (conferido no cabeçalho dos arquivos); são para o stable-diffusion.cpp.
+  Opções e perguntas em `docs/ideias/video-minimax-h3.md` (recomendo o stable-diffusion.cpp como
+  2º motor). Nada programado até ele escolher.
 - **26/11 — onde parei (Claude do PC; o dono vai ficar fora e o PC pode ficar desligado):**
   - Feito e no Git: textos prontos (`escrever_textos`), modo **Automático** no chat, **DeepSeek**
     V4, imagem com **referências** pelo FLUX.2 Klein (personagem fixo; conferido no PC), **cena
