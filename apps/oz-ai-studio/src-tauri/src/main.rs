@@ -1134,9 +1134,14 @@ async fn loja_listar(app: AppHandle) -> Result<Vec<ItemLoja>, String> {
     let dados = pasta_dados(&app);
     tauri::async_runtime::spawn_blocking(move || {
         let m = maquina::detectar();
+        let no_ollama = cerebro_local::modelos(cerebro_local::ENDERECO_PADRAO);
         loja::situacao(&pasta, &m)
             .into_iter()
             .map(|(p, mut s)| {
+                if let Some(modelo) = p.modelo_ollama() {
+                    s.instalado = cerebro_local::tem_modelo(&no_ollama, modelo);
+                    s.faltam_mb = if s.instalado { 0 } else { p.tamanho_mb() };
+                }
                 if p.instalador.as_deref() == Some("chatterbox") {
                     s.instalado = dados
                         .as_deref()
@@ -1165,6 +1170,39 @@ fn loja_instalar(app: AppHandle, id: String) -> Result<(), String> {
         .into_iter()
         .find(|p| p.id == id)
         .ok_or("Pacote não encontrado.")?;
+    // IA local: o próprio Ollama baixa e guarda o modelo.
+    if let Some(modelo) = pacote.modelo_ollama().map(str::to_string) {
+        let id_fila = format!("{}:ollama", pacote.id);
+        let nome = pacote.nome.clone();
+        std::thread::spawn(move || {
+            let enviar = |porcento: u8, etapa: Option<String>, fim: Option<download::Fim>| {
+                let _ = app.emit(
+                    "download",
+                    EventoDownload {
+                        id: id_fila.clone(),
+                        nome: nome.clone(),
+                        progresso: Some(download::Progresso {
+                            baixado_mb: 0.0,
+                            total_mb: 0.0,
+                            porcento,
+                            velocidade_mb_s: 0.0,
+                            restante_s: None,
+                        }),
+                        fim,
+                        etapa,
+                    },
+                );
+            };
+            let r = cerebro_local::baixar(cerebro_local::ENDERECO_PADRAO, &modelo, |p, etapa| {
+                enviar(p, Some(etapa.to_string()), None)
+            });
+            match r {
+                Ok(()) => enviar(100, Some("Pronto".into()), Some(download::Fim::Concluido)),
+                Err(motivo) => enviar(0, None, Some(download::Fim::Falhou { motivo })),
+            }
+        });
+        return Ok(());
+    }
     if pacote.instalador.as_deref() == Some("chatterbox") {
         let pastas = voz::Pastas::em(&dados_ou_erro(&app)?);
         let id_fila = format!("{}:instalacao", pacote.id);

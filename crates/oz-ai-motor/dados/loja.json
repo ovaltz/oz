@@ -187,6 +187,39 @@
       },
       "instalador": "chatterbox",
       "tamanho_estimado_mb": 7000
+    },
+    {
+      "id": "ia-qwen35-9b",
+      "nome": "Qwen 3.5 9B (IA local)",
+      "tipo": "texto",
+      "descricao": "Cérebro do chat que roda no seu PC, grátis e sem internet. Bom para textos rápidos, títulos e posts. Pelo Ollama.",
+      "estrelas": 3,
+      "estrelas_medidas": false,
+      "licenca": "Apache-2.0",
+      "uso_comercial": true,
+      "requisitos": {
+        "vram_mb": 8192,
+        "ram_mb": 16384
+      },
+      "instalador": "ollama:qwen3.5:9b",
+      "tamanho_estimado_mb": 6600
+    },
+    {
+      "id": "ia-inkling-2-mini",
+      "nome": "Inkling 2 Mini (IA local)",
+      "tipo": "texto",
+      "descricao": "Cérebro do chat mais esperto que roda no PC (Thinking Machines Lab, nov/2026). Lê texto e imagem. Pesado: parte fica na memória do PC e responde mais devagar. Pelo Ollama.",
+      "estrelas": 4,
+      "estrelas_medidas": false,
+      "licenca": "Apache-2.0",
+      "uso_comercial": true,
+      "alternativa": "ia-qwen35-9b",
+      "requisitos": {
+        "vram_mb": 18432,
+        "ram_mb": 16384
+      },
+      "instalador": "ollama:inkling-2-mini:26b-a5b",
+      "tamanho_estimado_mb": 18432
     }
   ]
 }

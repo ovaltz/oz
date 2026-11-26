@@ -39,6 +39,84 @@ pub fn modelos(endereco: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// O modelo já está no Ollama? Aceita o nome com ou sem a etiqueta `:latest`.
+pub fn tem_modelo(instalados: &[String], modelo: &str) -> bool {
+    let normal = |m: &str| {
+        if m.contains(':') {
+            m.to_string()
+        } else {
+            format!("{m}:latest")
+        }
+    };
+    let alvo = normal(modelo);
+    instalados.iter().any(|m| normal(m) == alvo)
+}
+
+/// Andamento de um download do Ollama, a partir de uma linha de `/api/pull`.
+/// Devolve (porcento, etapa) ou o erro que o Ollama mandou.
+pub fn ler_linha_pull(linha: &str) -> Option<Result<(u8, String), String>> {
+    let v: Value = serde_json::from_str(linha.trim()).ok()?;
+    if let Some(e) = v["error"].as_str() {
+        return Some(Err(format!("O Ollama recusou: {e}")));
+    }
+    let status = v["status"].as_str().unwrap_or("").to_string();
+    let porcento = match (v["completed"].as_f64(), v["total"].as_f64()) {
+        (Some(c), Some(t)) if t > 0.0 => ((c / t) * 100.0).clamp(0.0, 100.0) as u8,
+        _ if status == "success" => 100,
+        _ => 0,
+    };
+    let etapa = match status.as_str() {
+        "success" => "Pronto".to_string(),
+        s if s.starts_with("pulling") => format!("Baixando… {porcento}%"),
+        s if s.starts_with("verifying") => "Conferindo o arquivo…".into(),
+        s if s.starts_with("writing") => "Guardando…".into(),
+        s => s.to_string(),
+    };
+    Some(Ok((porcento, etapa)))
+}
+
+/// Baixa um modelo pelo Ollama (`/api/pull`), avisando o andamento. Liga o Ollama se precisar.
+/// Bloqueia até terminar: chamar fora da thread da tela.
+pub fn baixar(
+    endereco: &str,
+    modelo: &str,
+    mut ao_andar: impl FnMut(u8, &str),
+) -> Result<(), String> {
+    if !garantir_ligado(endereco) {
+        return Err("Instale o Ollama (ollama.com) para usar a IA local.".into());
+    }
+    let resp = agente(6 * 3600)
+        .post(format!("{endereco}/api/pull"))
+        .header("content-type", "application/json")
+        .send(json!({ "model": modelo, "stream": true }).to_string())
+        .map_err(|e| format!("Sem conexão com o Ollama: {e}"))?;
+    let status = resp.status().as_u16();
+    let mut corpo = resp.into_body();
+    if status != 200 {
+        return Err(format!(
+            "O Ollama recusou ({status}): {}",
+            corpo.read_to_string().unwrap_or_default()
+        ));
+    }
+    let mut ok = false;
+    for linha in BufReader::new(corpo.as_reader()).lines() {
+        let linha = linha.map_err(|e| format!("O download caiu: {e}"))?;
+        match ler_linha_pull(&linha) {
+            Some(Ok((p, etapa))) => {
+                ok = etapa == "Pronto";
+                ao_andar(p, &etapa);
+            }
+            Some(Err(e)) => return Err(e),
+            None => {}
+        }
+    }
+    if ok {
+        Ok(())
+    } else {
+        Err("O download terminou sem confirmação do Ollama.".into())
+    }
+}
+
 /// O Ollama está respondendo (mesmo sem modelos)?
 pub fn ligado(endereco: &str) -> bool {
     agente(2)
@@ -275,8 +353,33 @@ pub fn de_pedido_anthropic(modelo: &str, pedido: &Value) -> Value {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use std::io::{Read, Write};
+    use std::io::Write;
     use std::net::TcpListener;
+
+    #[test]
+    fn sabe_se_o_modelo_esta_instalado() {
+        let tem = vec!["qwen3.5:9b".to_string(), "llama3:latest".to_string()];
+        assert!(tem_modelo(&tem, "qwen3.5:9b"));
+        assert!(tem_modelo(&tem, "llama3"));
+        assert!(!tem_modelo(&tem, "inkling-2-mini:26b-a5b"));
+    }
+
+    #[test]
+    fn le_o_andamento_do_pull() {
+        assert_eq!(
+            ler_linha_pull(r#"{"status":"pulling abc","total":200,"completed":50}"#),
+            Some(Ok((25, "Baixando… 25%".into())))
+        );
+        assert_eq!(
+            ler_linha_pull(r#"{"status":"success"}"#),
+            Some(Ok((100, "Pronto".into())))
+        );
+        assert!(matches!(
+            ler_linha_pull(r#"{"error":"pull model manifest: file does not exist"}"#),
+            Some(Err(e)) if e.contains("recusou")
+        ));
+        assert_eq!(ler_linha_pull("lixo"), None);
+    }
 
     #[test]
     fn le_os_modelos_instalados() {
@@ -380,8 +483,7 @@ mod testes {
         let end = format!("http://{}", l.local_addr().unwrap());
         std::thread::spawn(move || {
             let (mut s, _) = l.accept().unwrap();
-            let mut buf = vec![0u8; 65536];
-            let _ = s.read(&mut buf);
+            let _ = crate::geracao::testes::ler_pedido_inteiro(&mut s);
             let r = format!(
                 "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
                 corpo.len()

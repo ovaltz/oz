@@ -48,6 +48,11 @@ pub struct Pacote {
 }
 
 impl Pacote {
+    /// Modelo do Ollama, para os pacotes de IA local (instalador `ollama:<modelo>`).
+    pub fn modelo_ollama(&self) -> Option<&str> {
+        self.instalador.as_deref()?.strip_prefix("ollama:")
+    }
+
     pub fn tamanho_mb(&self) -> u64 {
         self.arquivos
             .iter()
@@ -169,6 +174,21 @@ mod testes {
         assert_eq!(selo_de("z-image-turbo"), Selo::Verde);
         assert_eq!(selo_de("wan22-5b"), Selo::Verde);
         assert_eq!(selo_de("minimax-h3"), Selo::Vermelho);
+        assert_eq!(selo_de("ia-qwen35-9b"), Selo::Verde);
+        assert_eq!(
+            selo_de("ia-inkling-2-mini"),
+            Selo::Amarelo,
+            "roda, mas devagar"
+        );
+        let ink = c.iter().find(|p| p.id == "ia-inkling-2-mini").unwrap();
+        assert_eq!(ink.modelo_ollama(), Some("inkling-2-mini:26b-a5b"));
+        assert_eq!(
+            c.iter()
+                .find(|p| p.id == "chatterbox")
+                .unwrap()
+                .modelo_ollama(),
+            None
+        );
     }
 
     #[test]

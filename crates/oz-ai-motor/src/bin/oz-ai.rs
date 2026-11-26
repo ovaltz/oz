@@ -523,6 +523,26 @@ fn baixar_pacote(id: &str, pasta: &Path) -> ExitCode {
         eprintln!("Pacote desconhecido. Use um destes: {}", ids.join(", "));
         return ExitCode::FAILURE;
     };
+    if let Some(modelo) = pacote.modelo_ollama() {
+        use oz_ai_motor::cerebro_local as local;
+        if local::tem_modelo(&local::modelos(local::ENDERECO_PADRAO), modelo) {
+            println!("{} já está instalado.", pacote.nome);
+            return ExitCode::SUCCESS;
+        }
+        let mut ultimo = String::new();
+        return match local::baixar(local::ENDERECO_PADRAO, modelo, |_, etapa| {
+            if etapa != ultimo {
+                println!("{etapa}");
+                ultimo = etapa.to_string();
+            }
+        }) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let presentes = oz_ai_motor::pasta_modelos::ler(pasta).unwrap_or_default();
     let n = loja::na_maquina(&pacote, &maquina::detectar(), &presentes);
     if n.instalado {

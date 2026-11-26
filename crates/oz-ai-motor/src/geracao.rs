@@ -528,7 +528,7 @@ pub fn gerar(
 }
 
 #[cfg(test)]
-mod testes {
+pub(crate) mod testes {
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpListener;
@@ -789,6 +789,35 @@ mod testes {
     }
 
     /// ComfyUI de mentira: responde a cada pedido na ordem de `respostas` e guarda o que recebeu.
+    /// Lê o pedido HTTP inteiro (cabeçalho + corpo pelo Content-Length). Responder e fechar sem
+    /// ler o corpo todo faz o Windows derrubar a conexão ("Peer disconnected"; BUG-0025).
+    pub(crate) fn ler_pedido_inteiro(s: &mut std::net::TcpStream) -> Vec<u8> {
+        let mut recebido = Vec::new();
+        let mut buf = [0u8; 65536];
+        loop {
+            let n = s.read(&mut buf).unwrap_or(0);
+            if n == 0 {
+                break;
+            }
+            recebido.extend_from_slice(&buf[..n]);
+            let t = String::from_utf8_lossy(&recebido);
+            if let Some(fim) = t.find("\r\n\r\n") {
+                let tam: usize = t[..fim]
+                    .lines()
+                    .find_map(|l| {
+                        l.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .and_then(|v| v.trim().parse().ok())
+                    })
+                    .unwrap_or(0);
+                if recebido.len() >= fim + 4 + tam {
+                    break;
+                }
+            }
+        }
+        recebido
+    }
+
     fn servidor(respostas: Vec<(u16, Vec<u8>)>) -> (String, std::thread::JoinHandle<Vec<String>>) {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let end = format!("http://{}", l.local_addr().unwrap());
@@ -796,10 +825,9 @@ mod testes {
             let mut pedidos = Vec::new();
             for (status, corpo) in respostas {
                 let (mut s, _) = l.accept().unwrap();
-                let mut buf = vec![0u8; 65536];
-                let n = s.read(&mut buf).unwrap();
+                let recebido = ler_pedido_inteiro(&mut s);
                 pedidos.push(
-                    String::from_utf8_lossy(&buf[..n])
+                    String::from_utf8_lossy(&recebido)
                         .lines()
                         .next()
                         .unwrap_or("")
