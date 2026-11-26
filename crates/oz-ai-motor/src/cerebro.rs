@@ -305,13 +305,18 @@ pub fn ferramentas() -> Value {
 fn ferramentas_de_midia() -> Value {
     json!([{
         "name": "gerar_imagem",
-        "description": "Gera UMA imagem na tela infinita do projeto, com o modelo de imagem instalado (Z-Image Turbo). Use quando a pessoa pedir uma imagem ou aprovar uma ideia visual. Escreva a descrição em inglês, detalhada (assunto, ambiente, luz, estilo, enquadramento), respeitando a memória e o guia de estilo do projeto.",
+        "description": "Gera UMA imagem na tela infinita do projeto. Use quando a pessoa pedir uma imagem ou aprovar uma ideia visual. Escreva a descrição em inglês, detalhada (assunto, ambiente, luz, estilo, enquadramento), respeitando a memória e o guia de estilo do projeto. PERSONAGEM FIXO / REFERÊNCIA: quando a cena tiver um personagem, produto ou estilo que já está numa imagem da tela (os ELEMENTOS LIGADOS a uma cena no resumo da tela, ou os que a pessoa apontar), passe os números desses blocos em `referencias` e, na descrição, chame-os de 'image 1', 'image 2'… na mesma ordem (ex.: 'the bear from image 1 walking on a beach at sunset, same face, fur and clothes'). Sem referência a imagem sai pelo Z-Image Turbo; com referência, pelo FLUX.2 Klein, que mantém o personagem.",
         "input_schema": {
             "type": "object",
             "properties": {
                 "descricao": { "type": "string", "description": "Prompt em inglês para o gerador de imagem." },
                 "proporcao": { "type": "string", "enum": ["quadrado", "paisagem", "retrato"] },
-                "titulo": { "type": "string", "description": "Nome curto em português para o bloco na tela." }
+                "titulo": { "type": "string", "description": "Nome curto em português para o bloco na tela." },
+                "referencias": {
+                    "type": "array",
+                    "description": "Números dos blocos de imagem da tela usados como referência (até 4), na ordem image 1, image 2…",
+                    "items": { "type": "integer" }
+                }
             },
             "required": ["descricao", "proporcao", "titulo"],
             "additionalProperties": false

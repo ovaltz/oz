@@ -71,13 +71,25 @@ interface BlocoResumo {
  * Resumo em texto do que está na tela, para o cérebro do chat saber o contexto: cada bloco com o
  * tipo, o nome e o texto (notas e textos), e as ligações entre eles.
  */
+/**
+ * Imagens ligadas a um bloco (fios que chegam nele), na ordem em que estão na tela. É o jeito de
+ * montar uma cena: puxar um fio de cada elemento (pessoa, lugar, produto) até a nota da cena.
+ */
+export function elementosLigados(id: string, blocos: BlocoResumo[], ligacoes: { source: string; target: string }[]): BlocoResumo[] {
+  const origens = new Set(ligacoes.filter((l) => l.target === id).map((l) => l.source));
+  return blocos.filter((b) => origens.has(b.id) && b.data.tipo === "imagem" && !!b.data.arquivo);
+}
+
 export function resumoDaTela(blocos: BlocoResumo[], ligacoes: { source: string; target: string }[]): string {
   if (blocos.length === 0) return "";
   const nomes = new Map(blocos.map((b, i) => [b.id, `[${i + 1}]`]));
   const linhas = blocos.map((b, i) => {
     const texto = (b.data.texto ?? "").trim().slice(0, 1500);
     const corpo = texto ? `: ${texto.replace(/\n+/g, " / ")}` : "";
-    return `[${i + 1}] ${b.data.tipo} "${b.data.titulo}"${corpo}`;
+    // Elementos ligados a este bloco (fios que chegam nele): viram as referências da cena.
+    const elementos = elementosLigados(b.id, blocos, ligacoes).map((e) => `${nomes.get(e.id)} "${e.data.titulo}"`);
+    const refs = elementos.length ? ` (ELEMENTOS LIGADOS, use como referencias: ${elementos.join(", ")})` : "";
+    return `[${i + 1}] ${b.data.tipo} "${b.data.titulo}"${corpo}${refs}`;
   });
   const fios = ligacoes
     .filter((l) => nomes.has(l.source) && nomes.has(l.target))

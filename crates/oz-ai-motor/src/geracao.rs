@@ -55,6 +55,66 @@ pub fn fluxo_z_image(texto: &str, proporcao: Proporcao, semente: u64, prefixo: &
     })
 }
 
+/// Arquivos do FLUX.2 Klein 4B (os mesmos do pacote da Loja).
+pub const FLUX2_KLEIN_ARQUIVOS: [(&str, &str); 3] = [
+    ("diffusion_models", "flux-2-klein-4b.safetensors"),
+    ("text_encoders", "qwen_3_4b.safetensors"),
+    ("vae", "flux2-vae.safetensors"),
+];
+
+/// Máximo de imagens de referência por pedido.
+pub const MAX_REFERENCIAS: usize = 4;
+
+/// Imagem com o FLUX.2 Klein 4B, com ou sem imagens de referência (personagem, produto, estilo).
+/// Segue o fluxo oficial "Image Edit (FLUX.2 Klein 4B Distilled)": cada referência é reduzida a
+/// ~1 megapixel, vira latente (VAEEncode) e entra no positivo e no negativo por ReferenceLatent;
+/// Flux2Scheduler com 4 passos, CFGGuider cfg 1, euler. `referencias` são nomes na pasta `input`
+/// do ComfyUI (ex.: `oz/urso.png`); na descrição, chame-as de "image 1", "image 2"…
+pub fn fluxo_flux2_klein(
+    texto: &str,
+    proporcao: Proporcao,
+    semente: u64,
+    referencias: &[&str],
+    prefixo: &str,
+) -> Value {
+    let (w, h) = proporcao.tamanho();
+    let mut f = json!({
+        "1": { "class_type": "UNETLoader", "inputs": { "unet_name": FLUX2_KLEIN_ARQUIVOS[0].1, "weight_dtype": "default" } },
+        "2": { "class_type": "CLIPLoader", "inputs": { "clip_name": FLUX2_KLEIN_ARQUIVOS[1].1, "type": "flux2", "device": "default" } },
+        "3": { "class_type": "VAELoader", "inputs": { "vae_name": FLUX2_KLEIN_ARQUIVOS[2].1 } },
+        "4": { "class_type": "CLIPTextEncode", "inputs": { "text": texto, "clip": ["2", 0] } },
+        "5": { "class_type": "ConditioningZeroOut", "inputs": { "conditioning": ["4", 0] } },
+        "6": { "class_type": "EmptyFlux2LatentImage", "inputs": { "width": w, "height": h, "batch_size": 1 } },
+        "7": { "class_type": "Flux2Scheduler", "inputs": { "steps": 4, "width": w, "height": h } },
+        "8": { "class_type": "KSamplerSelect", "inputs": { "sampler_name": "euler" } },
+        "9": { "class_type": "RandomNoise", "inputs": { "noise_seed": semente } },
+        "12": { "class_type": "VAEDecode", "inputs": { "samples": ["11", 0], "vae": ["3", 0] } },
+        "13": { "class_type": "SaveImage", "inputs": { "images": ["12", 0], "filename_prefix": prefixo } }
+    });
+    // Corrente de referências: cada uma soma no positivo e no negativo anteriores.
+    let (mut pos, mut neg) = (json!(["4", 0]), json!(["5", 0]));
+    for (i, img) in referencias.iter().take(MAX_REFERENCIAS).enumerate() {
+        let b = 20 + i * 10;
+        let id = |k: usize| (b + k).to_string();
+        f[id(0)] = json!({ "class_type": "LoadImage", "inputs": { "image": img } });
+        f[id(1)] = json!({ "class_type": "ImageScaleToTotalPixels", "inputs": {
+            "image": [id(0), 0], "upscale_method": "nearest-exact", "megapixels": 1, "resolution_steps": 1
+        } });
+        f[id(2)] = json!({ "class_type": "VAEEncode", "inputs": { "pixels": [id(1), 0], "vae": ["3", 0] } });
+        f[id(3)] = json!({ "class_type": "ReferenceLatent", "inputs": { "conditioning": pos, "latent": [id(2), 0] } });
+        f[id(4)] = json!({ "class_type": "ReferenceLatent", "inputs": { "conditioning": neg, "latent": [id(2), 0] } });
+        pos = json!([id(3), 0]);
+        neg = json!([id(4), 0]);
+    }
+    f["10"] = json!({ "class_type": "CFGGuider", "inputs": {
+        "model": ["1", 0], "positive": pos, "negative": neg, "cfg": 1
+    } });
+    f["11"] = json!({ "class_type": "SamplerCustomAdvanced", "inputs": {
+        "noise": ["9", 0], "guider": ["10", 0], "sampler": ["8", 0], "sigmas": ["7", 0], "latent_image": ["6", 0]
+    } });
+    f
+}
+
 /// Arquivos do Wan 2.2 5B (os mesmos do pacote da Loja).
 pub const WAN_5B_ARQUIVOS: [(&str, &str); 3] = [
     ("diffusion_models", "wan2.2_ti2v_5B_fp16.safetensors"),
@@ -240,24 +300,35 @@ pub struct PedidoImagem {
     pub descricao: String,
     pub proporcao: Proporcao,
     pub titulo: String,
+    /// Números dos blocos de imagem da tela usados como referência (personagem, produto, estilo).
+    /// Com referência, a imagem sai pelo FLUX.2 Klein.
+    #[serde(default)]
+    pub referencias: Vec<u32>,
 }
 
 /// Confere a entrada que o Claude mandou antes de executar (com o JSON chegando aos pedaços, a
 /// API não garante o formato).
 pub fn validar_pedido_imagem(entrada: Option<&Value>) -> Result<PedidoImagem, String> {
-    let entrada = entrada.ok_or("o pedido veio quebrado")?;
+    let entrada = crate::cerebro::desembrulhar(entrada).ok_or("o pedido veio quebrado")?;
     let p: PedidoImagem =
-        serde_json::from_value(entrada.clone()).map_err(|e| format!("pedido inválido: {e}"))?;
+        serde_json::from_value(entrada).map_err(|e| format!("pedido inválido: {e}"))?;
     if p.descricao.trim().is_empty() || p.descricao.len() > 4000 {
         return Err("descrição vazia ou longa demais".into());
     }
     let titulo: String = p.titulo.trim().chars().take(80).collect();
+    let mut referencias = Vec::new();
+    for r in p.referencias.iter().copied().filter(|&r| r > 0) {
+        if !referencias.contains(&r) && referencias.len() < MAX_REFERENCIAS {
+            referencias.push(r);
+        }
+    }
     Ok(PedidoImagem {
         titulo: if titulo.is_empty() {
             "Imagem".into()
         } else {
             titulo
         },
+        referencias,
         ..p
     })
 }
@@ -461,6 +532,77 @@ mod testes {
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpListener;
+
+    fn ligacoes_validas(f: &Value) {
+        let nos = f.as_object().unwrap();
+        for (id, no) in nos {
+            for v in no["inputs"].as_object().unwrap().values() {
+                if let Some(l) = v.as_array() {
+                    assert!(
+                        nos.contains_key(l[0].as_str().unwrap()),
+                        "nó {id} aponta para {}",
+                        l[0]
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fluxo_do_klein_com_referencias() {
+        let f = fluxo_flux2_klein(
+            "the bear from image 1 at the beach",
+            Proporcao::Retrato,
+            7,
+            &["oz/urso.png", "oz/praia.png"],
+            "OZ",
+        );
+        ligacoes_validas(&f);
+        assert_eq!(f["2"]["inputs"]["type"], "flux2");
+        assert_eq!(f["7"]["inputs"]["steps"], 4);
+        assert_eq!(
+            (
+                f["6"]["inputs"]["width"].as_u64(),
+                f["6"]["inputs"]["height"].as_u64()
+            ),
+            (Some(768), Some(1344))
+        );
+        assert_eq!(f["20"]["inputs"]["image"], "oz/urso.png");
+        assert_eq!(f["30"]["inputs"]["image"], "oz/praia.png");
+        // A 2ª referência soma na corrente da 1ª, e o guia usa o fim da corrente.
+        assert_eq!(f["33"]["inputs"]["conditioning"], json!(["23", 0]));
+        assert_eq!(f["10"]["inputs"]["positive"], json!(["33", 0]));
+        assert_eq!(f["10"]["inputs"]["negative"], json!(["34", 0]));
+        assert_eq!(f["10"]["inputs"]["cfg"], 1);
+    }
+
+    #[test]
+    fn fluxo_do_klein_sem_referencia_e_texto_para_imagem() {
+        let f = fluxo_flux2_klein("a fox", Proporcao::Quadrado, 1, &[], "OZ");
+        ligacoes_validas(&f);
+        assert_eq!(f["10"]["inputs"]["positive"], json!(["4", 0]));
+        assert!(f.get("20").is_none());
+        let muitas = ["a", "b", "c", "d", "e"];
+        let g = fluxo_flux2_klein("x", Proporcao::Quadrado, 1, &muitas, "OZ");
+        assert!(
+            g.get("50").is_some() && g.get("60").is_none(),
+            "no máximo 4 referências"
+        );
+    }
+
+    #[test]
+    fn pedido_de_imagem_com_referencias() {
+        let p = validar_pedido_imagem(Some(&json!({
+            "descricao": "x", "proporcao": "quadrado", "titulo": "t", "referencias": [2, 2, 0, 5, 6, 7, 8]
+        })))
+        .unwrap();
+        assert_eq!(p.referencias, vec![2, 5, 6, 7]);
+        let sem = validar_pedido_imagem(Some(
+            &json!({"descricao": "x", "proporcao": "quadrado", "titulo": "t"}),
+        ))
+        .unwrap();
+        assert!(sem.referencias.is_empty());
+    }
 
     #[test]
     fn fluxo_do_z_image_segue_o_oficial() {

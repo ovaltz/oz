@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aoAbrir, arquivosDaTela, blocosDoRoteiro, haQuanto, pastaMae, proporcaoDe, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo } from "./projeto";
+import { aoAbrir, arquivosDaTela, blocosDoRoteiro, elementosLigados, haQuanto, pastaMae, proporcaoDe, lerTelaSalva, novoId, posicaoLivre, resumoDaTela, serializarTela, tipoDoArquivo } from "./projeto";
 
 describe("tipoDoArquivo", () => {
   it("reconhece mídia pelo tipo", () => {
@@ -106,6 +106,27 @@ describe("haQuanto e pastaMae", () => {
   it("pasta-mãe", () => {
     expect(pastaMae("C:\\Users\\V\\Documents\\OZ AI Studio\\Projetos\\Curta")).toBe("C:\\Users\\V\\Documents\\OZ AI Studio\\Projetos");
     expect(pastaMae("/a/b")).toBe("/a");
+  });
+});
+
+describe("elementos ligados a uma cena", () => {
+  const blocos = [
+    { id: "h", data: { tipo: "imagem" as const, titulo: "Homem", arquivo: "arquivos/h.jpg" } },
+    { id: "m", data: { tipo: "imagem" as const, titulo: "Mulher", arquivo: "arquivos/m.jpg" } },
+    { id: "t", data: { tipo: "texto" as const, titulo: "roteiro.txt", texto: "x" } },
+    { id: "c", data: { tipo: "nota" as const, titulo: "Cena 1", texto: "os dois conversam" } },
+  ];
+  const ligacoes = [
+    { source: "h", target: "c" },
+    { source: "m", target: "c" },
+    { source: "t", target: "c" },
+  ];
+  it("só imagens com arquivo, na ordem da tela", () => {
+    expect(elementosLigados("c", blocos, ligacoes).map((b) => b.id)).toEqual(["h", "m"]);
+  });
+  it("o resumo da tela diz ao chat quais elementos usar", () => {
+    const r = resumoDaTela(blocos, ligacoes);
+    expect(r).toContain('[4] nota "Cena 1": os dois conversam (ELEMENTOS LIGADOS, use como referencias: [1] "Homem", [2] "Mulher")');
   });
 });
 

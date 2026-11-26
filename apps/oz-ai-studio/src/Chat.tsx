@@ -14,6 +14,7 @@ import {
   type Provedor,
 } from "./ponte";
 import { novoId } from "./projeto";
+import { EVENTO_CHAT } from "./blocos";
 
 const BOAS_VINDAS: Bolha = {
   id: "boas-vindas",
@@ -73,9 +74,27 @@ export function Chat({ resumoDaTela, arquivosDaTela }: Props) {
     guardarModelo(m);
   }
 
+  // Pedidos vindos da tela (ex.: botão "Gerar cena" numa nota com elementos ligados).
+  const enviarRef = useRef<(t: string) => void>(() => {});
+  useEffect(() => {
+    const ouvir = (e: Event) => {
+      const t = (e as CustomEvent<string>).detail;
+      if (typeof t === "string" && t.trim()) {
+        setAberto(true);
+        enviarRef.current(t);
+      }
+    };
+    window.addEventListener(EVENTO_CHAT, ouvir);
+    return () => window.removeEventListener(EVENTO_CHAT, ouvir);
+  }, []);
+
   async function enviar(e: FormEvent | KeyboardEvent<HTMLTextAreaElement>) {
     e.preventDefault();
-    const t = texto.trim();
+    await enviarTexto(texto.trim());
+  }
+  enviarRef.current = (t) => void enviarTexto(t);
+
+  async function enviarTexto(t: string) {
     if (!t || escrevendo) return;
     const pergunta: Bolha = { id: novoId("p"), papel: "pessoa", texto: t };
     const resposta: Bolha = { id: novoId("r"), papel: "ia", texto: "", escrevendo: true };

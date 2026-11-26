@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ReactFlow, ReactFlowProvider, useNodesState, type Node } from "@xyflow/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { BlocoOZ } from "./blocos";
+import { BlocoOZ, EVENTO_CHAT, pedidoDeCena } from "./blocos";
 import type { DadosBloco } from "./projeto";
 
 beforeAll(() => {
@@ -55,6 +55,43 @@ describe("nota com texto pronto", () => {
       </ReactFlowProvider>,
     );
     expect(screen.queryByLabelText("Copiar texto")).toBeNull();
+  });
+});
+
+describe("Gerar cena", () => {
+  it("aparece na nota que recebe fios de imagens e manda o pedido ao chat", async () => {
+    let pedido = "";
+    window.addEventListener(EVENTO_CHAT, (e) => (pedido = (e as CustomEvent<string>).detail), { once: true });
+    function Cena() {
+      const [blocos, , aoMudar] = useNodesState<Node<DadosBloco>>([
+        { id: "h", type: "bloco", position: { x: 0, y: 0 }, data: { tipo: "imagem", titulo: "Homem", arquivo: "arquivos/h.jpg" } },
+        { id: "c", type: "bloco", position: { x: 400, y: 0 }, data: { tipo: "nota", titulo: "Cena 1", texto: "no escritório" } },
+      ]);
+      return (
+        <div style={{ width: 800, height: 600 }}>
+          <ReactFlow nodes={blocos} edges={[{ id: "l", source: "h", target: "c" }]} nodeTypes={{ bloco: BlocoOZ }} onNodesChange={aoMudar} />
+        </div>
+      );
+    }
+    render(
+      <ReactFlowProvider>
+        <Cena />
+      </ReactFlowProvider>,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByText("Gerar cena · 1"));
+    });
+    expect(pedido).toBe(pedidoDeCena(2, "Cena 1", [{ numero: 1, titulo: "Homem" }]));
+    expect(pedido).toContain('[1] "Homem"');
+  });
+
+  it("nota sem fios de imagem não mostra o botão", () => {
+    render(
+      <ReactFlowProvider>
+        <TelaDeTeste iniciais={[{ id: "n", type: "bloco", position: { x: 0, y: 0 }, data: { tipo: "nota", titulo: "Nota", texto: "x" } }]} />
+      </ReactFlowProvider>,
+    );
+    expect(screen.queryByText(/Gerar cena/)).toBeNull();
   });
 });
 

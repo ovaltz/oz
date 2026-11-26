@@ -225,6 +225,15 @@ button, input, textarea { font: inherit; color: inherit; }
   flex: 1; min-width: 0; height: 28px; background: #18181c; border: 1px solid #2a2a30; border-radius: 7px; padding: 0 8px; font-size: 12px; outline: none;
 }
 
+/* "Gerar cena" na nota que recebe fios de imagens */
+.bloco-acao {
+  margin: 0 10px 10px; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid rgba(201, 185, 138, 0.35);
+  background: transparent; color: #c9b98a; cursor: pointer; font-size: 12px;
+  transition: background-color 120ms ease-out;
+}
+.bloco-acao:hover { background: rgba(201, 185, 138, 0.12); }
+.bloco-acao:active { transform: scale(0.98); }
+
 /* Botões do topo da tela */
 .topo-esq .link { background: transparent; border: 0; padding: 0; cursor: pointer; display: inline-flex; gap: 4px; }
 .topo-esq .salvar {

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Handle, Position, useReactFlow, type NodeProps, type Node } from "@xyflow/react";
+import { Handle, Position, useEdges, useNodes, useReactFlow, type NodeProps, type Node } from "@xyflow/react";
 import { proporcaoDe, type DadosBloco, type Proporcao } from "./projeto";
 
 /** Pedido de ação num bloco; a tela (App) escuta e cria o bloco novo ligado a este. */
@@ -22,6 +22,37 @@ const ROTULO: Record<DadosBloco["tipo"], string> = {
   audio: "Áudio",
   arquivo: "Arquivo",
 };
+
+/** Evento que pede ao chat para enviar uma mensagem (o Chat escuta). */
+export const EVENTO_CHAT = "oz-chat-enviar";
+
+/** Mensagem que o botão "Gerar cena" manda ao chat. */
+export function pedidoDeCena(numero: number, titulo: string, elementos: { numero: number; titulo: string }[]): string {
+  const lista = elementos.map((e) => `[${e.numero}] "${e.titulo}"`).join(", ");
+  return `Gera a imagem da cena [${numero}] "${titulo}", seguindo o texto dela, com os elementos ligados a ela como referência: ${lista}. Mantenha a aparência de cada um.`;
+}
+
+/** "Gerar cena": aparece na nota que recebe fios de imagens (pessoas, lugar, produto). */
+function GerarCena({ id, titulo }: { id: string; titulo: string }) {
+  const nos = useNodes<Bloco>();
+  const fios = useEdges();
+  const origens = new Set(fios.filter((f) => f.target === id).map((f) => f.source));
+  const elementos = nos
+    .map((n, i) => ({ n, numero: i + 1 }))
+    .filter(({ n }) => origens.has(n.id) && n.data.tipo === "imagem" && !!n.data.arquivo)
+    .map(({ n, numero }) => ({ numero, titulo: n.data.titulo }));
+  if (elementos.length === 0) return null;
+  const numero = nos.findIndex((n) => n.id === id) + 1;
+  return (
+    <button
+      className="bloco-acao nodrag"
+      title={`Gera a cena com ${elementos.length} elemento(s) ligado(s)`}
+      onClick={() => window.dispatchEvent(new CustomEvent(EVENTO_CHAT, { detail: pedidoDeCena(numero, titulo, elementos) }))}
+    >
+      Gerar cena · {elementos.length}
+    </button>
+  );
+}
 
 /** Copia o texto da nota (para colar no YouTube, Instagram…); mostra "Copiado" por um instante. */
 function Copiar({ texto }: { texto: string }) {
@@ -61,6 +92,9 @@ export function BlocoOZ({ id, data, selected }: NodeProps<Bloco>) {
     // A faixa de cima serve para pegar, mover e excluir a nota (o texto ocupa o resto).
     return (
       <div className={`bloco nota${selected ? " selecionado" : ""}`}>
+        {/* Fios: elementos (imagens) chegam pela esquerda; a cena segue pela direita. */}
+        <Handle type="target" position={Position.Left} />
+        <Handle type="source" position={Position.Right} />
         <div className="bloco-topo nota-topo">
           <span title={data.titulo}>{data.titulo || "Nota"}</span>
           <Copiar texto={data.texto ?? ""} />
@@ -73,6 +107,7 @@ export function BlocoOZ({ id, data, selected }: NodeProps<Bloco>) {
           placeholder="Escreva uma nota…"
           onChange={(e) => updateNodeData(id, { texto: e.target.value })}
         />
+        <GerarCena id={id} titulo={data.titulo || "Cena"} />
       </div>
     );
   }

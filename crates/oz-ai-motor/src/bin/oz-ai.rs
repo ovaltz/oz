@@ -63,6 +63,50 @@ fn main() -> ExitCode {
                 900,
             );
         }
+        // Imagem com o FLUX.2 Klein a partir de imagens de referência (personagem fixo).
+        [
+            "gerar-imagem-ref",
+            comfy_pasta,
+            modelos,
+            texto,
+            saida,
+            refs @ ..,
+        ] => {
+            let Some(cfg) = oz_ai_motor::comfy::localizar(Path::new(comfy_pasta), 8188) else {
+                eprintln!("Não achei o ComfyUI em {comfy_pasta}");
+                return ExitCode::FAILURE;
+            };
+            let destino = cfg.pasta_comfy.join("input").join("oz");
+            let _ = std::fs::create_dir_all(&destino);
+            let mut nomes = Vec::new();
+            for r in refs {
+                let origem = Path::new(r);
+                let nome = origem
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                if let Err(e) = std::fs::copy(origem, destino.join(&nome)) {
+                    eprintln!("Não consegui copiar {r}: {e}");
+                    return ExitCode::FAILURE;
+                }
+                nomes.push(format!("oz/{nome}"));
+            }
+            let nomes: Vec<&str> = nomes.iter().map(String::as_str).collect();
+            let fluxo = geracao::fluxo_flux2_klein(
+                texto,
+                geracao::Proporcao::Paisagem,
+                semente(),
+                &nomes,
+                "OZ",
+            );
+            return gerar(
+                Path::new(comfy_pasta),
+                Path::new(modelos),
+                fluxo,
+                Path::new(saida),
+                900,
+            );
+        }
         ["gerar-musica", comfy_pasta, modelos, estilo, saida] => {
             let fluxo = geracao::fluxo_ace_step(estilo, "", 30, 100, "en", semente(), "OZ");
             return gerar(
@@ -169,7 +213,12 @@ fn main() -> ExitCode {
         }
         ["baixar", id, pasta] => return baixar_pacote(id, Path::new(pasta)),
         ["chat", modelo, mensagem] => return chat(modelo, mensagem),
-        ["chat-ferramentas", modelo, mensagem] => return chat_ferramentas(modelo, mensagem),
+        ["chat-ferramentas", modelo, mensagem] => {
+            return chat_ferramentas(modelo, mensagem, "(tela vazia)");
+        }
+        ["chat-ferramentas", modelo, mensagem, tela] => {
+            return chat_ferramentas(modelo, mensagem, tela);
+        }
         ["aria2"] => return achar_ou_instalar_aria2(None),
         ["aria2", pasta] => return achar_ou_instalar_aria2(Some(Path::new(pasta))),
         ["comfy-testar", pasta] => return testar_comfy(Path::new(pasta)),
@@ -253,12 +302,12 @@ fn achar_ou_instalar_aria2(dados: Option<&Path>) -> ExitCode {
 }
 
 /// Chat igual ao do app (memória vazia + ferramentas), mostrando as ferramentas pedidas.
-fn chat_ferramentas(modelo: &str, mensagem: &str) -> ExitCode {
+fn chat_ferramentas(modelo: &str, mensagem: &str, tela: &str) -> ExitCode {
     let msgs = [cerebro::Mensagem {
         papel: cerebro::Papel::Pessoa,
         texto: mensagem.to_string(),
     }];
-    let sistema = oz_ai_motor::memoria::prompt_sistema("", "(tela vazia)");
+    let sistema = oz_ai_motor::memoria::prompt_sistema("", tela);
     let mostrar = |t: &str| {
         use std::io::Write;
         print!("{t}");

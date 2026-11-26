@@ -939,16 +939,34 @@ fn gerar_na_tela(
                 .unwrap_or(1);
             let (fluxo, nome, limite) = match &pedido {
                 Pedido::Imagem(p) => {
-                    if !arquivos_presentes(&modelos, &geracao::Z_IMAGE_ARQUIVOS) {
-                        return Err(
-                            "Instale o Z-Image Turbo na Loja de modelos (botão Modelos).".into(),
-                        );
-                    }
-                    (
-                        geracao::fluxo_z_image(&p.descricao, p.proporcao, semente, "OZ"),
-                        format!("{}.png", p.titulo),
-                        Duration::from_secs(900),
-                    )
+                    let tem_z = arquivos_presentes(&modelos, &geracao::Z_IMAGE_ARQUIVOS);
+                    let tem_klein = arquivos_presentes(&modelos, &geracao::FLUX2_KLEIN_ARQUIVOS);
+                    // Com referência (personagem fixo) só o Klein serve; sem, o Z-Image (ou o
+                    // Klein, se for o único instalado).
+                    let fluxo = if !p.referencias.is_empty() || !tem_z {
+                        if !tem_klein {
+                            return Err(if p.referencias.is_empty() {
+                                "Instale o Z-Image Turbo na Loja de modelos (botão Modelos)."
+                            } else {
+                                "Para manter o personagem, instale o FLUX.2 Klein 4B na Loja de modelos (botão Modelos)."
+                            }
+                            .into());
+                        }
+                        let mut refs = Vec::new();
+                        for n in &p.referencias {
+                            let rel = arquivos_tela
+                                .get((*n as usize).wrapping_sub(1))
+                                .cloned()
+                                .flatten()
+                                .ok_or(format!("o bloco [{n}] não tem imagem guardada"))?;
+                            refs.push(imagem_para_comfy(&cfg, &pasta_projeto, &rel)?);
+                        }
+                        let refs: Vec<&str> = refs.iter().map(String::as_str).collect();
+                        geracao::fluxo_flux2_klein(&p.descricao, p.proporcao, semente, &refs, "OZ")
+                    } else {
+                        geracao::fluxo_z_image(&p.descricao, p.proporcao, semente, "OZ")
+                    };
+                    (fluxo, format!("{}.png", p.titulo), Duration::from_secs(900))
                 }
                 Pedido::Video(p) => {
                     if !arquivos_presentes(&modelos, &geracao::WAN_5B_ARQUIVOS) {
@@ -1052,6 +1070,7 @@ fn gerar_a_partir(
                 .ok_or("Este bloco não tem a descrição usada.")?,
             proporcao,
             titulo: format!("{titulo} (variação)"),
+            referencias: vec![],
         }),
         _ => return Err("ação desconhecida".into()),
     };
