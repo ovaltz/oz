@@ -45,7 +45,12 @@ Decisão de produto é do dono; a IA registra.
   (1) **Vídeo MiniMax H3: opção A** — stable-diffusion.cpp (MIT) como 2º motor só para o H3, com
   os GGUF do unsloth (ref2va para personagem fixo); ver `docs/ideias/video-minimax-h3.md`.
   (2) **Flow: pode ser pelo Chrome logado** do dono (MCP de terceiros que controla o navegador),
-  aceitando o risco de quebrar quando o Google mudar o site. (3) Magnific: ainda não decidido.
+  aceitando o risco de quebrar quando o Google mudar o site. (3) **Magnific: sim**, pelo MCP
+  oficial (entra pela conta dele no navegador; gasta créditos do plano pago; confirmar antes de
+  gastar). (4) **PC do dono: 16 GB de RAM e 12 GB de vídeo (3060).** Consequência para o H3: o
+  leitor de texto Q2_K_M (13,1 GB) mal cabe em 16 GB junto do Windows; testar primeiro e, se
+  travar, usar o leitor menor de 4B (P-H3 / Qwen3-VL-4B com conector, que o stable-diffusion.cpp
+  aceita) — conferir se ele mantém o ref2va (precisa da parte de visão).
   Pergunta do dono: o resultado sai no site ou no app? Resposta: no app — o resultado volta para a
   tela como bloco (e no Magnific também fica no histórico da conta dele; no Flow também fica no
   projeto do Flow).

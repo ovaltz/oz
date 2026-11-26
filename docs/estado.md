@@ -32,7 +32,8 @@
   no ComfyUI-GGUF** (conferido no cabeçalho dos arquivos); são para o stable-diffusion.cpp.
   Opções e perguntas em `docs/ideias/video-minimax-h3.md` (recomendo o stable-diffusion.cpp como
   2º motor). **Dono escolheu a opção A e Flow pelo Chrome logado** (`docs/decisoes.md` 26/11);
-  pediu só para anotar, programar depois. Falta saber a RAM do PC e a decisão do Magnific.
+  pediu só para anotar, programar depois. Magnific aprovado (MCP oficial). PC: 16 GB RAM, 12 GB
+  de vídeo — o leitor de texto de 13 GB do H3 fica no limite; ver plano B (leitor 4B) em decisoes.
 - **26/11 — onde parei (Claude do PC; o dono vai ficar fora e o PC pode ficar desligado):**
   - Feito e no Git: textos prontos (`escrever_textos`), modo **Automático** no chat, **DeepSeek**
     V4, imagem com **referências** pelo FLUX.2 Klein (personagem fixo; conferido no PC), **cena
