@@ -5024,6 +5024,8 @@ dependencies = [
 name = "oz-ai-motor"
 version = "0.1.0"
 dependencies = [
+ "filmcraft-project 0.9.0",
+ "filmcraft-speech",
  "keyring",
  "serde",
  "serde_json",

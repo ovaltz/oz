@@ -14,7 +14,7 @@ import {
   type Edge,
   type Node,
 } from "@xyflow/react";
-import { BlocoOZ, EVENTO_ACAO, type AcaoBloco } from "./blocos";
+import { BlocoOZ, EVENTO_ACAO, EVENTO_ARQUIVO, type AcaoBloco } from "./blocos";
 import { Chat } from "./Chat";
 import { aplicarEvento, type ItemFila } from "./motor";
 import { Inicio } from "./Inicio";
@@ -268,8 +268,22 @@ function Tela({ nomeProjeto, aoVoltar }: { nomeProjeto: string; aoVoltar: () => 
 
   const aoSoltar = async (e: DragEvent) => {
     e.preventDefault();
-    const origem = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-    const arquivos = Array.from(e.dataTransfer.files);
+    await adicionarArquivos(Array.from(e.dataTransfer.files), screenToFlowPosition({ x: e.clientX, y: e.clientY }));
+  };
+
+  // Arquivos vindos do chat (amostra de voz gravada): entram no meio da tela.
+  const adicionarRef = useRef(adicionarArquivos);
+  adicionarRef.current = adicionarArquivos;
+  useEffect(() => {
+    const ouvir = (e: Event) => {
+      const f = (e as CustomEvent<File>).detail;
+      if (f instanceof File) void adicionarRef.current([f], screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }));
+    };
+    window.addEventListener(EVENTO_ARQUIVO, ouvir);
+    return () => window.removeEventListener(EVENTO_ARQUIVO, ouvir);
+  }, [screenToFlowPosition]);
+
+  async function adicionarArquivos(arquivos: File[], origem: { x: number; y: number }) {
     const novos = await Promise.all(
       arquivos.map(async (f): Promise<Bloco> => {
         const tipo = tipoDoArquivo(f.name, f.type);
@@ -294,7 +308,7 @@ function Tela({ nomeProjeto, aoVoltar }: { nomeProjeto: string; aoVoltar: () => 
       });
       return [...b, ...posicionados];
     });
-  };
+  }
 
   return (
     <div className="tela" onDragOver={(e) => e.preventDefault()} onDrop={aoSoltar}>

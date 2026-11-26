@@ -13,6 +13,8 @@ serde_json = { workspace = true }
 zip = { version = "9.6", default-features = false, features = ["deflate"] }
 sha2 = "0.11"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+# Fala → texto (Whisper em Rust puro, o mesmo do OZ Vídeo) para a mensagem de voz do chat.
+filmcraft-speech = { workspace = true, features = ["whisper", "download"] }
 
 # HTTPS: no Windows usa o TLS do próprio sistema (schannel, certificados do Windows);
 # fora dele (testes no Linux), rustls com os certificados do sistema.
@@ -28,3 +30,4 @@ ureq = { version = "3.5", default-features = false, features = ["rustls", "platf
 
 [dev-dependencies]
 tempfile = "3"
+filmcraft-project = { workspace = true }

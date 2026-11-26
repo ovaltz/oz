@@ -24,6 +24,9 @@ pub mod aria2;
 pub mod cerebro;
 pub mod cerebro_local;
 pub mod cofre;
+pub mod escuta;
+/// O transcritor de fala (para quem usa o motor guardar o modelo carregado).
+pub use filmcraft_speech;
 pub mod comfy;
 pub mod comfy_api;
 pub mod config;

@@ -3,7 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use oz_ai_motor::{
-    aria2, cerebro, cerebro_local, cofre, comfy, comfy_api, config::Config, download, geracao,
+    aria2, cerebro, cerebro_local, cofre, comfy, escuta, comfy_api, config::Config, download, geracao,
     loja, maquina, memoria, pasta_modelos, projetos, roteiro, tela, textos, voz,
 };
 use serde::Serialize;
@@ -1178,6 +1178,68 @@ async fn arquivo_guardar(
         .map_err(|e| e.to_string())?
 }
 
+// ---------- Mensagem de voz do chat ----------
+
+/// Transcritor já carregado (abrir o modelo demora; fica na memória enquanto o app está aberto).
+static TRANSCRITOR: Mutex<Option<std::sync::Arc<dyn oz_ai_motor::filmcraft_speech::Transcriber>>> =
+    Mutex::new(None);
+
+/// Pastas onde procurar o modelo de fala: a do app e a do OZ Vídeo (reaproveita o que já baixou).
+fn pastas_escuta(app: &AppHandle) -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    if let Some(d) = pasta_dados(app) {
+        v.push(d.join("modelos-fala"));
+    }
+    if let Ok(a) = std::env::var("APPDATA") {
+        v.push(PathBuf::from(a).join("oz-video").join("modelos"));
+    }
+    v
+}
+
+/// Progresso do download do modelo de fala (só na primeira vez).
+#[derive(Clone, Serialize)]
+struct ProgressoEscuta {
+    feito: u64,
+    total: u64,
+}
+
+/// Mensagem de voz → texto. O WAV chega cru (sem virar JSON). Na primeira vez baixa o modelo de
+/// fala (avisa pelo evento "escuta"). Tudo fora da thread da tela.
+#[tauri::command]
+async fn voz_transcrever(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(wav) = request.body() else {
+        return Err("o áudio gravado não veio".into());
+    };
+    let wav = wav.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let audio = escuta::ler_wav(&wav)?;
+        let pronto = TRANSCRITOR.lock().map_err(|e| e.to_string())?.clone();
+        let tr = match pronto {
+            Some(t) => t,
+            None => {
+                let pastas = pastas_escuta(&app);
+                let (pasta, id) = match escuta::achar_modelo(&pastas) {
+                    Some(achado) => achado,
+                    None => {
+                        let pasta = pastas.first().cloned().ok_or("sem pasta de dados do app")?;
+                        escuta::baixar_padrao(&pasta, |feito, total| {
+                            let _ = app.emit("escuta", ProgressoEscuta { feito, total });
+                            true
+                        })?;
+                        (pasta, escuta::MODELO_PADRAO)
+                    }
+                };
+                let t = escuta::carregar(&pasta, id)?;
+                *TRANSCRITOR.lock().map_err(|e| e.to_string())? = Some(t.clone());
+                t
+            }
+        };
+        escuta::transcrever(tr.as_ref(), &audio, Some("pt"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 // ---------- Loja de modelos ----------
 
 #[derive(Serialize)]
@@ -1376,6 +1438,7 @@ fn main() {
             tela_ler,
             tela_salvar,
             arquivo_guardar,
+            voz_transcrever,
             loja_listar,
             projetos_listar,
             projeto_criar,

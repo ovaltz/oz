@@ -25,6 +25,8 @@ const ROTULO: Record<DadosBloco["tipo"], string> = {
 
 /** Evento que pede ao chat para enviar uma mensagem (o Chat escuta). */
 export const EVENTO_CHAT = "oz-chat-enviar";
+/** O chat pede para pôr um arquivo na tela (ex.: amostra de voz gravada). `detail` é um File. */
+export const EVENTO_ARQUIVO = "oz-tela-arquivo";
 
 /** Mensagem que o botão "Gerar cena" manda ao chat. */
 export function pedidoDeCena(numero: number, titulo: string, elementos: { numero: number; titulo: string }[]): string {

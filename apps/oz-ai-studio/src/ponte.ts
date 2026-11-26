@@ -249,6 +249,16 @@ export async function guardarArquivo(f: File): Promise<string> {
   return invoke<string>("arquivo_guardar", bytes, { headers: { "x-nome": encodeURIComponent(f.name) } });
 }
 
+/** Mensagem de voz → texto (Whisper no motor). Fora do app devolve um texto de exemplo. */
+export async function transcreverVoz(wav: Uint8Array): Promise<string> {
+  if (!dentroDoApp()) return "faz uma imagem de um urso na praia";
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<string>("voz_transcrever", wav);
+}
+
+/** Progresso do download do modelo de fala (só na primeira mensagem de voz). */
+export const ouvirEscuta = (fn: (p: { feito: number; total: number }) => void) => ouvir<{ feito: number; total: number }>("escuta", fn);
+
 /** Endereço para mostrar um arquivo do projeto na tela. */
 export async function urlDoArquivo(pastaProjeto: string, relativo: string): Promise<string> {
   const { convertFileSrc } = await import("@tauri-apps/api/core");

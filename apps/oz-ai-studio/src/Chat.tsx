@@ -29,12 +29,15 @@ import {
   listarModelosLocais,
   ouvirChat,
   ouvirMemoria,
+  ouvirEscuta,
   salvarChave,
+  transcreverVoz,
   type ModeloChat,
   type Provedor,
 } from "./ponte";
 import { contextoEscolhidos, novoId, type Escolhido } from "./projeto";
-import { EVENTO_CHAT } from "./blocos";
+import { EVENTO_ARQUIVO, EVENTO_CHAT } from "./blocos";
+import { gravar, nomeDaAmostra, type Gravacao } from "./gravacao";
 
 const BOAS_VINDAS: Bolha = {
   id: "boas-vindas",
@@ -78,6 +81,66 @@ export function Chat({ resumoDaTela, arquivosDaTela, escolhidos = [], aoTirar, a
       return nova;
     });
   const fim = useRef<HTMLDivElement>(null);
+  // Mensagem de voz: "falar" vira texto no campo; "amostra" vira bloco de áudio para imitar a voz.
+  const [gravando, setGravando] = useState<null | "falar" | "amostra">(null);
+  const [segundos, setSegundos] = useState(0);
+  const [avisoVoz, setAvisoVoz] = useState("");
+  const [ouvindo, setOuvindo] = useState(false);
+  const gravacao = useRef<Gravacao | null>(null);
+
+  useEffect(() => {
+    if (!gravando) return;
+    setSegundos(0);
+    const t = setInterval(() => setSegundos((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [gravando]);
+
+  useEffect(() => {
+    const para = ouvirEscuta(({ feito, total }) =>
+      setAvisoVoz(total ? `Baixando o modelo de fala (só na primeira vez)… ${Math.floor((feito / total) * 100)}%` : ""),
+    );
+    return () => {
+      void para.then((f) => f());
+      gravacao.current?.cancelar();
+    };
+  }, []);
+
+  async function comecarGravacao(modo: "falar" | "amostra") {
+    if (gravando || ouvindo) return;
+    setAvisoVoz("");
+    try {
+      gravacao.current = await gravar();
+      setGravando(modo);
+    } catch (e) {
+      setAvisoVoz(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function pararGravacao() {
+    const g = gravacao.current;
+    const modo = gravando;
+    gravacao.current = null;
+    setGravando(null);
+    if (!g || !modo) return;
+    try {
+      const wav = await g.parar();
+      if (modo === "amostra") {
+        const nome = nomeDaAmostra();
+        window.dispatchEvent(new CustomEvent(EVENTO_ARQUIVO, { detail: new File([wav], nome, { type: "audio/wav" }) }));
+        setAvisoVoz(`Amostra "${nome}" na tela. Peça uma narração "com a minha voz" para usar.`);
+        return;
+      }
+      setOuvindo(true);
+      setAvisoVoz("Entendendo o que você falou…");
+      const t = await transcreverVoz(wav);
+      setTexto((atual) => (atual.trim() ? `${atual.trim()} ${t}` : t));
+      setAvisoVoz("");
+    } catch (e) {
+      setAvisoVoz(e instanceof Error ? e.message : String(e));
+    } finally {
+      setOuvindo(false);
+    }
+  }
 
   useEffect(() => {
     void listarModelosChat().then(setModelos);
@@ -367,6 +430,11 @@ export function Chat({ resumoDaTela, arquivosDaTela, escolhidos = [], aoTirar, a
         </form>
       ) : (
         <>
+          {(gravando || avisoVoz) && (
+            <div className="chat-aviso-voz" role="status">
+              {gravando ? `● Gravando ${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, "0")} — clique em ■ para parar` : avisoVoz}
+            </div>
+          )}
           {escolhidos.length > 0 && (
             <div className="chat-escolhidos" aria-label="Elementos escolhidos na tela">
               <span className="fraco">Usar neste pedido:</span>
@@ -385,6 +453,15 @@ export function Chat({ resumoDaTela, arquivosDaTela, escolhidos = [], aoTirar, a
             role="group"
             aria-label="Opções de imagem e vídeo"
           >
+            <button
+              type="button"
+              className={`botao-amostra${gravando === "amostra" ? " gravando" : ""}`}
+              title="Grave uns 10 segundos falando: vira um bloco de áudio que a narração pode imitar"
+              disabled={ouvindo || gravando === "falar"}
+              onClick={() => void (gravando === "amostra" ? pararGravacao() : comecarGravacao("amostra"))}
+            >
+              {gravando === "amostra" ? "■ Parar amostra" : "Gravar amostra de voz"}
+            </button>
             <label title="Quantas versões de cada imagem ou vídeo">
               <span className="fraco">Versões</span>
               <select
@@ -429,6 +506,16 @@ export function Chat({ resumoDaTela, arquivosDaTela, escolhidos = [], aoTirar, a
               placeholder="Fale do seu jeito… (Ctrl+Enter envia)"
               disabled={chaveAtual === undefined}
             />
+            <button
+              type="button"
+              className={`botao-mic${gravando === "falar" ? " gravando" : ""}`}
+              aria-label={gravando === "falar" ? "Parar e transcrever" : "Falar (mensagem de voz)"}
+              title={gravando === "falar" ? "Parar e transcrever" : "Falar: grave e vira texto"}
+              disabled={ouvindo || gravando === "amostra" || chaveAtual === undefined}
+              onClick={() => void (gravando === "falar" ? pararGravacao() : comecarGravacao("falar"))}
+            >
+              {gravando === "falar" ? "■" : "🎙"}
+            </button>
             <button
               type="submit"
               aria-label="Enviar"

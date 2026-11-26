@@ -19,6 +19,15 @@
   para vários) e ele aparece no chat em "Usar neste pedido" (× tira); ao enviar, a IA recebe quais
   blocos foram escolhidos (imagens viram referência) e a seleção limpa. **Testar no PC:** escolher
   uma imagem, pedir "faz ela de noite" e ver se a IA usa a imagem como referência.
+- **Item 3 feito — mensagem de voz no chat:** botão 🎙 ao lado de Enviar grava e, ao parar, o
+  Whisper (o mesmo do OZ Vídeo, em Rust, fora da tela) transforma em texto no campo, para revisar
+  e enviar. Na 1ª vez baixa o modelo de fala (~150 MB, mostra %); se o OZ Vídeo já baixou, usa o
+  dele. Botão "Gravar amostra de voz" vira um bloco de áudio na tela; aí é só pedir "narra isso
+  com a minha voz" (o `gerar_voz` usa o bloco). Motor 127 testes, tela 64, app compila para Windows.
+  **Testar no PC:** o Windows pede licença do microfone; falar uma frase e ver o texto; gravar
+  amostra e pedir narração com ela.
+- **Item 4 (MCP): só pesquisa e proposta** em `docs/ideias/conexoes-mcp.md`, com perguntas para o
+  dono (Magnific tem MCP oficial pago; Flow não tem oficial). Nada programado até ele decidir.
 - **26/11 — onde parei (Claude do PC; o dono vai ficar fora e o PC pode ficar desligado):**
   - Feito e no Git: textos prontos (`escrever_textos`), modo **Automático** no chat, **DeepSeek**
     V4, imagem com **referências** pelo FLUX.2 Klein (personagem fixo; conferido no PC), **cena
